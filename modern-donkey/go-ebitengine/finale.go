@@ -193,9 +193,9 @@ func (g *game) enterFinale(won bool) {
 	g.finaleWon = won
 	g.finaleTicks = 0
 	if won {
-		g.events = append(g.events, "one_up")
+		g.events = append(g.events, "one_up", "finale_won")
 	} else {
-		g.events = append(g.events, "tally_done")
+		g.events = append(g.events, "tally_done", "finale_lost")
 	}
 }
 
@@ -289,7 +289,7 @@ func (g *game) updateGoatPile(advance bool) {
 		g.enterTrophyRoom()
 		return
 	}
-	if allLanded && g.goatPileTicks > len(g.goatPile)*7+210 {
+	if allLanded && g.goatPileTicks > len(g.goatPile)*7+90 && !g.sound.anyVOPlaying() {
 		g.enterTrophyRoom()
 	}
 }
