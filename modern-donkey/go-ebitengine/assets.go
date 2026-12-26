@@ -148,46 +148,48 @@ func loadEmbeddedPNG(path string) *ebiten.Image {
 
 func loadAssets() *gameAssets {
 	scoreboard := loadEmbeddedPNG("assets/scoreboard.png")
-	origClouds := loadEmbeddedPNG("assets/orig/clouds.png")
-	origMap := loadEmbeddedPNG("assets/orig/map.png")
-	origLogo := loadEmbeddedPNG("assets/orig/logo.png")
-	origOops := loadEmbeddedPNG("assets/orig/donkey-oops.png")
+	stickerClouds := loadEmbeddedPNG("assets/clouds.png")
+	stickerMap := loadEmbeddedPNG("assets/map.png")
+	stickerLogo := loadEmbeddedPNG("assets/logo.png")
+	stickerDash := loadEmbeddedPNG("assets/donkey-dash.png")
+	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
+	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 	ga := &gameAssets{
 		packs: []artPack{
 			{
 				label:      "Sticker",
-				clouds:     loadEmbeddedPNG("assets/clouds.png"),
-				groundMap:  loadEmbeddedPNG("assets/map.png"),
-				logo:       loadEmbeddedPNG("assets/logo.png"),
+				clouds:     stickerClouds,
+				groundMap:  stickerMap,
+				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/goat.png"),
-				pinkieDash: loadEmbeddedPNG("assets/donkey-dash.png"),
-				pinkieJump: loadEmbeddedPNG("assets/donkey-jump.png"),
-				pinkieOops: loadEmbeddedPNG("assets/donkey-oops.png"),
+				pinkieDash: stickerDash,
+				pinkieJump: stickerJump,
+				pinkieOops: stickerOops,
 				scoreboard: scoreboard,
 			},
 			{
 				label:      "Original",
-				clouds:     origClouds,
-				groundMap:  origMap,
-				logo:       origLogo,
+				clouds:     loadEmbeddedPNG("assets/orig/clouds.png"),
+				groundMap:  loadEmbeddedPNG("assets/orig/map.png"),
+				logo:       loadEmbeddedPNG("assets/orig/logo.png"),
 				coin:       loadEmbeddedPNG("assets/orig/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/orig/goat.png"),
 				pinkieDash: loadEmbeddedPNG("assets/orig/donkey-dash.png"),
 				pinkieJump: loadEmbeddedPNG("assets/orig/donkey-jump.png"),
-				pinkieOops: origOops,
+				pinkieOops: loadEmbeddedPNG("assets/orig/donkey-oops.png"),
 				scoreboard: scoreboard,
 			},
 			{
 				label:      "Smooth",
-				clouds:     origClouds,
-				groundMap:  origMap,
-				logo:       origLogo,
+				clouds:     stickerClouds,
+				groundMap:  stickerMap,
+				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/smooth/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),
-				pinkieDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
-				pinkieJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
-				pinkieOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
+				pinkieDash: stickerDash,
+				pinkieJump: stickerJump,
+				pinkieOops: stickerOops,
 				scoreboard: scoreboard,
 			},
 		},
