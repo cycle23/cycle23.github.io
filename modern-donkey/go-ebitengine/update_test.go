@@ -141,8 +141,8 @@ func TestRoosterDynamicFlightAcrossLevels(t *testing.T) {
 		if g.coin.y > maxY {
 			maxY = g.coin.y
 		}
-		if g.coin.y < 300 || g.coin.y > 520 {
-			t.Fatalf("L1 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		if g.coin.y < 190 || g.coin.y > 525 {
+			t.Fatalf("L1 rooster y=%v out of vertical range [190,525]", g.coin.y)
 		}
 	}
 	if maxY-minY < 40 {
@@ -162,8 +162,8 @@ func TestRoosterDynamicFlightAcrossLevels(t *testing.T) {
 			sawRightward = true
 		}
 		prevX = g.coin.x
-		if g.coin.y < 300 || g.coin.y > 520 {
-			t.Fatalf("L4 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		if g.coin.y < 190 || g.coin.y > 525 {
+			t.Fatalf("L4 rooster y=%v out of vertical range [190,525]", g.coin.y)
 		}
 	}
 	if !sawRightward {
@@ -275,5 +275,28 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 	g.updateCoin()
 	if g.classicFlip || g.goatScale <= 1.0 {
 		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}
+
+func TestDoubleJumpAndLevelSpeedScaling(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 1
+	if g.levelSpeedScale() != 1.0 {
+		t.Fatalf("L1 speed scale expected 1.0, got %v", g.levelSpeedScale())
+	}
+	g.level = 2
+	if g.levelSpeedScale() < 1.099 || g.levelSpeedScale() > 1.101 {
+		t.Fatalf("L2 speed scale expected 1.10, got %v", g.levelSpeedScale())
+	}
+	g.level = 3
+	if g.levelSpeedScale() < 1.209 || g.levelSpeedScale() > 1.211 {
+		t.Fatalf("L3 speed scale expected 1.21, got %v", g.levelSpeedScale())
+	}
+
+	// Verify pitch-shifted double-jump tone builds cleanly.
+	rawJump := loadVorbisBytes("assets/audio/toons_jump.ogg")
+	hiJump := pitchShiftPCM(rawJump, 1.28)
+	if len(hiJump) == 0 || len(hiJump) >= len(rawJump) {
+		t.Fatalf("expected shorter higher-pitched PCM, got len=%d (orig %d)", len(hiJump), len(rawJump))
 	}
 }

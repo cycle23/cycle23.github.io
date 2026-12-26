@@ -68,6 +68,7 @@ type game struct {
 	goatPassCount     int
 	goatScale         float64
 	classicFlip       bool
+	jumpsUsed         int
 	jumpBuffer        float64
 	jumpHeld     bool
 	events       []string
@@ -128,7 +129,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.goatTriggered = false
 	g.coin = newCoin(0)
 	g.coinBaseX = g.coin.x
-	g.coinBaseY = 385
+	g.coinBaseY = 360
 	g.coinAge = 0
 	g.coinAlpha = 1
 	g.coinCaught = false
@@ -138,6 +139,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.points = 0
 	g.frames = 0
 	g.seconds = 0
+	g.jumpsUsed = 0
 	g.jumpBuffer = 0
 	g.phase = phasePlaying
 }
@@ -151,6 +153,13 @@ func (g *game) levelDuration() int {
 		return finalLevelSecs
 	}
 	return levelSeconds
+}
+
+func (g *game) levelSpeedScale() float64 {
+	if g.level <= 1 {
+		return 1.0
+	}
+	return math.Pow(1.10, float64(g.level-1))
 }
 
 func (g *game) pinkiePos() (float64, float64) {

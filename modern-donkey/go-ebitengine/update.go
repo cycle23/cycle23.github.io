@@ -68,7 +68,17 @@ func (g *game) Update() error {
 	}
 
 	if jumpPressed && g.phase == phasePlaying {
-		g.jumpBuffer = jumpBufferSec
+		if g.pinkie.y < 0 && g.jumpsUsed == 1 {
+			// Midair double jump: extra bounce for high-flying roosters.
+			g.pinkie.vy = jumpVY * 0.88
+			g.jumpsUsed = 2
+			g.jumpBuffer = 0
+			g.scaleX = 0.84
+			g.scaleY = 1.20
+			g.events = append(g.events, "double_jump")
+		} else {
+			g.jumpBuffer = jumpBufferSec
+		}
 	}
 
 	switch g.phase {
@@ -152,7 +162,7 @@ func (g *game) updateHit() {
 func (g *game) updatePlaying() {
 	g.frames++
 	prevStride := int(g.groundOffset / dashStridePx)
-	g.groundOffset += (groundBaseSpeed + float64(g.factor)*groundFactorSpeed) * stepSec
+	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + float64(g.factor)*groundFactorSpeed) * stepSec
 	if g.pinkie.y == 0 && int(g.groundOffset/dashStridePx) != prevStride {
 		g.events = append(g.events, "hoof")
 	}
@@ -203,6 +213,7 @@ func (g *game) updatePinkie() {
 	if g.pinkie.y >= 0 && g.pinkie.vy > 0 {
 		g.pinkie.y = 0
 		g.pinkie.vy = 0
+		g.jumpsUsed = 0
 		if wasAirborne {
 			g.scaleX = 1.18
 			g.scaleY = 0.84
@@ -211,6 +222,7 @@ func (g *game) updatePinkie() {
 
 	if g.jumpBuffer > 0 && g.pinkie.y == 0 {
 		g.pinkie.vy = jumpVY
+		g.jumpsUsed = 1
 		g.jumpBuffer = 0
 		g.scaleX = 0.86
 		g.scaleY = 1.16
@@ -223,7 +235,7 @@ func (g *game) updatePinkie() {
 }
 
 func (g *game) updateHater() {
-	baseVX := haterBaseVX + float64(g.factor)*haterFactorVX
+	baseVX := haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX
 	lv := ((g.level - 1) % 7) + 1
 
 	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980].
@@ -344,7 +356,7 @@ func (g *game) updateHater() {
 func (g *game) respawnCoin(points int) {
 	g.coin = newCoin(points)
 	g.coinBaseX = g.coin.x
-	g.coinBaseY = 385
+	g.coinBaseY = 360
 	g.coinAge = 0
 	g.coinAlpha = 1
 	g.coinCaught = false
@@ -383,29 +395,29 @@ func (g *game) updateCoin() {
 		switch lv {
 		case 1: // Folk: gentle bob & subtle speed drift
 			speedMul = 1.0 + 0.18*math.Sin(2.0*t)
-			dy = 42.0 * math.Sin(2.2*t)
+			dy = 58.0 * math.Sin(2.2*t)
 		case 2: // Synth: deeper swoop & surge
 			speedMul = 1.0 + 0.30*math.Sin(2.6*t)
-			dy = 68.0 * math.Sin(2.9*t)
+			dy = 92.0 * math.Sin(2.9*t)
 		case 3: // GoldRush: canyon dive & hop
 			speedMul = 1.0 + 0.38*math.Sin(3.1*t)
-			dy = 64.0*math.Sin(3.3*t) + 22.0*math.Sin(6.6*t)
+			dy = 86.0*math.Sin(3.3*t) + 28.0*math.Sin(6.6*t)
 		case 4: // Ragtime: jazz loop-de-loop
 			speedMul = 1.0 + 0.25*math.Sin(2.5*t)
-			dx = 68.0 * math.Cos(3.8*t)
-			dy = 68.0 * math.Sin(3.8*t)
+			dx = 98.0 * math.Cos(3.8*t)
+			dy = 100.0 * math.Sin(3.8*t)
 		case 5: // FiddleHyb: fast figure-8 reel
 			speedMul = 1.0 + 0.35*math.Sin(3.6*t)
-			dx = 82.0 * math.Cos(3.4*t)
-			dy = 78.0 * math.Sin(6.8*t)
+			dx = 86.0 * math.Cos(3.4*t)
+			dy = 115.0 * math.Sin(6.8*t)
 		case 6: // Polka: energetic double-loop Alpine bounce
 			speedMul = 1.0 + 0.42*math.Sin(4.2*t)
-			dx = 86.0 * math.Cos(4.6*t)
-			dy = 76.0*math.Sin(4.6*t) + 22.0*math.Sin(9.2*t)
+			dx = 88.0 * math.Cos(4.6*t)
+			dy = 106.0*math.Sin(4.6*t) + 28.0*math.Sin(9.2*t)
 		default: // L7 Original: psychedelic loop + periodic vanish/reappear flourish
 			speedMul = 1.0 + 0.32*math.Sin(3.4*t)
-			dx = 64.0 * math.Cos(4.0*t)
-			dy = 72.0 * math.Sin(4.0*t)
+			dx = 68.0 * math.Cos(4.0*t)
+			dy = 108.0 * math.Sin(4.0*t)
 			const warpPeriod = 1.80
 			ph := math.Mod(t, warpPeriod)
 			switch {
@@ -423,28 +435,28 @@ func (g *game) updateCoin() {
 			default:
 				alpha = float32((ph - 1.65) / 0.15)
 				if prevAlpha <= 0.05 {
-					// Shift vertical anchor on reappear so the flourish pops in a fresh lane.
+					// Shift vertical anchor on reappear so the flourish pops in a fresh high/low lane.
 					cycle := int(t / warpPeriod)
 					if cycle%2 == 0 {
-						g.coinBaseY = 360
+						g.coinBaseY = 290
 					} else {
-						g.coinBaseY = 425
+						g.coinBaseY = 410
 					}
 					g.coinWarpTicks = 22
 					g.coinWarpX = g.coinBaseX + dx
-					g.coinWarpY = math.Max(305, math.Min(515, g.coinBaseY+dy))
+					g.coinWarpY = math.Max(195, math.Min(520, g.coinBaseY+dy))
 				}
 			}
 		}
 
 		g.coinAlpha = alpha
-		g.coinBaseX += g.coin.vx * speedMul * stepSec
+		g.coinBaseX += g.coin.vx * g.levelSpeedScale() * speedMul * stepSec
 		g.coin.x = g.coinBaseX + dx
 		y := g.coinBaseY + dy
-		if y < 305 {
-			y = 305
-		} else if y > 515 {
-			y = 515
+		if y < 195 {
+			y = 195
+		} else if y > 520 {
+			y = 520
 		}
 		g.coin.y = y
 

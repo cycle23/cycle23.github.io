@@ -60,6 +60,7 @@ type gameAudio struct {
 	goatWindupSFX       []byte
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
+	doubleJumpSFX       []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -235,12 +236,43 @@ func buildGoatHopSFX() []byte {
 	return buf
 }
 
+// pitchShiftPCM resamples 44.1 kHz stereo 16-bit PCM by rate (>1 raises pitch).
+func pitchShiftPCM(src []byte, rate float64) []byte {
+	if len(src) < 8 || rate <= 0 {
+		return src
+	}
+	inFrames := len(src) / 4
+	outFrames := int(float64(inFrames) / rate)
+	if outFrames < 1 {
+		return src
+	}
+	out := make([]byte, outFrames*4)
+	for i := 0; i < outFrames; i++ {
+		pos := float64(i) * rate
+		idx := int(pos)
+		if idx >= inFrames-1 {
+			idx = inFrames - 2
+		}
+		frac := pos - float64(idx)
+		for ch := 0; ch < 2; ch++ {
+			off0 := idx*4 + ch*2
+			off1 := (idx+1)*4 + ch*2
+			s0 := int16(binary.LittleEndian.Uint16(src[off0:]))
+			s1 := int16(binary.LittleEndian.Uint16(src[off1:]))
+			val := int16(float64(s0)*(1-frac) + float64(s1)*frac)
+			binary.LittleEndian.PutUint16(out[i*4+ch*2:], uint16(val))
+		}
+	}
+	return out
+}
+
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	var lvlVO [7]levelVoiceBank
 	for lv := 1; lv <= 7; lv++ {
 		lvlVO[lv-1] = loadLevelVO(lv)
 	}
+	defaultJump := loadVorbisBytes("assets/audio/toons_jump.ogg")
 	return &gameAudio{
 		ctx:           ctx,
 		voiceIdx:      5, // Default to Fenrir fallback.
@@ -257,6 +289,7 @@ func loadAudio() *gameAudio {
 		goatWindupSFX: buildGoatWindupSFX(),
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
+		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -705,6 +738,13 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		case "intro":
 			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
+		case "double_jump":
+			stopPlayer(&a.jumpPlayer)
+			clip := a.doubleJumpSFX
+			if a.classicMode && len(sfx.jump) > 0 {
+				clip = pitchShiftPCM(sfx.jump, 1.28)
+			}
+			a.jumpPlayer = a.playOneShot(clip, 0.90)
 		case "jump":
 			// Only restart the jump SFX; let every voice-over clip finish playing naturally.
 			stopPlayer(&a.jumpPlayer)
