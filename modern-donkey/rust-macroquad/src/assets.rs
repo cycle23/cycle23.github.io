@@ -27,10 +27,10 @@ pub async fn load_assets() -> GameAssets {
         clouds: load_png(include_bytes!("../assets/clouds.png")),
         ground_map: load_png(include_bytes!("../assets/map.png")),
         logo: load_png(include_bytes!("../assets/logo.png")),
-        coin: load_png(include_bytes!("../assets/coin.png")),
-        hater: load_png(include_bytes!("../assets/trollface.png")),
-        pinkie_dash: load_png(include_bytes!("../assets/pie-dash.png")),
-        pinkie_jump: load_png(include_bytes!("../assets/pie-jump.png")),
-        pinkie_oops: load_png(include_bytes!("../assets/pie-oops.png")),
+        coin: load_png(include_bytes!("../assets/rooster.png")),
+        hater: load_png(include_bytes!("../assets/goat.png")),
+        pinkie_dash: load_png(include_bytes!("../assets/donkey-dash.png")),
+        pinkie_jump: load_png(include_bytes!("../assets/donkey-jump.png")),
+        pinkie_oops: load_png(include_bytes!("../assets/donkey-oops.png")),
     }
 }

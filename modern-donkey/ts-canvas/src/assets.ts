@@ -24,10 +24,10 @@ export function loadAssets(): GameAssets {
     clouds: loadImage("/assets/clouds.png"),
     map: loadImage("/assets/map.png"),
     logo: loadImage("/assets/logo.png"),
-    coin: loadImage("/assets/coin.png"),
-    hater: loadImage("/assets/trollface.png"),
-    pinkieDashSheet: loadImage("/assets/pie-dash.png"),
-    pinkieJump: loadImage("/assets/pie-jump.png"),
-    pinkieOops: loadImage("/assets/pie-oops.png"),
+    coin: loadImage("/assets/rooster.png"),
+    hater: loadImage("/assets/goat.png"),
+    pinkieDashSheet: loadImage("/assets/donkey-dash.png"),
+    pinkieJump: loadImage("/assets/donkey-jump.png"),
+    pinkieOops: loadImage("/assets/donkey-oops.png"),
   };
 }

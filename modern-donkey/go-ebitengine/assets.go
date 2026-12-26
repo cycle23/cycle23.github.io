@@ -59,10 +59,10 @@ func loadAssets() *gameAssets {
 		clouds:     loadEmbeddedPNG("assets/clouds.png"),
 		groundMap:  loadEmbeddedPNG("assets/map.png"),
 		logo:       loadEmbeddedPNG("assets/logo.png"),
-		coin:       loadEmbeddedPNG("assets/coin.png"),
-		hater:      loadEmbeddedPNG("assets/trollface.png"),
-		pinkieDash: loadEmbeddedPNG("assets/pie-dash.png"),
-		pinkieJump: loadEmbeddedPNG("assets/pie-jump.png"),
-		pinkieOops: loadEmbeddedPNG("assets/pie-oops.png"),
+		coin:       loadEmbeddedPNG("assets/rooster.png"),
+		hater:      loadEmbeddedPNG("assets/goat.png"),
+		pinkieDash: loadEmbeddedPNG("assets/donkey-dash.png"),
+		pinkieJump: loadEmbeddedPNG("assets/donkey-jump.png"),
+		pinkieOops: loadEmbeddedPNG("assets/donkey-oops.png"),
 	}
 }
