@@ -17,6 +17,7 @@ type gameAudio struct {
 	coin     []byte
 	jump     []byte
 	gameover []byte
+	muted    bool
 }
 
 func loadVorbisBytes(path string) []byte {
@@ -59,9 +60,32 @@ func loadAudio() *gameAudio {
 	return ga
 }
 
+func (a *gameAudio) isMuted() bool {
+	return a != nil && a.muted
+}
+
+func (a *gameAudio) toggleMute() {
+	if a == nil {
+		return
+	}
+	a.muted = !a.muted
+	if a.music != nil {
+		if a.muted {
+			a.music.SetVolume(0)
+		} else {
+			a.music.SetVolume(0.25)
+		}
+	}
+}
+
 func (a *gameAudio) playMusic() {
 	if a == nil || a.music == nil {
 		return
+	}
+	if a.muted {
+		a.music.SetVolume(0)
+	} else {
+		a.music.SetVolume(0.25)
 	}
 	if !a.music.IsPlaying() {
 		a.music.Play()
@@ -77,7 +101,7 @@ func (a *gameAudio) stopMusic() {
 }
 
 func (a *gameAudio) playOneShot(data []byte, volume float64) {
-	if a == nil || a.ctx == nil || len(data) == 0 {
+	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
 		return
 	}
 	p := a.ctx.NewPlayerFromBytes(data)
@@ -86,7 +110,7 @@ func (a *gameAudio) playOneShot(data []byte, volume float64) {
 }
 
 func (a *gameAudio) playEvents(events []string) {
-	if a == nil {
+	if a == nil || a.muted {
 		return
 	}
 	for _, ev := range events {

@@ -29,7 +29,8 @@ export function draw(
   assets: GameAssets,
   prev: RenderSnapshot,
   alpha: number,
-  timeSec: number
+  timeSec: number,
+  muted: boolean
 ): void {
   const groundOffset = lerpSnap(prev.groundOffset, state.groundOffset, alpha);
   const coinX = lerpSnap(prev.coin.x, state.coin.x, alpha);
@@ -39,13 +40,24 @@ export function draw(
   const currPinkie = pinkiePos(state.pinkie);
   const px = lerpSnap(prev.pinkie.x, currPinkie.x, alpha);
   const py = lerpSnap(prev.pinkie.y, currPinkie.y, alpha);
+  const shake = shakeOffset(state.shakeTicks);
 
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
   drawBackground(ctx, groundOffset, assets);
   drawCoin(ctx, coinX, coinY, state.coin.points, assets);
   drawHater(ctx, haterX, haterY, state.hater.factor, assets);
   drawPinkie(ctx, px, py, state, assets, timeSec);
-  drawHud(ctx, state);
+  ctx.restore();
+
+  drawHud(ctx, state, muted);
   drawOverlay(ctx, state, assets);
+}
+
+function shakeOffset(shakeTicks: number): Vec2 {
+  if (shakeTicks <= 0) return { x: 0, y: 0 };
+  const mag = shakeTicks * 1.4;
+  return shakeTicks % 2 === 0 ? { x: mag, y: -mag * 0.5 } : { x: -mag, y: mag * 0.5 };
 }
 
 function drawTiled(ctx: CanvasRenderingContext2D, img: HTMLImageElement, offset: number, y: number): void {
@@ -163,13 +175,14 @@ function drawPinkie(
   drawLabel(ctx, String(state.seconds), px, py, "#1b1426", 20);
 }
 
-function drawHud(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawHud(ctx: CanvasRenderingContext2D, state: GameState, muted: boolean): void {
   ctx.fillStyle = "#f4f6fb";
   ctx.font = "600 22px system-ui";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
+  const audioState = muted ? "Audio: Muted [M]" : "Audio: On [M]";
   ctx.fillText(
-    `Score: ${state.score}   High: ${state.highScore}   Level: ${state.level}   Lives: ${state.lives}   Factor: ${state.hater.factor}`,
+    `Score: ${state.score}   High: ${state.highScore}   Level: ${state.level}   Lives: ${state.lives}   Factor: ${state.hater.factor}   ${audioState}`,
     28,
     40
   );

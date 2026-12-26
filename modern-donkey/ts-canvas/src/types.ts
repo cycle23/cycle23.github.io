@@ -45,6 +45,7 @@ export interface GameState {
   score: number;
   highScore: number;
   groundOffset: number;
+  shakeTicks: number;
   jumpQueued: boolean;
   events: GameEvent[];
 }

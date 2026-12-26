@@ -13,8 +13,19 @@ export class GameAudio {
   private readonly coin = makeSound("/assets/audio/coin.ogg", 0.7);
   private readonly jump = makeSound("/assets/audio/jump.ogg", 0.7);
   private readonly gameover = makeSound("/assets/audio/gameover.ogg", 0.8);
+  private muted = false;
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  toggleMute(): void {
+    this.muted = !this.muted;
+    this.music.volume = this.muted ? 0 : 0.25;
+  }
 
   playMusic(): void {
+    this.music.volume = this.muted ? 0 : 0.25;
     if (this.music.paused) {
       void this.music.play().catch(() => {});
     }
@@ -26,6 +37,7 @@ export class GameAudio {
   }
 
   playEvents(events: GameEvent[]): void {
+    if (this.muted) return;
     for (const event of events) {
       switch (event) {
         case "jump":

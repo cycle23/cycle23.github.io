@@ -38,6 +38,7 @@ type game struct {
 	prevGroundOffset float64
 	interpAlpha      float64
 	animTick         int
+	shakeTicks       int
 	tickToggle       bool // Ebitengine ticks at 60 Hz; step simulation every other frame (30 Hz)
 	events       []string
 	assets       *gameAssets
