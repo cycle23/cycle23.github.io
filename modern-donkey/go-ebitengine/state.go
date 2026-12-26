@@ -33,9 +33,10 @@ type game struct {
 	score        int
 	highScore    int
 	phaseTimer   int
-	groundOffset float64
-	shakeTicks   int
-	jumpBuffer   float64
+	groundOffset      float64
+	shakeTicks        int
+	roosterFlashTicks int
+	jumpBuffer        float64
 	jumpHeld     bool
 	events       []string
 	assets       *gameAssets

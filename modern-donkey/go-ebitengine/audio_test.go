@@ -34,6 +34,7 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/lofi_coin.ogg",
 		"assets/audio/lofi_jump.ogg",
 		"assets/audio/lofi_gameover.ogg",
+		"assets/audio/rooster_crow.ogg",
 		"assets/audio/miner_custom_coin.ogg",
 		"assets/audio/miner_custom_jump.ogg",
 		"assets/audio/miner_custom_gameover.ogg",

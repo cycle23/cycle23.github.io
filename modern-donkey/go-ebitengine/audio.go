@@ -33,14 +33,18 @@ type voiceSet struct {
 }
 
 type gameAudio struct {
-	ctx      *audio.Context
-	music    []musicTrack
-	sfx      []sfxSet
-	voices   []voiceSet
-	musicIdx int
-	sfxIdx   int
-	voiceIdx int
-	muted    bool
+	ctx            *audio.Context
+	music          []musicTrack
+	sfx            []sfxSet
+	voices         []voiceSet
+	roosterCrow    []byte
+	jumpPlayer     *audio.Player
+	jumpVOPlayer   *audio.Player
+	activeVOPlayer *audio.Player
+	musicIdx       int
+	sfxIdx         int
+	voiceIdx       int
+	muted          bool
 }
 
 func loadVorbisBytes(path string) []byte {
@@ -81,7 +85,8 @@ func newLoopPlayer(ctx *audio.Context, path string) *audio.Player {
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	return &gameAudio{
-		ctx: ctx,
+		ctx:         ctx,
+		roosterCrow: loadVorbisBytes("assets/audio/rooster_crow.ogg"),
 		music: []musicTrack{
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
 			{label: "Folk", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
@@ -202,11 +207,37 @@ func (a *gameAudio) isMuted() bool {
 	return a != nil && a.muted
 }
 
+func stopPlayer(p **audio.Player) {
+	if *p != nil {
+		(*p).Pause()
+		*p = nil
+	}
+}
+
+func (a *gameAudio) stopJumpAudio() {
+	if a == nil {
+		return
+	}
+	stopPlayer(&a.jumpPlayer)
+	stopPlayer(&a.jumpVOPlayer)
+}
+
+func (a *gameAudio) stopActiveVO() {
+	if a == nil {
+		return
+	}
+	stopPlayer(&a.activeVOPlayer)
+}
+
 func (a *gameAudio) toggleMute() {
 	if a == nil {
 		return
 	}
 	a.muted = !a.muted
+	if a.muted {
+		a.stopJumpAudio()
+		a.stopActiveVO()
+	}
 	if p := a.activeMusic(); p != nil {
 		if a.muted {
 			p.SetVolume(0)
@@ -274,13 +305,14 @@ func (a *gameAudio) stopMusic() {
 	}
 }
 
-func (a *gameAudio) playOneShot(data []byte, volume float64) {
+func (a *gameAudio) playOneShot(data []byte, volume float64) *audio.Player {
 	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
-		return
+		return nil
 	}
 	p := a.ctx.NewPlayerFromBytes(data)
 	p.SetVolume(volume)
 	p.Play()
+	return p
 }
 
 func (a *gameAudio) playEvents(events []string) {
@@ -296,17 +328,26 @@ func (a *gameAudio) playEvents(events []string) {
 		switch ev {
 		case "hoof":
 			a.playOneShot(sfx.hoof, 0.28)
-		case "jump", "level_clear":
-			a.playOneShot(sfx.jump, 0.90)
-			if ev == "jump" {
-				a.playOneShot(vo.jump, 0.85)
-			}
+		case "jump":
+			a.stopJumpAudio()
+			a.stopActiveVO()
+			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
+			a.jumpVOPlayer = a.playOneShot(vo.jump, 0.80)
+		case "level_clear":
+			a.stopJumpAudio()
+			a.playOneShot(sfx.jump, 0.88)
 		case "coin":
-			a.playOneShot(sfx.coin, 0.88)
-			a.playOneShot(vo.coin, 0.80)
+			// Rooster hit interrupts any in-flight jump sound/voice immediately and crows.
+			a.stopJumpAudio()
+			a.stopActiveVO()
+			a.playOneShot(a.roosterCrow, 0.96)
+			a.playOneShot(sfx.coin, 0.42)
+			a.activeVOPlayer = a.playOneShot(vo.coin, 0.72)
 		case "hit":
+			a.stopJumpAudio()
+			a.stopActiveVO()
 			a.playOneShot(sfx.gameover, 0.95)
-			a.playOneShot(vo.gameover, 0.90)
+			a.activeVOPlayer = a.playOneShot(vo.gameover, 0.85)
 		}
 	}
 }

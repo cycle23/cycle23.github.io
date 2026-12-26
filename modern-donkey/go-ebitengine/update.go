@@ -35,6 +35,9 @@ func (g *game) Update() error {
 	if g.shakeTicks > 0 {
 		g.shakeTicks--
 	}
+	if g.roosterFlashTicks > 0 {
+		g.roosterFlashTicks--
+	}
 
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		g.groundOffset += ambientSpeed * stepSec
@@ -195,6 +198,7 @@ func (g *game) updateCoin() {
 	if g.coin.vy == 0 && intersectsAABB(g.coin.x, g.coin.y, roosterBox, px, py, donkeyBox) {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
+		g.roosterFlashTicks = 24
 		g.points += g.factor + 1
 		g.factor = g.points
 		g.score = g.points
