@@ -763,7 +763,7 @@ func drawFlipBoardNumber(screen *ebiten.Image, face *text.GoTextFace, val, digit
 }
 
 // tallyStickerKey identifies a captured sticker so repeats of the same one can pile up.
-// Roosters return "" (never piled; they parade individually).
+// Roosters caught in the same streak (run) share a key, so each run becomes one bundle.
 func (g *game) tallyStickerKey(row, idx int) string {
 	var props []sceneProp
 	switch row {
@@ -775,6 +775,11 @@ func (g *game) tallyStickerKey(row, idx int) string {
 		props = g.roundObjectProps
 	case 3:
 		props = g.roundGoldenProps
+	case 4:
+		if idx < len(g.roundRoosterRunOf) {
+			return fmt.Sprintf("run:%d", g.roundRoosterRunOf[idx])
+		}
+		return ""
 	default:
 		return ""
 	}

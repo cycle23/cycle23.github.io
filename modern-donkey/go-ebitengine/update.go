@@ -493,6 +493,19 @@ func inCatchZone(x float64) bool {
 	return x > pinkieBaseX-140 && x < pinkieBaseX+360
 }
 
+// recordRoosterRun tags a catch with its run so the tally can bundle consecutive catches.
+// Call before incrementing the streak.
+func (g *game) recordRoosterRun() {
+	run := 0
+	if n := len(g.roundRoosterRunOf); n > 0 {
+		run = g.roundRoosterRunOf[n-1]
+		if g.streak == 0 {
+			run++
+		}
+	}
+	g.roundRoosterRunOf = append(g.roundRoosterRunOf, run)
+}
+
 // roosterValue is the prize for the next rooster: 5 for the first, +5 per consecutive catch.
 func (g *game) roosterValue() int {
 	return (g.streak + 1) * roosterScoreMult
@@ -643,6 +656,7 @@ func (g *game) updateCoin() {
 		g.factor = g.points
 		// Prize depends only on consecutive catches (not on how many goats have passed).
 		earned := g.roosterValue()
+		g.recordRoosterRun()
 		g.streak++
 		g.score += earned
 		g.roundRoosterPts += earned

@@ -309,6 +309,15 @@ func TestRoosterValueOnlyRisesWithStreak(t *testing.T) {
 	if g.roosterValue() != v0 {
 		t.Fatalf("expected value reset to %d after miss, got %d", v0, g.roosterValue())
 	}
+	// Two more catches after the miss form a second run; the tally bundles by run.
+	for i := 0; i < 2; i++ {
+		g.respawnCoin(0)
+		g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+		g.updateCoin()
+	}
+	if k0, k1, k2 := g.tallyStickerKey(4, 0), g.tallyStickerKey(4, 1), g.tallyStickerKey(4, 2); k0 == k1 || k1 != k2 {
+		t.Fatalf("expected runs [A][B B], got keys %q %q %q", k0, k1, k2)
+	}
 }
 
 func TestHitResumesLevelClock(t *testing.T) {

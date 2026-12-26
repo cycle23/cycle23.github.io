@@ -209,6 +209,7 @@ func (g *game) updateExtras() {
 			r.caught = true
 			r.e.vy = roosterRiseVY
 			earned := g.roosterValue()
+			g.recordRoosterRun()
 			g.streak++
 			g.score += earned
 			g.roundRoosterPts += earned
