@@ -8,11 +8,13 @@ const HIGH_SCORE_KEY = "donkey-highscore";
 
 const PINKIE_BASE_X = 160;
 const PINKIE_BASE_Y = 460;
+const GROUND_Y = PINKIE_BASE_Y + 72;
 const GRAVITY = 0.88;
 const JUMP_VY = -22;
 const LEVEL_SECONDS = 30;
 const STARTING_LIVES = 3;
 const HIT_DIST = 100;
+const TRANSITION_SEC = 1.8;
 
 interface Pinkie {
   x: number;
@@ -57,6 +59,8 @@ interface GameState {
   jumpQueued: boolean;
 }
 
+// --- State constructors & storage ---
+
 function loadHighScore(): number {
   const raw = Number(localStorage.getItem(HIGH_SCORE_KEY) ?? "0");
   return Number.isFinite(raw) && raw > 0 ? raw : 0;
@@ -68,245 +72,302 @@ function saveHighScore(score: number): void {
   }
 }
 
-function initialHater(factor = 0): Hater {
+function createHater(factor = 0): Hater {
   return { x: 1600, y: 440, vx: -12 - factor * 2, factor };
 }
 
-function initialCoin(points = 0): Coin {
+function createCoin(points = 0): Coin {
   const vx = points === 0 ? -8 : -8 * ((points + 1) / 2);
   return { x: 1600, y: 180, vx, vy: 0, points };
 }
 
-function initialState(keepRun?: Pick<GameState, "lives" | "level" | "score" | "highScore">): GameState {
+function createRound(
+  lives: number,
+  level: number,
+  score: number,
+  highScore: number
+): GameState {
   return {
     phase: { kind: "playing" },
     pinkie: { x: 0, y: 0, vy: 0 },
-    hater: initialHater(0),
-    coin: initialCoin(0),
-    lives: keepRun?.lives ?? STARTING_LIVES,
-    level: keepRun?.level ?? 1,
+    hater: createHater(0),
+    coin: createCoin(0),
+    lives,
+    level,
     frames: 0,
     seconds: 0,
-    score: keepRun?.score ?? 0,
-    highScore: keepRun?.highScore ?? loadHighScore(),
+    score,
+    highScore,
     groundOffset: 0,
     jumpQueued: false,
   };
+}
+
+function pinkiePos(pinkie: Pinkie): { x: number; y: number } {
+  return { x: PINKIE_BASE_X + pinkie.x, y: PINKIE_BASE_Y + pinkie.y };
 }
 
 function intersects(ax: number, ay: number, bx: number, by: number): boolean {
   return Math.abs(ax - bx) < HIT_DIST && Math.abs(ay - by) < HIT_DIST;
 }
 
-function step(state: GameState): void {
-  const { phase } = state;
+// --- Simulation step (state machine) ---
 
-  if (phase.kind === "title" || phase.kind === "game_over") {
-    state.groundOffset = (state.groundOffset + 4) % 80;
-    return;
+function step(state: GameState): GameState {
+  switch (state.phase.kind) {
+    case "title":
+    case "game_over":
+      state.groundOffset = (state.groundOffset + 4) % 80;
+      return state;
+
+    case "level_clear":
+      return stepLevelClear(state, state.phase.timer);
+
+    case "hit":
+      return stepHit(state, state.phase.timer);
+
+    case "playing":
+      return stepPlaying(state);
+  }
+}
+
+function stepLevelClear(state: GameState, timer: number): GameState {
+  const nextTimer = timer - STEP_SEC;
+  if (nextTimer <= 0) {
+    return createRound(state.lives, state.level + 1, state.score, state.highScore);
+  }
+  state.phase = { kind: "level_clear", timer: nextTimer };
+  return state;
+}
+
+function stepHit(state: GameState, timer: number): GameState {
+  state.pinkie.y += state.pinkie.vy;
+  state.pinkie.vy += 0.5;
+
+  const nextTimer = timer - STEP_SEC;
+  if (nextTimer > 0) {
+    state.phase = { kind: "hit", timer: nextTimer };
+    return state;
   }
 
-  if (phase.kind === "level_clear") {
-    phase.timer -= STEP_SEC;
-    if (phase.timer <= 0) {
-      const next = initialState({
-        lives: state.lives,
-        level: state.level + 1,
-        score: state.score,
-        highScore: state.highScore,
-      });
-      Object.assign(state, next);
-    }
-    return;
+  if (state.lives <= 0) {
+    saveHighScore(state.score);
+    state.highScore = Math.max(state.highScore, state.score);
+    state.phase = { kind: "game_over" };
+    return state;
   }
 
-  if (phase.kind === "hit") {
-    state.pinkie.y += state.pinkie.vy;
-    state.pinkie.vy += 0.5;
-    phase.timer -= STEP_SEC;
-    if (phase.timer <= 0) {
-      if (state.lives <= 0) {
-        saveHighScore(state.score);
-        state.highScore = Math.max(state.highScore, state.score);
-        state.phase = { kind: "game_over" };
-      } else {
-        const next = initialState({
-          lives: state.lives,
-          level: state.level,
-          score: 0,
-          highScore: state.highScore,
-        });
-        Object.assign(state, next);
-      }
-    }
-    return;
-  }
+  return createRound(state.lives, state.level, 0, state.highScore);
+}
 
-  // phase.kind === "playing"
+function stepPlaying(state: GameState): GameState {
   state.frames += 1;
   state.groundOffset = (state.groundOffset + 8 + state.hater.factor) % 80;
 
-  if (state.frames % 30 === 0) {
-    state.seconds += 1;
-    if (state.seconds >= LEVEL_SECONDS) {
-      state.pinkie.vy = JUMP_VY;
-      state.phase = { kind: "level_clear", timer: 1.8 };
-      return;
-    }
-  }
+  if (advanceClock(state)) return state;
+  updatePinkie(state);
+  updateHater(state);
+  updateCoin(state);
+  checkHaterCollision(state);
+  return state;
+}
 
-  // Player physics
-  state.pinkie.y += state.pinkie.vy;
-  state.pinkie.vy += GRAVITY;
-  if (state.pinkie.y >= 0 && state.pinkie.vy > 0) {
-    state.pinkie.y = 0;
-    state.pinkie.vy = 0;
+function advanceClock(state: GameState): boolean {
+  if (state.frames % 30 !== 0) return false;
+  state.seconds += 1;
+  if (state.seconds < LEVEL_SECONDS) return false;
+
+  state.pinkie.vy = JUMP_VY;
+  state.phase = { kind: "level_clear", timer: TRANSITION_SEC };
+  return true;
+}
+
+function updatePinkie(state: GameState): void {
+  const { pinkie } = state;
+  pinkie.y += pinkie.vy;
+  pinkie.vy += GRAVITY;
+
+  if (pinkie.y >= 0 && pinkie.vy > 0) {
+    pinkie.y = 0;
+    pinkie.vy = 0;
   }
-  if (state.jumpQueued && state.pinkie.y === 0) {
-    state.pinkie.vy = JUMP_VY;
+  if (state.jumpQueued && pinkie.y === 0) {
+    pinkie.vy = JUMP_VY;
   }
   state.jumpQueued = false;
+}
 
-  // Hater physics (donkey.hater.js)
+function updateHater(state: GameState): void {
   state.hater.vx = -12 - state.hater.factor * 2;
   state.hater.x += state.hater.vx;
   if (state.hater.x < -300) {
-    state.hater = initialHater(state.hater.factor + 1);
+    state.hater = createHater(state.hater.factor + 1);
   }
+}
 
-  // Coin physics (donkey.coin.js)
-  state.coin.x += state.coin.vx;
-  state.coin.y += state.coin.vy;
-  if (state.coin.vy < 0) {
-    state.coin.vy *= 2;
-  }
+function updateCoin(state: GameState): void {
+  const { coin } = state;
+  coin.x += coin.vx;
+  coin.y += coin.vy;
+  if (coin.vy < 0) coin.vy *= 2;
 
-  const px = PINKIE_BASE_X + state.pinkie.x;
-  const py = PINKIE_BASE_Y + state.pinkie.y;
+  const p = pinkiePos(state.pinkie);
+  if (coin.vy === 0 && intersects(coin.x, coin.y, p.x, p.y)) {
+    coin.vx = 0;
+    coin.vy = -1;
+    coin.points += state.hater.factor + 1;
+    state.hater.factor = coin.points;
+    state.score = coin.points;
 
-  if (state.coin.vy === 0 && intersects(state.coin.x, state.coin.y, px, py)) {
-    state.coin.vx = 0;
-    state.coin.vy = -1;
-    state.coin.points += state.hater.factor + 1;
-    state.hater.factor = state.coin.points;
-    state.score = state.coin.points;
     if (state.score > state.highScore) {
       state.highScore = state.score;
       saveHighScore(state.highScore);
     }
   }
 
-  if (state.coin.x < -300) {
+  if (coin.x < -300) {
     state.hater.factor = 0;
-    state.coin = initialCoin(0);
-  } else if (state.coin.y < -1000) {
-    state.coin = initialCoin(state.coin.points);
-  }
-
-  // Hater collision
-  if (intersects(state.hater.x, state.hater.y, px, py)) {
-    state.lives -= 1;
-    state.pinkie.vy = -20;
-    state.phase = { kind: "hit", timer: 1.8 };
+    state.coin = createCoin(0);
+  } else if (coin.y < -1000) {
+    state.coin = createCoin(coin.points);
   }
 }
 
+function checkHaterCollision(state: GameState): void {
+  const p = pinkiePos(state.pinkie);
+  if (!intersects(state.hater.x, state.hater.y, p.x, p.y)) return;
+
+  state.lives -= 1;
+  state.pinkie.vy = -20;
+  state.phase = { kind: "hit", timer: TRANSITION_SEC };
+}
+
+// --- Rendering ---
+
 function draw(ctx: CanvasRenderingContext2D, state: GameState): void {
-  // Sky
-  const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-  grad.addColorStop(0, "#1d2547");
-  grad.addColorStop(1, "#323d6b");
-  ctx.fillStyle = grad;
+  drawBackground(ctx, state.groundOffset);
+  drawCoin(ctx, state.coin);
+  drawHater(ctx, state.hater);
+  drawPinkie(ctx, state);
+  drawHud(ctx, state);
+  drawOverlay(ctx, state);
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, groundOffset: number): void {
+  const sky = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  sky.addColorStop(0, "#1d2547");
+  sky.addColorStop(1, "#323d6b");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-  // Ground
   ctx.fillStyle = "#2c8c58";
-  ctx.fillRect(0, PINKIE_BASE_Y + 72, WORLD_W, WORLD_H);
-  ctx.fillStyle = "#216e45";
-  for (let x = -state.groundOffset; x < WORLD_W + 80; x += 80) {
-    ctx.fillRect(x, PINKIE_BASE_Y + 72, 40, 14);
-  }
+  ctx.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
 
-  // Coin
-  ctx.save();
+  ctx.fillStyle = "#216e45";
+  for (let x = -groundOffset; x < WORLD_W + 80; x += 80) {
+    ctx.fillRect(x, GROUND_Y, 40, 14);
+  }
+}
+
+function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+  size = 20
+): void {
+  ctx.fillStyle = color;
+  ctx.font = `bold ${size}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
+}
+
+function drawCoin(ctx: CanvasRenderingContext2D, coin: Coin): void {
   ctx.fillStyle = "#ffd166";
   ctx.beginPath();
-  ctx.arc(state.coin.x, state.coin.y, 28, 0, Math.PI * 2);
+  ctx.arc(coin.x, coin.y, 28, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#5c4300";
-  ctx.font = "bold 20px system-ui";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(String(state.coin.points), state.coin.x, state.coin.y);
-  ctx.restore();
+  drawLabel(ctx, String(coin.points), coin.x, coin.y, "#5c4300", 20);
+}
 
-  // Hater
-  ctx.save();
+function drawHater(ctx: CanvasRenderingContext2D, hater: Hater): void {
   ctx.fillStyle = "#ef476f";
-  ctx.fillRect(state.hater.x - 42, state.hater.y - 36, 84, 72);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 22px system-ui";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(String(state.hater.factor), state.hater.x, state.hater.y);
-  ctx.restore();
+  ctx.fillRect(hater.x - 42, hater.y - 36, 84, 72);
+  drawLabel(ctx, String(hater.factor), hater.x, hater.y, "#ffffff", 22);
+}
 
-  // Pinkie
-  const px = PINKIE_BASE_X + state.pinkie.x;
-  const py = PINKIE_BASE_Y + state.pinkie.y;
-  ctx.save();
+function drawPinkie(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const p = pinkiePos(state.pinkie);
   ctx.fillStyle = state.phase.kind === "hit" ? "#ff99aa" : "#ff66b3";
-  ctx.fillRect(px - 36, py - 36, 72, 72);
-  ctx.fillStyle = "#1b1426";
-  ctx.font = "bold 20px system-ui";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(String(state.seconds), px, py);
-  ctx.restore();
+  ctx.fillRect(p.x - 36, p.y - 36, 72, 72);
+  drawLabel(ctx, String(state.seconds), p.x, p.y, "#1b1426", 20);
+}
 
-  // HUD
+function drawHud(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.fillStyle = "#f4f6fb";
   ctx.font = "600 22px system-ui";
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   ctx.fillText(
     `Score: ${state.score}   High: ${state.highScore}   Level: ${state.level}   Lives: ${state.lives}   Factor: ${state.hater.factor}`,
     28,
     40
   );
+}
 
-  // Overlays
-  if (state.phase.kind !== "playing") {
-    ctx.fillStyle = "rgba(15, 18, 32, 0.55)";
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "center";
-    ctx.font = "bold 52px system-ui";
-    const headline =
-      state.phase.kind === "title"
-        ? "Refactor Donkey (TS + Canvas)"
-        : state.phase.kind === "level_clear"
-        ? `Level ${state.level} Clear!`
-        : state.phase.kind === "hit"
-        ? "Ouch!"
-        : `Game Over — Score ${state.score}`;
-    ctx.fillText(headline, WORLD_W / 2, WORLD_H / 2 - 20);
-    if (state.phase.kind === "title" || state.phase.kind === "game_over") {
-      ctx.font = "24px system-ui";
-      ctx.fillStyle = "#d0d7f5";
-      ctx.fillText("Press Space / ArrowUp or Click to Play", WORLD_W / 2, WORLD_H / 2 + 34);
-    }
+function overlayMessage(state: GameState): { title: string; subtitle?: string } | null {
+  switch (state.phase.kind) {
+    case "playing":
+      return null;
+    case "title":
+      return {
+        title: "Refactor Donkey (TS + Canvas)",
+        subtitle: "Press Space / ArrowUp or Click to Play",
+      };
+    case "level_clear":
+      return { title: `Level ${state.level} Clear!` };
+    case "hit":
+      return { title: "Ouch!" };
+    case "game_over":
+      return {
+        title: `Game Over — Score ${state.score}`,
+        subtitle: "Press Space / ArrowUp or Click to Play",
+      };
   }
 }
+
+function drawOverlay(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const message = overlayMessage(state);
+  if (!message) return;
+
+  ctx.fillStyle = "rgba(15, 18, 32, 0.55)";
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  drawLabel(ctx, message.title, WORLD_W / 2, WORLD_H / 2 - 20, "#ffffff", 52);
+
+  if (message.subtitle) {
+    ctx.fillStyle = "#d0d7f5";
+    ctx.font = "24px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(message.subtitle, WORLD_W / 2, WORLD_H / 2 + 34);
+  }
+}
+
+// --- Bootstrap & main loop ---
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("2D canvas context unavailable");
 
-const state: GameState = { ...initialState(), phase: { kind: "title" } };
+let state: GameState = {
+  ...createRound(STARTING_LIVES, 1, 0, loadHighScore()),
+  phase: { kind: "title" },
+};
 
-function triggerAction(): void {
+function handleAction(): void {
   if (state.phase.kind === "title" || state.phase.kind === "game_over") {
-    Object.assign(state, initialState({ lives: STARTING_LIVES, level: 1, score: 0, highScore: state.highScore }));
+    state = createRound(STARTING_LIVES, 1, 0, state.highScore);
   } else if (state.phase.kind === "playing") {
     state.jumpQueued = true;
   }
@@ -315,10 +376,10 @@ function triggerAction(): void {
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" || e.code === "ArrowUp" || e.code === "Enter") {
     e.preventDefault();
-    triggerAction();
+    handleAction();
   }
 });
-canvas.addEventListener("pointerdown", () => triggerAction());
+canvas.addEventListener("pointerdown", handleAction);
 
 let lastTime = performance.now();
 let accumulator = 0;
@@ -329,7 +390,7 @@ function loop(now: number): void {
   accumulator += dt;
 
   while (accumulator >= STEP_SEC) {
-    step(state);
+    state = step(state);
     accumulator -= STEP_SEC;
   }
 
