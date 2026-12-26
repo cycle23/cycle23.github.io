@@ -53,8 +53,17 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.factor = 4
 	g.coin.x = -301
 	g.updateCoin()
-	if g.points != 0 || g.factor != 0 || g.coin.x != 1600 {
-		t.Fatalf("unexpected miss reset: points=%d factor=%d x=%v", g.points, g.factor, g.coin.x)
+	if g.points != 0 || g.factor != 0 || g.score != 3 || g.coin.x != 1600 {
+		t.Fatalf("unexpected miss reset: points=%d factor=%d score=%d x=%v", g.points, g.factor, g.score, g.coin.x)
+	}
+
+	// Score must accumulate monotonically after a miss instead of dropping back to 1.
+	g.coin.x = pinkieBaseX
+	g.coin.y = pinkieBaseY
+	g.coin.vx = 0
+	g.updateCoin()
+	if g.score != 4 || g.points != 1 {
+		t.Fatalf("expected monotonic score=4 with streak points=1, got score=%d points=%d", g.score, g.points)
 	}
 }
 

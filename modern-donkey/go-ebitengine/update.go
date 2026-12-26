@@ -125,7 +125,6 @@ func (g *game) updateHit() {
 		return
 	}
 
-	g.score = 0
 	g.resetRound(false)
 }
 
@@ -219,9 +218,10 @@ func (g *game) updateCoin() {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
 		g.roosterFlashTicks = 24
-		g.points += g.factor + 1
+		earned := g.factor + 1
+		g.points += earned
 		g.factor = g.points
-		g.score = g.points
+		g.score += earned
 		g.events = append(g.events, "coin")
 		if g.score > g.highScore {
 			g.highScore = g.score

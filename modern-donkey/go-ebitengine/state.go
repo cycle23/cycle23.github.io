@@ -14,8 +14,8 @@ const (
 )
 
 const (
-	introTicks      = 150 // ~2.5s opening donkey intro
-	levelClearTicks = 150 // ~2.5s level-clear celebration
+	introTicks      = 210 // ~3.5s opening donkey intro (matches full VO line)
+	levelClearTicks = 230 // ~3.8s level-clear celebration (matches full VO line)
 )
 
 type entity struct {
