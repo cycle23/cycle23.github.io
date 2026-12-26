@@ -53,7 +53,7 @@ func loadAudio() *gameAudio {
 	if musicBytes := loadVorbisBytes("assets/audio/coldwet.ogg"); musicBytes != nil {
 		loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
 		if player, err := ctx.NewPlayer(loop); err == nil {
-			player.SetVolume(0.28)
+			player.SetVolume(0.22)
 			ga.music = player
 		} else {
 			log.Printf("audio: music player failed: %v", err)
@@ -75,7 +75,7 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			a.music.SetVolume(0)
 		} else {
-			a.music.SetVolume(0.28)
+			a.music.SetVolume(0.22)
 		}
 	}
 }
@@ -87,7 +87,7 @@ func (a *gameAudio) playMusic() {
 	if a.muted {
 		a.music.SetVolume(0)
 	} else {
-		a.music.SetVolume(0.28)
+		a.music.SetVolume(0.22)
 	}
 	if !a.music.IsPlaying() {
 		a.music.Play()
@@ -118,13 +118,13 @@ func (a *gameAudio) playEvents(events []string) {
 	for _, ev := range events {
 		switch ev {
 		case "hoof":
-			a.playOneShot(a.hoof, 0.30)
+			a.playOneShot(a.hoof, 0.26)
 		case "jump", "level_clear":
-			a.playOneShot(a.jump, 0.72)
+			a.playOneShot(a.jump, 0.92)
 		case "coin":
-			a.playOneShot(a.coin, 0.75)
+			a.playOneShot(a.coin, 0.90)
 		case "hit":
-			a.playOneShot(a.gameover, 0.85)
+			a.playOneShot(a.gameover, 0.95)
 		}
 	}
 }
