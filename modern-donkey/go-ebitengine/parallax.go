@@ -26,8 +26,8 @@ const (
 
 	// Natural 1.0x proportions on L4-L8; L3 extends downward (scaleY=1.38 -> y=355..603) so its
 	// bottom edge stays buried deep behind continuous L7 even through open L4-L6 cluster gaps.
-	layer3FarY      = 320.0
-	layer3FarScaleY = 1.48
+	layer3FarY      = 280.0
+	layer3FarScaleY = 1.62
 	layer4MidFarY   = 340.0
 	layer5MidY      = 342.0
 	layer6MidNearY  = 428.0
@@ -569,8 +569,8 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	if layers != nil {
 		// Layer 2 (0.06x): Unique transparent cloud graphic per level with subtle stage drop shadow.
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
-		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (extends to y=603, buried behind L7).
-		drawTiledStage(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, layer3FarScaleY, ox, oy, -4, -6, 0.22)
+		// Layer 3 (0.12x): Far painted mountains/mesas/skyline — 3 sculpted clusters with wide 300px vista gaps (y=280..572).
+		drawTiledStageClustered(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, 0.72, layer3FarScaleY, 3, 300, ox, oy, -4, -6, 0.22)
 		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — raised with open sky gaps (y=340..570).
 		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.28, 3, 240, ox, oy, -5, -7, 0.28)
 		// Layer 5 (0.38x): Midground full-sized painted buildings — raised so full barns/doors show above L7 (y=342..582).

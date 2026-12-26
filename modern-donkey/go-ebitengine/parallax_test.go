@@ -114,7 +114,7 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 			clustered  bool
 		}{
 			{"L2_clouds", layer2CloudSpeed, false, false, false},
-			{"L3_far", layer3FarSpeed, true, true, false},
+			{"L3_far", layer3FarSpeed, true, true, true},
 			{"L4_midfar", layer4MidFarSpeed, true, true, true},
 			{"L5_mid", layer5MidSpeed, true, true, true},
 			{"L6_midnear", layer6MidNearSpeed, true, true, true},
