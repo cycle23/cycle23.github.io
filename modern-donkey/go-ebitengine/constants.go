@@ -6,8 +6,8 @@ const (
 	stepSec = 1.0 / 60.0
 
 	pinkieBaseX = 160.0
-	pinkieBaseY = 460.0
-	groundY     = pinkieBaseY + 72
+	pinkieBaseY = 625.0 // Hooves sit at world y=673 (measured dirt track center in map.png)
+	groundY     = 673.0
 
 	// Real-world units (px/s and px/s^2) matching the exact original ~275px jump arc.
 	gravity       = 792.0  // 0.88 * 30^2
