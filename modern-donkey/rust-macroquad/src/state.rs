@@ -1,0 +1,99 @@
+use crate::constants::{HIT_DIST, PINKIE_BASE_X, PINKIE_BASE_Y, STARTING_LIVES};
+
+#[derive(Clone, Copy)]
+pub enum Phase {
+    Title,
+    Playing,
+    LevelClear { timer: f32 },
+    Hit { timer: f32 },
+    GameOver,
+}
+
+#[derive(Clone, Copy)]
+pub struct Entity {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+}
+
+pub struct Game {
+    pub phase: Phase,
+    pub pinkie: Entity,
+    pub hater: Entity,
+    pub coin: Entity,
+    pub factor: i32,
+    pub points: i32,
+    pub lives: i32,
+    pub level: u32,
+    pub frames: u32,
+    pub seconds: u32,
+    pub score: i32,
+    pub high_score: i32,
+    pub ground_offset: f32,
+    pub jump_queued: bool,
+}
+
+impl Game {
+    pub fn new_hater(factor: i32) -> Entity {
+        Entity {
+            x: 1600.0,
+            y: 440.0,
+            vx: -12.0 - (factor * 2) as f32,
+            vy: 0.0,
+        }
+    }
+
+    pub fn new_coin(points: i32) -> Entity {
+        let vx = if points == 0 {
+            -8.0
+        } else {
+            -8.0 * (points as f32 + 1.0) / 2.0
+        };
+        Entity { x: 1600.0, y: 180.0, vx, vy: 0.0 }
+    }
+
+    pub fn new() -> Self {
+        Self {
+            phase: Phase::Title,
+            pinkie: Entity { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 },
+            hater: Self::new_hater(0),
+            coin: Self::new_coin(0),
+            factor: 0,
+            points: 0,
+            lives: STARTING_LIVES,
+            level: 1,
+            frames: 0,
+            seconds: 0,
+            score: 0,
+            high_score: 0,
+            ground_offset: 0.0,
+            jump_queued: false,
+        }
+    }
+
+    pub fn reset_round(&mut self, reset_run: bool) {
+        if reset_run {
+            self.lives = STARTING_LIVES;
+            self.level = 1;
+            self.score = 0;
+        }
+        self.pinkie = Entity { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 };
+        self.hater = Self::new_hater(0);
+        self.coin = Self::new_coin(0);
+        self.factor = 0;
+        self.points = 0;
+        self.frames = 0;
+        self.seconds = 0;
+        self.phase = Phase::Playing;
+        self.jump_queued = false;
+    }
+
+    pub fn pinkie_pos(&self) -> (f32, f32) {
+        (PINKIE_BASE_X + self.pinkie.x, PINKIE_BASE_Y + self.pinkie.y)
+    }
+}
+
+pub fn intersects(ax: f32, ay: f32, bx: f32, by: f32) -> bool {
+    (ax - bx).abs() < HIT_DIST && (ay - by).abs() < HIT_DIST
+}
