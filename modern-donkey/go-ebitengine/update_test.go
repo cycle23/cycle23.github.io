@@ -665,7 +665,7 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 		}
 	}
 
-	// Final Level 7 negative land (classicFlip) grants 15s (900 ticks) of rainbow power.
+	// Final Level 7: classicFlip alone does NOT grant rainbow power; catching the L7 orb grants 15s (900 ticks).
 	g := newPlayingGame()
 	g.level = 7
 	g.classicFlip = false
@@ -673,8 +673,15 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 	g.coinAlpha = 1
 	g.coinCaught = false
 	g.updateCoin()
-	if !g.classicFlip || g.pw.kind != powerWarp || g.pw.ticks != powerDurTicksL7 {
-		t.Fatalf("expected L7 negative land to grant 15s rainbow power, got flip=%v kind=%d ticks=%d", g.classicFlip, g.pw.kind, g.pw.ticks)
+	if !g.classicFlip || g.powerActive() {
+		t.Fatalf("expected classicFlip=true without free rainbow power, got flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
+	}
+	g.spawnPowerOrb()
+	px, py := g.pinkiePos()
+	g.pw.orb.x, g.pw.orb.y = px, py
+	g.catchOrbIfTouching()
+	if g.pw.kind != powerWarp || g.pw.ticks != powerDurTicksL7 {
+		t.Fatalf("expected L7 orb to grant 15s rainbow power, got kind=%d ticks=%d", g.pw.kind, g.pw.ticks)
 	}
 
 	// Defeating goats records the exact power used for the goat-pile animation.

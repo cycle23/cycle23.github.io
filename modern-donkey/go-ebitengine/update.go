@@ -690,13 +690,7 @@ func (g *game) updateCoin() {
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip
-			if g.classicFlip {
-				// Entering negative land (classic 2015 flip) grants 15s of rainbow power against all goats.
-				g.pw.kind = powerWarp
-				g.pw.ticks = powerDurTicksL7
-				g.pw.gotFlash = 40
-				g.events = append(g.events, "power_up")
-			} else {
+			if !g.classicFlip {
 				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat!
 				g.goatScale = math.Min(1.85, g.goatScale+0.16)
 			}
