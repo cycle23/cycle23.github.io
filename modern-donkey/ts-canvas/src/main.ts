@@ -1,6 +1,6 @@
 import { loadAssets } from "./assets.js";
 import { GameAudio } from "./audio.js";
-import { STARTING_LIVES, STEP_SEC } from "./constants.js";
+import { JUMP_BUFFER_SEC, STARTING_LIVES, STEP_SEC } from "./constants.js";
 import { captureSnapshot, draw } from "./render.js";
 import { createRound } from "./state.js";
 import { loadHighScore } from "./storage.js";
@@ -26,7 +26,8 @@ function handleAction(): void {
     prev = captureSnapshot(state);
     audio.playMusic();
   } else if (state.phase.kind === "playing") {
-    state.jumpQueued = true;
+    state.jumpBuffer = JUMP_BUFFER_SEC;
+    state.jumpHeld = true;
   }
 }
 
@@ -37,10 +38,18 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.code === "Space" || e.code === "ArrowUp" || e.code === "Enter") {
     e.preventDefault();
-    handleAction();
+    if (!e.repeat) handleAction();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space" || e.code === "ArrowUp" || e.code === "Enter") {
+    state.jumpHeld = false;
   }
 });
 canvas.addEventListener("pointerdown", handleAction);
+window.addEventListener("pointerup", () => {
+  state.jumpHeld = false;
+});
 
 let lastTime = performance.now();
 let accumulator = 0;
@@ -58,7 +67,7 @@ function loop(now: number): void {
     accumulator -= STEP_SEC;
   }
 
-  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, now / 1000, audio.isMuted());
+  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, audio.isMuted());
   requestAnimationFrame(loop);
 }
 

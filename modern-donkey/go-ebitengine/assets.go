@@ -13,10 +13,10 @@ import (
 var embeddedAssets embed.FS
 
 const (
-	dashFrames    = 3
-	dashFrameW    = 106
-	dashFrameH    = 96
-	dashFrameTick = 4 // ~0.133s at 30 Hz (matches original 0.13s/frame)
+	dashFrames   = 3
+	dashFrameW   = 106
+	dashFrameH   = 96
+	dashStridePx = 31.0 // 240 px/s base / 31 px ~= 7.7 fps; scales with run speed.
 )
 
 type gameAssets struct {
@@ -30,11 +30,11 @@ type gameAssets struct {
 	pinkieOops *ebiten.Image
 }
 
-func (a *gameAssets) dashFrame(tick int) *ebiten.Image {
+func (a *gameAssets) dashFrame(groundOffset float64) *ebiten.Image {
 	if a == nil || a.pinkieDash == nil {
 		return nil
 	}
-	idx := (tick / dashFrameTick) % dashFrames
+	idx := (int(groundOffset/dashStridePx)%dashFrames + dashFrames) % dashFrames
 	x0 := idx * dashFrameW
 	return a.pinkieDash.SubImage(image.Rect(x0, 0, x0+dashFrameW, dashFrameH)).(*ebiten.Image)
 }

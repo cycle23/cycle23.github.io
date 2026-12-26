@@ -1,4 +1,6 @@
-use crate::constants::{HIT_DIST, PINKIE_BASE_X, PINKIE_BASE_Y, STARTING_LIVES};
+use crate::constants::{
+    HATER_BASE_VX, HATER_FACTOR_VX, PINKIE_BASE_X, PINKIE_BASE_Y, ROOSTER_BASE_VX, STARTING_LIVES,
+};
 
 #[derive(Clone, Copy)]
 pub enum GameEvent {
@@ -25,9 +27,19 @@ pub struct Entity {
     pub vy: f32,
 }
 
+#[derive(Clone, Copy)]
+pub struct RenderSnapshot {
+    pub pinkie: (f32, f32),
+    pub hater: (f32, f32),
+    pub coin: (f32, f32),
+    pub ground_offset: f32,
+}
+
 pub struct Game {
     pub phase: Phase,
     pub pinkie: Entity,
+    pub scale_x: f32,
+    pub scale_y: f32,
     pub hater: Entity,
     pub coin: Entity,
     pub factor: i32,
@@ -39,7 +51,8 @@ pub struct Game {
     pub score: i32,
     pub high_score: i32,
     pub ground_offset: f32,
-    pub jump_queued: bool,
+    pub jump_buffer: f32,
+    pub jump_held: bool,
     pub events: Vec<GameEvent>,
 }
 
@@ -48,16 +61,16 @@ impl Game {
         Entity {
             x: 1600.0,
             y: 440.0,
-            vx: -12.0 - (factor * 2) as f32,
+            vx: HATER_BASE_VX + factor as f32 * HATER_FACTOR_VX,
             vy: 0.0,
         }
     }
 
     pub fn new_coin(points: i32) -> Entity {
         let vx = if points == 0 {
-            -8.0
+            ROOSTER_BASE_VX
         } else {
-            -8.0 * (points as f32 + 1.0) / 2.0
+            ROOSTER_BASE_VX * (points as f32 + 1.0) / 2.0
         };
         Entity { x: 1600.0, y: 180.0, vx, vy: 0.0 }
     }
@@ -66,6 +79,8 @@ impl Game {
         Self {
             phase: Phase::Title,
             pinkie: Entity { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 },
+            scale_x: 1.0,
+            scale_y: 1.0,
             hater: Self::new_hater(0),
             coin: Self::new_coin(0),
             factor: 0,
@@ -77,7 +92,8 @@ impl Game {
             score: 0,
             high_score: 0,
             ground_offset: 0.0,
-            jump_queued: false,
+            jump_buffer: 0.0,
+            jump_held: false,
             events: Vec::new(),
         }
     }
@@ -89,6 +105,8 @@ impl Game {
             self.score = 0;
         }
         self.pinkie = Entity { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 };
+        self.scale_x = 1.0;
+        self.scale_y = 1.0;
         self.hater = Self::new_hater(0);
         self.coin = Self::new_coin(0);
         self.factor = 0;
@@ -96,7 +114,7 @@ impl Game {
         self.frames = 0;
         self.seconds = 0;
         self.phase = Phase::Playing;
-        self.jump_queued = false;
+        self.jump_buffer = 0.0;
     }
 
     pub fn pinkie_pos(&self) -> (f32, f32) {
@@ -113,14 +131,6 @@ impl Game {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct RenderSnapshot {
-    pub pinkie: (f32, f32),
-    pub hater: (f32, f32),
-    pub coin: (f32, f32),
-    pub ground_offset: f32,
-}
-
-pub fn intersects(ax: f32, ay: f32, bx: f32, by: f32) -> bool {
-    (ax - bx).abs() < HIT_DIST && (ay - by).abs() < HIT_DIST
+pub fn intersects_aabb(ax: f32, ay: f32, a: (f32, f32), bx: f32, by: f32, b: (f32, f32)) -> bool {
+    (ax - bx).abs() < (a.0 + b.0) / 2.0 && (ay - by).abs() < (a.1 + b.1) / 2.0
 }

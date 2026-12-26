@@ -3,10 +3,17 @@ export interface Vec2 {
   y: number;
 }
 
+export interface Hitbox {
+  w: number;
+  h: number;
+}
+
 export interface Pinkie {
   x: number;
   y: number;
   vy: number;
+  scaleX: number;
+  scaleY: number;
 }
 
 export interface Hater {
@@ -46,6 +53,7 @@ export interface GameState {
   highScore: number;
   groundOffset: number;
   shakeTicks: number;
-  jumpQueued: boolean;
+  jumpBuffer: number;
+  jumpHeld: boolean;
   events: GameEvent[];
 }

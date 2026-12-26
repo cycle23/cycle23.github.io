@@ -1,6 +1,6 @@
 use macroquad::prelude::*;
 
-use crate::assets::{GameAssets, DASH_FRAMES, DASH_FRAME_H, DASH_FRAME_SEC, DASH_FRAME_W};
+use crate::assets::{GameAssets, DASH_FRAMES, DASH_FRAME_H, DASH_FRAME_W, DASH_STRIDE_PX};
 use crate::constants::{WORLD_H, WORLD_W};
 use crate::state::{Game, Phase, RenderSnapshot};
 
@@ -13,7 +13,7 @@ fn lerp_snap(prev: f32, curr: f32, alpha: f32) -> f32 {
 }
 
 impl Game {
-    pub fn draw(&self, assets: &GameAssets, prev: &RenderSnapshot, alpha: f32, time_sec: f64) {
+    pub fn draw(&self, assets: &GameAssets, prev: &RenderSnapshot, alpha: f32) {
         let offset = lerp_snap(prev.ground_offset, self.ground_offset, alpha);
         let cx = lerp_snap(prev.coin.0, self.coin.x, alpha);
         let cy = lerp_snap(prev.coin.1, self.coin.y, alpha);
@@ -26,7 +26,7 @@ impl Game {
         self.draw_background(assets, offset);
         self.draw_coin(assets, cx, cy);
         self.draw_hater(assets, hx, hy);
-        self.draw_pinkie(assets, px, py, time_sec);
+        self.draw_pinkie(assets, px, py, offset);
         self.draw_hud();
         self.draw_overlay(assets);
     }
@@ -57,21 +57,44 @@ impl Game {
         draw_text(&self.factor.to_string(), x - 8.0, y + 54.0, 24.0, WHITE);
     }
 
-    fn draw_pinkie(&self, assets: &GameAssets, px: f32, py: f32, time_sec: f64) {
+    fn draw_pinkie(&self, assets: &GameAssets, px: f32, py: f32, ground_offset: f32) {
+        let draw_w = DASH_FRAME_W * self.scale_x;
+        let draw_h = DASH_FRAME_H * self.scale_y;
+        let draw_x = px - draw_w / 2.0;
+        let draw_y = py + 48.0 - draw_h;
+
         if matches!(self.phase, Phase::Hit { .. }) {
-            draw_texture(&assets.pinkie_oops, px - 53.0, py - 48.0, WHITE);
+            draw_texture_ex(
+                &assets.pinkie_oops,
+                draw_x,
+                draw_y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(draw_w, draw_h)),
+                    ..Default::default()
+                },
+            );
         } else if self.pinkie.y < 0.0 {
-            draw_texture(&assets.pinkie_jump, px - 53.0, py - 48.0, WHITE);
+            draw_texture_ex(
+                &assets.pinkie_jump,
+                draw_x,
+                draw_y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(draw_w, draw_h)),
+                    ..Default::default()
+                },
+            );
         } else {
-            let frame = ((time_sec / DASH_FRAME_SEC) as usize % DASH_FRAMES) as f32;
+            let frame = (ground_offset / DASH_STRIDE_PX).floor().rem_euclid(DASH_FRAMES as f32);
             draw_texture_ex(
                 &assets.pinkie_dash,
-                px - 53.0,
-                py - 48.0,
+                draw_x,
+                draw_y,
                 WHITE,
                 DrawTextureParams {
                     source: Some(Rect::new(frame * DASH_FRAME_W, 0.0, DASH_FRAME_W, DASH_FRAME_H)),
-                    dest_size: Some(vec2(DASH_FRAME_W, DASH_FRAME_H)),
+                    dest_size: Some(vec2(draw_w, draw_h)),
                     ..Default::default()
                 },
             );
