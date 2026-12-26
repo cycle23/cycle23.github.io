@@ -517,31 +517,126 @@ func (g *game) drawProp(screen *ebiten.Image, p sceneProp, sx, baseY float64, pa
 	}
 }
 
+func drawSoftHorizonBand(screen *ebiten.Image, offset, baseY, amp float64, lv int, clr color.Color) {
+	const step = 18.0
+	for x := 0.0; x < worldW+step; x += step {
+		wx := x + offset
+		h := ridgeHeight(wx, lv, amp, true)
+		topY := float32(baseY - h)
+		vector.DrawFilledRect(screen, float32(x), topY, float32(step+1), float32(worldH)-topY, clr, false)
+	}
+}
+
 func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	lv := 0
 	if g.assets != nil {
 		lv = g.assets.levelIdx % len(levelPalettes)
 	}
 	pal := levelPalettes[lv]
+	props := worldParallax.props[lv]
 
-	// Layer 0: Crisp, unobstructed natural hand-painted vista drifting slowly (0.05x).
+	// Layer 1 (0.03x): Full-bleed natural watercolor vista backdrop.
 	screen.Fill(color.RGBA{200, 212, 209, 255})
 	if g.assets != nil && g.assets.clouds != nil {
-		drawTiled(screen, g.assets.clouds, g.groundOffset*0.05, 0, ox, oy)
+		drawTiled(screen, g.assets.clouds, g.groundOffset*0.03, 0, ox, oy)
 	}
 
-	// Layer 1: Roadside tilted multi-font wooden signs along the path (0.88x).
-	for _, p := range worldParallax.props[lv] {
-		if p.kind != propSign {
+	// Layer 2 (0.08x): Original cloud graphic drifting softly over the upper sky.
+	if g.assets != nil && g.assets.cloudOverlay != nil {
+		b := g.assets.cloudOverlay.Bounds()
+		cw := float64(b.Dx())
+		shift := math.Mod(math.Mod(g.groundOffset*0.08, cw)+cw, cw)
+		for x := -shift; x < worldW+cw; x += cw {
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.ColorScale.ScaleAlpha(0.32)
+			op.GeoM.Translate(x+ox, oy-24)
+			screen.DrawImage(g.assets.cloudOverlay, op)
+		}
+	}
+
+	// Layer 3 (0.14x): Far soft horizon band.
+	farClr := color.RGBA{pal.farRidge.R, pal.farRidge.G, pal.farRidge.B, 85}
+	drawSoftHorizonBand(screen, g.groundOffset*0.14, 558+oy, 54, lv, farClr)
+
+	// Layer 4 (0.24x): Mid-far terrain silhouette.
+	midClr := color.RGBA{pal.midRidge.R, pal.midRidge.G, pal.midRidge.B, 115}
+	drawSoftHorizonBand(screen, g.groundOffset*0.24, 600+oy, 36, lv, midClr)
+
+	// Layer 5 (0.38x): Midground buildings & landmarks (subset A).
+	for i, p := range props {
+		if p.layer != 0 || i%2 != 0 {
 			continue
 		}
-		sx := wrapPos(p.x-g.groundOffset*signScrollFactor, parallaxSpan) - 180 + ox
-		if sx > -220 && sx < worldW+220 {
-			drawWoodenSign(screen, g.signFace(p.fontIdx), p, sx, 656+oy)
+		sx := wrapPos(p.x-g.groundOffset*0.38, parallaxSpan) - 220 + ox
+		if sx > -260 && sx < worldW+260 {
+			mp := p
+			mp.scale = p.scale * 0.92
+			g.drawProp(screen, mp, sx, 634+oy, pal, lv)
 		}
 	}
 
-	// Layer 2: Clean single continuous seamless themed path layer (1.0x).
+	// Layer 6 (0.54x): Mid-near buildings, trees & landmarks (subset B).
+	for i, p := range props {
+		if p.layer != 0 || i%2 == 0 {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*0.54, parallaxSpan) - 220 + ox
+		if sx > -260 && sx < worldW+260 {
+			mp := p
+			mp.scale = p.scale * 1.08
+			g.drawProp(screen, mp, sx, 642+oy, pal, lv)
+		}
+	}
+
+	// Layer 7 (0.72x): Near foliage, fences, hay, lanterns & rocks.
+	for _, p := range props {
+		if p.layer != 1 || p.kind == propSign {
+			continue
+		}
+		if p.spriteName == "grandma" || p.spriteName == "l1_milkmaid" || p.spriteName == "l1_dog" ||
+			p.spriteName == "guitarist" || p.spriteName == "l2_banjo_man" || p.spriteName == "l2_fiddle_girl" ||
+			p.spriteName == "prospector" || p.spriteName == "sheriff" || p.spriteName == "l3_cowboy" ||
+			p.spriteName == "wizard" || p.spriteName == "l4_flower_girl" || p.spriteName == "l4_hippie_dog" ||
+			p.spriteName == "pianist" || p.spriteName == "l5_tuba_man" || p.spriteName == "l5_newsboy" ||
+			p.spriteName == "ranger" || p.spriteName == "l6_fiddler" || p.spriteName == "l6_bear_cub" ||
+			p.spriteName == "dancer" || p.spriteName == "l7_alphorn" || p.spriteName == "l7_dirndl_girl" ||
+			p.spriteName == "musician" || p.spriteName == "scarecrow" {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*0.72, parallaxSpan) - 200 + ox
+		if sx > -240 && sx < worldW+240 {
+			np := p
+			np.scale = p.scale * 1.15
+			g.drawProp(screen, np, sx, 650+oy, pal, lv)
+		}
+	}
+
+	// Layer 8 (0.88x): Foreground characters & tilted multi-font wooden roadside signs.
+	for _, p := range props {
+		if p.kind == propSign {
+			sx := wrapPos(p.x-g.groundOffset*0.88, parallaxSpan) - 180 + ox
+			if sx > -220 && sx < worldW+220 {
+				drawWoodenSign(screen, g.signFace(p.fontIdx), p, sx, 656+oy)
+			}
+			continue
+		}
+		if p.spriteName == "grandma" || p.spriteName == "l1_milkmaid" || p.spriteName == "l1_dog" ||
+			p.spriteName == "guitarist" || p.spriteName == "l2_banjo_man" || p.spriteName == "l2_fiddle_girl" ||
+			p.spriteName == "prospector" || p.spriteName == "sheriff" || p.spriteName == "l3_cowboy" ||
+			p.spriteName == "wizard" || p.spriteName == "l4_flower_girl" || p.spriteName == "l4_hippie_dog" ||
+			p.spriteName == "pianist" || p.spriteName == "l5_tuba_man" || p.spriteName == "l5_newsboy" ||
+			p.spriteName == "ranger" || p.spriteName == "l6_fiddler" || p.spriteName == "l6_bear_cub" ||
+			p.spriteName == "dancer" || p.spriteName == "l7_alphorn" || p.spriteName == "l7_dirndl_girl" ||
+			p.spriteName == "musician" || p.spriteName == "scarecrow" {
+			sx := wrapPos(p.x-g.groundOffset*0.88, parallaxSpan) - 180 + ox
+			if sx > -220 && sx < worldW+220 {
+				g.drawProp(screen, p, sx, 656+oy, pal, lv)
+			}
+		}
+	}
+
+	// Layer 9 (1.00x): Clean single continuous seamless themed path layer directly under hooves.
 	vector.DrawFilledRect(screen, float32(ox), float32(640+oy), worldW, 14, pal.turf, false)
 	vector.DrawFilledRect(screen, float32(ox), float32(650+oy), worldW, 4, pal.turfEdge, false)
 	vector.DrawFilledRect(screen, float32(ox), float32(654+oy), worldW, 38, pal.path, false)
@@ -560,4 +655,5 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 			vector.DrawFilledCircle(screen, float32(sx), float32(658+d.yOff+oy), d.radius, pal.pebble, true)
 		}
 	}
+	// Layer 10 (drawn next by game.Draw): donkey, goat, rooster, HUD & countdown.
 }

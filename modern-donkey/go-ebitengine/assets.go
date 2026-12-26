@@ -43,10 +43,11 @@ type levelTheme struct {
 }
 
 type gameAssets struct {
-	packs      []artPack
-	themes     []levelTheme
-	props      map[string]*ebiten.Image
-	packIdx    int
+	packs        []artPack
+	themes       []levelTheme
+	cloudOverlay *ebiten.Image
+	props        map[string]*ebiten.Image
+	packIdx      int
 	levelIdx   int
 	clouds     *ebiten.Image
 	groundMap  *ebiten.Image
@@ -198,8 +199,9 @@ func loadAssets() *gameAssets {
 	}
 
 	ga := &gameAssets{
-		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
-		props:   props,
+		packIdx:      2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
+		cloudOverlay: origClouds,
+		props:        props,
 		themes: []levelTheme{
 			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},     // L1: Default (Folk)
 			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
