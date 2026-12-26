@@ -705,7 +705,7 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		}
 
 		if p.kind == propSign {
-			drawWoodenSignTransformed(screen, g.signFace(p.fontIdx), p, drawX, drawY, scaleY, rot)
+			g.drawWoodenSignTransformed(screen, p, drawX, drawY, scaleY, rot)
 		} else {
 			var img *ebiten.Image
 			if layers != nil && layers.props != nil {
@@ -960,34 +960,15 @@ func (g *game) drawStickerTargetBadge(screen *ebiten.Image, cx, cy float64, st *
 	drawCenteredText(screen, face, string(st.combo[0]), cx, cy, inkColor)
 }
 
-func drawWoodenSignTransformed(screen *ebiten.Image, face *text.GoTextFace, p sceneProp, cx, baseY, scaleY, extraRot float64) {
+func (g *game) drawWoodenSignTransformed(screen *ebiten.Image, p sceneProp, cx, baseY, scaleY, extraRot float64) {
 	sc := p.scale
 	postH := float32(62 * sc * scaleY)
 	vector.DrawFilledRect(screen, float32(cx)-4, float32(baseY)-postH, 8, postH, color.RGBA{96, 66, 42, 255}, false)
-	var w, h float64
-	if face != nil {
-		w, h = text.Measure(p.text, face, 0)
-	} else {
-		w, h = float64(len(p.text)*8), 14
-	}
-	bw := int(math.Max(72, w+26))
-	bh := int(h + 16)
-	st := signStyles[p.styleIdx%len(signStyles)]
-
-	board := ebiten.NewImage(bw+8, bh+8)
-	vector.DrawFilledRect(board, 1, 1, float32(bw+6), float32(bh+6), inkColor, false)
-	vector.DrawFilledRect(board, 4, 4, float32(bw), float32(bh), st.frame, false)
-	vector.DrawFilledRect(board, 7, 7, float32(bw-6), float32(bh-6), st.inner, false)
-	for _, nx := range [2]float32{10, float32(bw - 2)} {
-		for _, ny := range [2]float32{10, float32(bh - 2)} {
-			vector.DrawFilledCircle(board, nx, ny, 2, inkColor, true)
-		}
-	}
-	drawCenteredText(board, face, p.text, float64(bw+8)/2, float64(bh+8)/2, st.fg)
-
+	board := g.signBoardImage(p)
+	b := board.Bounds()
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
-	op.GeoM.Translate(-float64(bw+8)/2, -float64(bh+8)/2)
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
 	op.GeoM.Scale(1.0, scaleY)
 	op.GeoM.Rotate(p.angle + extraRot)
 	op.GeoM.Translate(cx, baseY-float64(postH))
