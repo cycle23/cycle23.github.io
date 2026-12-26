@@ -42,6 +42,15 @@ type game struct {
 	groundOffset      float64
 	shakeTicks        int
 	roosterFlashTicks int
+	coinBaseX         float64
+	coinBaseY         float64
+	coinAge           float64
+	coinAlpha         float32
+	coinCaught        bool
+	coinWarpTicks     int
+	coinWarpX         float64
+	coinWarpY         float64
+	coinTrail         [4][2]float64
 	jumpBuffer        float64
 	jumpHeld     bool
 	events       []string
@@ -52,13 +61,16 @@ type game struct {
 
 func newGame() *game {
 	return &game{
-		phase:  phaseTitle,
-		scaleX: 1,
-		scaleY: 1,
-		lives:  startingLives,
-		level:  1,
-		hater:  newHater(0),
-		coin:   newCoin(0),
+		phase:     phaseTitle,
+		scaleX:    1,
+		scaleY:    1,
+		lives:     startingLives,
+		level:     1,
+		hater:     newHater(0),
+		coin:      newCoin(0),
+		coinBaseX: 1600,
+		coinBaseY: 385,
+		coinAlpha: 1,
 	}
 }
 
@@ -85,6 +97,13 @@ func (g *game) resetRound(resetRun bool) {
 	g.scaleY = 1
 	g.hater = newHater(0)
 	g.coin = newCoin(0)
+	g.coinBaseX = g.coin.x
+	g.coinBaseY = 385
+	g.coinAge = 0
+	g.coinAlpha = 1
+	g.coinCaught = false
+	g.coinWarpTicks = 0
+	g.coinTrail = [4][2]float64{}
 	g.factor = 0
 	g.points = 0
 	g.frames = 0

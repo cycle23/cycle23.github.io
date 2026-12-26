@@ -126,3 +126,96 @@ func TestMotionIsMonotonicAt60Hz(t *testing.T) {
 		prevX = g.hater.x
 	}
 }
+
+func TestRoosterDynamicFlightAcrossLevels(t *testing.T) {
+	// L1: bobs vertically within catchable jump range [300, 520].
+	g := newPlayingGame()
+	g.level = 1
+	minY, maxY := 9999.0, -9999.0
+	for i := 0; i < 180; i++ {
+		g.frames++
+		g.updateCoin()
+		if g.coin.y < minY {
+			minY = g.coin.y
+		}
+		if g.coin.y > maxY {
+			maxY = g.coin.y
+		}
+		if g.coin.y < 300 || g.coin.y > 520 {
+			t.Fatalf("L1 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		}
+	}
+	if maxY-minY < 40 {
+		t.Fatalf("L1 expected vertical bob >= 40px, got %.1f", maxY-minY)
+	}
+
+	// L4 (Ragtime): loop-de-loop stays catchable and exhibits horizontal reversal.
+	g = newPlayingGame()
+	g.level = 4
+	g.coinBaseX = 1100
+	sawRightward := false
+	prevX := g.coin.x
+	for i := 0; i < 120; i++ {
+		g.frames++
+		g.updateCoin()
+		if i > 2 && g.coin.x > prevX {
+			sawRightward = true
+		}
+		prevX = g.coin.x
+		if g.coin.y < 300 || g.coin.y > 520 {
+			t.Fatalf("L4 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		}
+	}
+	if !sawRightward {
+		t.Fatalf("L4 loop-de-loop expected temporary rightward swing during loop")
+	}
+
+	// L7 (Original finale): vanishes (alpha==0), triggers warp flourish, and reappears (alpha==1).
+	g = newPlayingGame()
+	g.level = 7
+	g.coinBaseX = 1400
+	sawVanish, sawWarp, sawReappear := false, false, false
+	for i := 0; i < 140; i++ {
+		g.frames++
+		g.updateCoin()
+		if g.coinAlpha == 0 {
+			sawVanish = true
+		}
+		if g.coinWarpTicks > 0 {
+			sawWarp = true
+		}
+		if sawVanish && g.coinAlpha >= 0.99 {
+			sawReappear = true
+		}
+	}
+	if !sawVanish || !sawWarp || !sawReappear {
+		t.Fatalf("L7 psychedelic warp incomplete: vanish=%v warp=%v reappear=%v", sawVanish, sawWarp, sawReappear)
+	}
+}
+
+func TestCountdownEventsFireLastFiveSeconds(t *testing.T) {
+	g := newPlayingGame()
+	g.seconds = 24
+	got := []string{}
+	for sec := 0; sec < 5; sec++ {
+		g.events = g.events[:0]
+		g.frames = (sec + 1) * 60
+		g.advanceClock()
+		got = append(got, g.events...)
+	}
+	want := []string{"countdown_5", "countdown_4", "countdown_3", "countdown_2", "countdown_1"}
+	if len(got) != len(want) {
+		t.Fatalf("expected %v, got %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("event[%d] expected %s, got %s", i, want[i], got[i])
+		}
+	}
+	bank := buildCountdownBank()
+	for i, pcm := range bank {
+		if len(pcm) == 0 {
+			t.Fatalf("countdown tone %d is empty", i)
+		}
+	}
+}

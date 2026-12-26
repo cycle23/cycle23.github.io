@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -54,6 +56,7 @@ type gameAudio struct {
 	coinVariety       [][]byte
 	hitVariety        [][]byte
 	levelVO           [7]levelVoiceBank
+	countdown         [5][]byte // index 0 = "5" .. index 4 = "1" (rising pitch)
 	jumpPlayer        *audio.Player
 	jumpVOPlayer      *audio.Player
 	roosterCrowPlayer *audio.Player
@@ -137,6 +140,46 @@ func loadLevelVO(lv int) levelVoiceBank {
 	}
 }
 
+// buildCountdownTone synthesizes a crisp 44.1 kHz stereo 16-bit PCM marimba/bell pulse.
+func buildCountdownTone(freq, durSec float64, final bool) []byte {
+	n := int(float64(sampleRate) * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Min(1.0, t/0.008) * math.Exp(-t*(11.0-3.0*boolFloat(final)))
+		s := 0.65*math.Sin(2*math.Pi*freq*t) + 0.25*math.Sin(2*math.Pi*freq*2.0*t)
+		if final {
+			s += 0.20 * math.Sin(2*math.Pi*freq*1.5*t)
+		}
+		v := int16(math.Max(-1, math.Min(1, s*env*0.82)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+func boolFloat(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func buildCountdownBank() [5][]byte {
+	// Ascending pentatonic-to-octave pulses: C5, D5, E5, G5, C6.
+	freqs := [5]float64{523.25, 587.33, 659.25, 783.99, 1046.50}
+	var bank [5][]byte
+	for i, f := range freqs {
+		final := i == 4
+		dur := 0.17
+		if final {
+			dur = 0.28
+		}
+		bank[i] = buildCountdownTone(f, dur, final)
+	}
+	return bank
+}
+
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	var lvlVO [7]levelVoiceBank
@@ -153,6 +196,7 @@ func loadAudio() *gameAudio {
 		coinVariety:  loadVO45("coin"),
 		hitVariety:   loadVO45("hit"),
 		levelVO:      lvlVO,
+		countdown:    buildCountdownBank(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -491,6 +535,13 @@ func (a *gameAudio) playEvents(events []string, level int) {
 	}
 	for _, ev := range events {
 		switch ev {
+		case "countdown_5", "countdown_4", "countdown_3", "countdown_2", "countdown_1":
+			rem := int(ev[len(ev)-1] - '0')
+			idx := 5 - rem // 0 for "5" .. 4 for "1"
+			if idx >= 0 && idx < len(a.countdown) {
+				vol := 0.55 + 0.08*float64(idx)
+				a.playOneShot(a.countdown[idx], vol)
+			}
 		case "hoof":
 			a.playOneShot(sfx.hoof, 0.28)
 		case "intro":
