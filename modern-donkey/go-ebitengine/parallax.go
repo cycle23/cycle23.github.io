@@ -12,11 +12,10 @@ import (
 
 const (
 	parallaxSpan      = 9600.0 // 40s at 240 px/s before any prop pattern repeats
-	cloudScrollFactor = 0.08
-	farRidgeFactor    = 0.18
-	midRidgeFactor    = 0.30
-	midPropFactor     = 0.55
-	nearPropFactor    = 0.86
+	cloudScrollFactor = 0.04   // very slow distant painted vista drift
+	midPropFactor     = 0.36   // full-scale distant buildings & landmarks
+	nearPropFactor    = 0.68   // larger foreground buildings, trees & characters
+	signScrollFactor  = 0.88   // roadside signs close to the path
 )
 
 type propKind int
@@ -525,39 +524,60 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	}
 	pal := levelPalettes[lv]
 
-	// Layer 0: Slow drifting sky/clouds (0.08x ground speed).
+	// Layer 0: Broad natural hand-painted vista drifting very slowly (0.04x).
 	screen.Fill(color.RGBA{200, 212, 209, 255})
 	if g.assets != nil && g.assets.clouds != nil {
 		drawTiled(screen, g.assets.clouds, g.groundOffset*cloudScrollFactor, 0, ox, oy)
 	}
 
-	// Layer 1: Level-themed far & mid skylines (hills, mesas, cityscape, peaks, snow caps).
-	drawRidgeBand(screen, g.groundOffset*farRidgeFactor, 540+oy, 86, lv, true, pal.farRidge)
-	drawRidgeBand(screen, g.groundOffset*midRidgeFactor, 594+oy, 50, lv, false, pal.midRidge)
+	// Layer 1: Subtle soft atmospheric haze veil near horizon (no wavy lines).
+	for band := 0; band < 4; band++ {
+		by := float32(470 + band*42)
+		alpha := uint8(18 + band*14)
+		vector.DrawFilledRect(screen, float32(ox), by+float32(oy), worldW, 46, color.RGBA{pal.farRidge.R, pal.farRidge.G, pal.farRidge.B, alpha}, false)
+	}
 
-	// Layer 2a: Midground buildings & distant trees (0.55x).
+	// Layer 2: Mid-distance full-sized buildings & landmarks grounded deeper in scene (0.36x).
 	for _, p := range worldParallax.props[lv] {
 		if p.layer != 0 {
 			continue
 		}
-		sx := wrapPos(p.x-g.groundOffset*midPropFactor, parallaxSpan) - 180 + ox
-		if sx > -200 && sx < worldW+200 {
-			g.drawProp(screen, p, sx, 636+oy, pal, lv)
+		sx := wrapPos(p.x-g.groundOffset*midPropFactor, parallaxSpan) - 240 + ox
+		if sx > -280 && sx < worldW+280 {
+			mp := p
+			mp.scale = p.scale * 1.15
+			g.drawProp(screen, mp, sx, 646+oy, pal, lv)
 		}
 	}
 
-	// Layer 2b: Near-ground trees, bushes, fences, lanterns, people, signs (0.86x).
+	// Soft veil separating midground buildings from foreground layer.
+	vector.DrawFilledRect(screen, float32(ox), float32(520+oy), worldW, 130, color.RGBA{pal.turf.R, pal.turf.G, pal.turf.B, 28}, false)
+
+	// Layer 3: Foreground full-scale trees, buildings, bushes & characters (0.68x).
 	for _, p := range worldParallax.props[lv] {
-		if p.layer != 1 {
+		if p.layer != 1 || p.kind == propSign {
 			continue
 		}
-		sx := wrapPos(p.x-g.groundOffset*nearPropFactor, parallaxSpan) - 180 + ox
-		if sx > -200 && sx < worldW+200 {
-			g.drawProp(screen, p, sx, 646+oy, pal, lv)
+		sx := wrapPos(p.x-g.groundOffset*nearPropFactor, parallaxSpan) - 240 + ox
+		if sx > -280 && sx < worldW+280 {
+			np := p
+			np.scale = p.scale * 1.38
+			g.drawProp(screen, np, sx, 654+oy, pal, lv)
 		}
 	}
 
-	// Layer 3: Single continuous seamless themed path layer (1.0x).
+	// Layer 4: Roadside tilted signs right along the path (0.88x).
+	for _, p := range worldParallax.props[lv] {
+		if p.kind != propSign {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*signScrollFactor, parallaxSpan) - 180 + ox
+		if sx > -220 && sx < worldW+220 {
+			g.drawProp(screen, p, sx, 656+oy, pal, lv)
+		}
+	}
+
+	// Layer 5: Single continuous seamless themed path layer (1.0x).
 	vector.DrawFilledRect(screen, float32(ox), float32(636+oy), worldW, 18, pal.turf, false)
 	vector.DrawFilledRect(screen, float32(ox), float32(650+oy), worldW, 4, pal.turfEdge, false)
 	vector.DrawFilledRect(screen, float32(ox), float32(654+oy), worldW, 38, pal.path, false)
