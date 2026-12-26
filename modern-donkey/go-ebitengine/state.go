@@ -56,6 +56,7 @@ type stickerState struct {
 	knockSpin    float64
 	lastSX       float64
 	seenOnce     bool
+	hidden       bool // on screen when the round started: stays invisible until it scrolls round again
 }
 
 func collectionPoints(n int) int {
@@ -121,6 +122,8 @@ type game struct {
 	roundRoosterCount int
 	roundRoosterSeen  int
 	coinEntered       bool
+	extraGoats        []entity
+	extraRoosters     []extraRooster
 	signBoardCache    map[string]*ebiten.Image
 	roundBonusApplied bool
 	tallyTicks        int
@@ -221,6 +224,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.tallyRowTicks = 0
 	g.tallyStep = 0
 	g.initLevelStickers()
+	g.clearExtras()
 	g.phase = phasePlaying
 }
 
@@ -239,6 +243,7 @@ func (g *game) respawnAfterHit() {
 	g.points = 0
 	g.jumpsUsed = 0
 	g.jumpBuffer = 0
+	g.clearExtras()
 	g.phase = phasePlaying
 }
 

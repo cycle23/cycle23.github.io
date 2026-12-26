@@ -663,6 +663,9 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		var st *stickerState
 		if i < len(g.stickers) {
 			st = &g.stickers[i]
+			if st.hidden {
+				continue
+			}
 		}
 		drawX := sx
 		drawY := layer9BaseY + oy
@@ -741,6 +744,12 @@ func (g *game) initLevelStickers() {
 			flipTriggerX: triggerX,
 			combo:        [2]byte{c1, c2},
 		}
+		// Anything already on screen at round start is hidden, so every target scrolls in from the
+		// right edge and the player has time to settle in before the first flip.
+		sx := wrapPos(props[i].x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		g.stickers[i].lastSX = sx
+		g.stickers[i].seenOnce = true
+		g.stickers[i].hidden = sx < worldW+80
 	}
 }
 
@@ -759,7 +768,7 @@ func (g *game) enableNextGoldenSticker() bool {
 	fallbackIdx := -1
 	for i, p := range props {
 		st := &g.stickers[i]
-		if p.kind != propObject || st.isGolden || st.knocked {
+		if p.kind != propObject || st.isGolden || st.knocked || st.hidden {
 			continue
 		}
 		if fallbackIdx < 0 {
@@ -803,6 +812,9 @@ func (g *game) updateStickers() {
 		}
 		st.lastSX = sx
 		st.seenOnce = true
+		if st.hidden {
+			continue
+		}
 		if st.knocked {
 			st.knockX += st.knockVX * stepSec
 			st.knockY += st.knockVY * stepSec

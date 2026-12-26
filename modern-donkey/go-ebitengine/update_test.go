@@ -46,6 +46,43 @@ func newPlayingGame() *game {
 	return g
 }
 
+// unhideAll makes every sticker eligible so tests that teleport the scroll offset are deterministic.
+func unhideAll(g *game) {
+	for i := range g.stickers {
+		g.stickers[i].hidden = false
+	}
+}
+
+func TestRoundStartHidesOnScreenStickers(t *testing.T) {
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	hiddenN := 0
+	for i, p := range props {
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if sx < worldW+80 {
+			if !g.stickers[i].hidden {
+				t.Fatalf("sticker %d on screen at start (sx=%.0f) should be hidden", i, sx)
+			}
+			hiddenN++
+		} else if g.stickers[i].hidden {
+			t.Fatalf("sticker %d offscreen right (sx=%.0f) should not be hidden", i, sx)
+		}
+	}
+	if hiddenN == 0 {
+		t.Fatalf("expected some on-screen stickers hidden at round start")
+	}
+	// Hidden stickers never flip even as they cross the trigger zone.
+	for f := 0; f < 120; f++ {
+		g.groundOffset += 4
+		g.updateStickers()
+	}
+	for i := range props {
+		if g.stickers[i].hidden && g.stickers[i].flipped {
+			t.Fatalf("hidden sticker %d flipped", i)
+		}
+	}
+}
+
 func TestJumpBufferFiresOnLanding(t *testing.T) {
 	g := newPlayingGame()
 	g.jumpHeld = true
@@ -63,7 +100,7 @@ func TestHaterFactorEscalatesOffScreen(t *testing.T) {
 	g.hater.x = -301
 	g.updateHater()
 	wantVX := haterBaseVX + haterFactorVX
-	if g.factor != 1 || g.hater.x != 1600 || g.hater.vx != wantVX {
+	if g.factor != 1 || g.hater.x < 1600 || g.hater.vx != wantVX {
 		t.Fatalf("unexpected hater reset: factor=%d x=%v vx=%v (want %v)", g.factor, g.hater.x, g.hater.vx, wantVX)
 	}
 }
@@ -85,14 +122,14 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.coin.y = -1001
 	g.coin.vy = -60
 	g.updateCoin()
-	if g.points != 3 || g.coin.x != 1600 || g.coin.vx != roosterBaseVX*2 {
+	if g.points != 3 || g.coin.x < 1600 || g.coin.vx != roosterBaseVX*2 {
 		t.Fatalf("unexpected top respawn: points=%d x=%v vx=%v", g.points, g.coin.x, g.coin.vx)
 	}
 
 	g.factor = 4
 	g.coin.x = -301
 	g.updateCoin()
-	if g.points != 0 || g.factor != 0 || g.score != wantScore || g.coin.x != 1600 {
+	if g.points != 0 || g.factor != 0 || g.score != wantScore || g.coin.x < 1600 {
 		t.Fatalf("unexpected miss reset: points=%d factor=%d score=%d x=%v", g.points, g.factor, g.score, g.coin.x)
 	}
 
@@ -138,6 +175,7 @@ func TestHitToGameOver(t *testing.T) {
 
 func TestStickerWrapRepeatCountsSeenAndPiles(t *testing.T) {
 	g := newPlayingGame()
+	unhideAll(g)
 	props := worldParallax.props[0]
 	idx := -1
 	for i, p := range props {
@@ -197,12 +235,53 @@ func TestRoosterSeenCountsOncePerPass(t *testing.T) {
 		t.Fatalf("expected 1 rooster seen after it flies on screen, got %d", g.roundRoosterSeen)
 	}
 	g.respawnCoin(0)
-	for i := 0; i < 120; i++ {
+	// Respawn now includes a random pause (up to ~2.6s at L1), so allow time for it to arrive.
+	for i := 0; i < 300; i++ {
 		g.frames++
 		g.updateCoin()
 	}
 	if g.roundRoosterSeen != 2 {
 		t.Fatalf("expected 2 roosters seen after second pass, got %d", g.roundRoosterSeen)
+	}
+}
+
+func TestExtraSpawnsRampAndStayFair(t *testing.T) {
+	if pg, pr, n := extraSpawnChance(1); pg != 0 || pr != 0 || n != 0 {
+		t.Fatalf("L1 should have no extras, got %v %v %d", pg, pr, n)
+	}
+	prev := 0.0
+	for lv := 2; lv <= 7; lv++ {
+		pg, _, _ := extraSpawnChance(lv)
+		if pg <= prev {
+			t.Fatalf("goat chance should rise each level: L%d %v <= %v", lv, pg, prev)
+		}
+		prev = pg
+	}
+
+	// Simulate L7 goats only (donkey ignored) with forced extra spawns; gaps must never sit in the
+	// unjumpable band (wider than a pair, tighter than safe) once goats are on screen.
+	g := newPlayingGame()
+	g.level = 7
+	safe := g.safeGoatGap()
+	for f := 0; f < 60*60; f++ {
+		g.frames++
+		g.updateHater()
+		g.updateExtras()
+		if f%90 == 0 && len(g.extraGoats) < 2 {
+			g.spawnExtraGoat()
+		}
+		xs := g.goatXs(-2)
+		for a := 0; a < len(xs); a++ {
+			for b := a + 1; b < len(xs); b++ {
+				if xs[a] > worldW || xs[b] > worldW || xs[a] < 0 || xs[b] < 0 {
+					continue
+				}
+				d := math.Abs(xs[a] - xs[b])
+				if d > goatPairMax+40 && d < safe*0.8 {
+					t.Fatalf("frame %d: unjumpable goat gap %.0f (pair<=%.0f, safe>=%.0f)", f, d, goatPairMax, safe)
+				}
+			}
+		}
 	}
 }
 
@@ -228,7 +307,7 @@ func TestHitResumesLevelClock(t *testing.T) {
 	if g.seconds != 17 || g.frames != 17*60+23 || g.roundSigns != 2 {
 		t.Fatalf("expected clock & round progress preserved, got seconds=%d frames=%d signs=%d", g.seconds, g.frames, g.roundSigns)
 	}
-	if g.hater.x != 1600 {
+	if g.hater.x < 1600 {
 		t.Fatalf("expected goat respawned offscreen, got x=%v", g.hater.x)
 	}
 }
@@ -275,6 +354,7 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	}
 
 	g := newPlayingGame()
+	unhideAll(g)
 	props := worldParallax.props[0]
 	// Verify visually-checked character/face sticker (l1_fg_03) is classified as NATURE (propPerson), not propObject.
 	foundFace := false

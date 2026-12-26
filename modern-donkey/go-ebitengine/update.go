@@ -270,7 +270,12 @@ func (g *game) updatePlaying() {
 	g.updatePinkie()
 	g.updateHater()
 	g.updateCoin()
+	g.updateExtras()
+	if g.frames%60 == 30 {
+		g.rollExtraSpawns()
+	}
 	g.checkHaterCollision()
+	g.checkExtraGoatCollision()
 }
 
 func (g *game) advanceClock() bool {
@@ -335,8 +340,9 @@ func (g *game) updateHater() {
 	baseVX := haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX
 	lv := ((g.level - 1) % 7) + 1
 
-	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980].
-	if !g.goatTriggered && g.goatMode == goatNormal && g.hater.x <= 960 && g.hater.x >= 680 {
+	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980],
+	// unless extra goats are close enough that a brake/charge/hop could make the gap unjumpable.
+	if !g.goatTriggered && g.goatMode == goatNormal && g.hater.x <= 960 && g.hater.x >= 680 && g.goatsNear(g.hater.x, g.safeGoatGap()*1.2, -1) == 0 {
 		g.goatTriggered = true
 		g.goatPassCount++
 		switch {
@@ -444,6 +450,8 @@ func (g *game) updateHater() {
 	if g.hater.x < -300 {
 		g.factor++
 		g.hater = newHater(g.factor)
+		// Random pause before the next goat (it starts further offscreen), kept fair vs. extra goats.
+		g.hater.x = g.fairGoatX(1600+g.goatSpeed()*g.respawnDelaySec(), -1)
 		g.goatMode = goatNormal
 		g.goatTimer = 0
 		g.goatTriggered = false
@@ -452,6 +460,8 @@ func (g *game) updateHater() {
 
 func (g *game) respawnCoin(points int) {
 	g.coin = newCoin(points)
+	// Random pause before the next rooster appears (starts further offscreen).
+	g.coin.x += math.Abs(g.coin.vx) * g.levelSpeedScale() * g.respawnDelaySec()
 	g.coinBaseX = g.coin.x
 	g.coinBaseY = 360
 	g.coinAge = 0
@@ -666,6 +676,10 @@ func (g *game) checkHaterCollision() {
 	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
 		return
 	}
+	g.takeHit()
+}
+
+func (g *game) takeHit() {
 	g.lives--
 	g.pinkie.vy = hitVY
 	g.phase = phaseHit
