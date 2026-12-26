@@ -91,15 +91,18 @@ func drawPillBadge(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, 
 }
 
 func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
-	screen.Fill(color.RGBA{200, 212, 209, 255})
-	if g.assets != nil && g.assets.clouds != nil {
-		drawAt(screen, g.assets.clouds, ox, oy)
+	// Original art pack preserves the classic static clouds + original scrolling map.
+	if g.assets != nil && g.assets.artLabel() == "Original" {
+		screen.Fill(color.RGBA{200, 212, 209, 255})
+		if g.assets.clouds != nil {
+			drawAt(screen, g.assets.clouds, ox, oy)
+		}
+		if g.assets.groundMap != nil {
+			drawTiled(screen, g.assets.groundMap, g.groundOffset, float64(worldH-g.assets.groundMap.Bounds().Dy()), ox, oy)
+			return
+		}
 	}
-	if g.assets != nil && g.assets.groundMap != nil {
-		drawTiled(screen, g.assets.groundMap, g.groundOffset, float64(worldH-g.assets.groundMap.Bounds().Dy()), ox, oy)
-		return
-	}
-	vector.DrawFilledRect(screen, float32(ox), float32(groundY+oy), worldW, worldH-float32(groundY), color.RGBA{78, 110, 78, 255}, false)
+	g.drawParallaxBackground(screen, ox, oy)
 }
 
 func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
