@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestAudioFilesDecode(t *testing.T) {
 	files := []string{
@@ -71,6 +74,33 @@ func TestAudioFilesDecode(t *testing.T) {
 			t.Fatalf("expected non-empty decoded PCM for %s", path)
 		}
 	}
+}
+
+func TestVO45DecodeAndLevelPool(t *testing.T) {
+	for _, prefix := range []string{"jump", "coin", "hit"} {
+		clips := loadVO45(prefix)
+		if len(clips) != 15 {
+			t.Fatalf("expected 15 %s clips, got %d", prefix, len(clips))
+		}
+		for i, data := range clips {
+			if len(data) == 0 {
+				t.Fatalf("expected non-empty decoded PCM for %s_%02d.ogg", prefix, i+1)
+			}
+		}
+		if p1 := levelClipPool(clips, 1); len(p1) != 5 || &p1[0] != &clips[0] {
+			t.Fatalf("level 1 pool mismatch: len=%d", len(p1))
+		}
+		if p2 := levelClipPool(clips, 2); len(p2) != 5 || &p2[0] != &clips[5] {
+			t.Fatalf("level 2 pool mismatch: len=%d", len(p2))
+		}
+		if p3 := levelClipPool(clips, 3); len(p3) != 5 || &p3[0] != &clips[10] {
+			t.Fatalf("level 3 pool mismatch: len=%d", len(p3))
+		}
+		if p4 := levelClipPool(clips, 4); len(p4) != 15 {
+			t.Fatalf("level 4+ pool expected 15, got %d", len(p4))
+		}
+	}
+	_ = fmt.Sprintf("ok")
 }
 
 func TestAudioBankCycling(t *testing.T) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"log"
 	"math/rand"
@@ -91,6 +92,26 @@ func newLoopPlayer(ctx *audio.Context, path string) *audio.Player {
 	return player
 }
 
+func loadVO45(prefix string) [][]byte {
+	clips := make([][]byte, 0, 15)
+	for i := 1; i <= 15; i++ {
+		path := fmt.Sprintf("assets/audio/vo45/%s_%02d.ogg", prefix, i)
+		clips = append(clips, loadVorbisBytes(path))
+	}
+	return clips
+}
+
+// levelClipPool returns 5 clips per level for levels 1-3, then all 15 for level 4+.
+func levelClipPool(clips [][]byte, level int) [][]byte {
+	if len(clips) == 0 {
+		return nil
+	}
+	if level >= 1 && level <= 3 && len(clips) >= level*5 {
+		return clips[(level-1)*5 : level*5]
+	}
+	return clips
+}
+
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	return &gameAudio{
@@ -99,26 +120,9 @@ func loadAudio() *gameAudio {
 		roosterCrow:  loadVorbisBytes("assets/audio/rooster_crow.ogg"),
 		introVO:      loadVorbisBytes("assets/audio/f_intro.ogg"),
 		levelClearVO: loadVorbisBytes("assets/audio/f_level_clear.ogg"),
-		jumpVariety: [][]byte{
-			loadVorbisBytes("assets/audio/f_jump_hup.ogg"),
-			loadVorbisBytes("assets/audio/f_jump_whoop.ogg"),
-			loadVorbisBytes("assets/audio/f_jump_yee.ogg"),
-			loadVorbisBytes("assets/audio/jvo_laugh.ogg"),
-			loadVorbisBytes("assets/audio/jvo_woohoo.ogg"),
-			loadVorbisBytes("assets/audio/jvo_wee.ogg"),
-			loadVorbisBytes("assets/audio/jvo_heehaw.ogg"),
-			loadVorbisBytes("assets/audio/jvo_yeehaw.ogg"),
-		},
-		coinVariety: [][]byte{
-			loadVorbisBytes("assets/audio/f_coin_1.ogg"),
-			loadVorbisBytes("assets/audio/f_coin_2.ogg"),
-			loadVorbisBytes("assets/audio/vo_fenrir_coin.ogg"),
-		},
-		hitVariety: [][]byte{
-			loadVorbisBytes("assets/audio/f_hit_1.ogg"),
-			loadVorbisBytes("assets/audio/f_hit_2.ogg"),
-			loadVorbisBytes("assets/audio/vo_fenrir_gameover.ogg"),
-		},
+		jumpVariety:  loadVO45("jump"),
+		coinVariety:  loadVO45("coin"),
+		hitVariety:   loadVO45("hit"),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -369,7 +373,7 @@ func (a *gameAudio) playOneShot(data []byte, volume float64) *audio.Player {
 	return p
 }
 
-func (a *gameAudio) playEvents(events []string) {
+func (a *gameAudio) playEvents(events []string, level int) {
 	if a == nil || a.muted || len(a.sfx) == 0 {
 		return
 	}
@@ -392,8 +396,8 @@ func (a *gameAudio) playEvents(events []string) {
 			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
 			if len(vo.jump) > 0 && rand.Float64() < 0.50 {
 				clip := vo.jump
-				if len(a.jumpVariety) > 0 {
-					if pick := a.jumpVariety[rand.Intn(len(a.jumpVariety))]; len(pick) > 0 {
+				if pool := levelClipPool(a.jumpVariety, level); len(pool) > 0 {
+					if pick := pool[rand.Intn(len(pool))]; len(pick) > 0 {
 						clip = pick
 					}
 				}
@@ -417,8 +421,8 @@ func (a *gameAudio) playEvents(events []string) {
 			a.playOneShot(sfx.coin, 0.42)
 			if len(vo.coin) > 0 {
 				clip := vo.coin
-				if len(a.coinVariety) > 0 && vo.label == "Fenrir" {
-					if pick := a.coinVariety[rand.Intn(len(a.coinVariety))]; len(pick) > 0 {
+				if pool := levelClipPool(a.coinVariety, level); len(pool) > 0 && vo.label == "Fenrir" {
+					if pick := pool[rand.Intn(len(pool))]; len(pick) > 0 {
 						clip = pick
 					}
 				}
@@ -430,8 +434,8 @@ func (a *gameAudio) playEvents(events []string) {
 			a.playOneShot(sfx.gameover, 0.95)
 			if len(vo.gameover) > 0 {
 				clip := vo.gameover
-				if len(a.hitVariety) > 0 && vo.label == "Fenrir" {
-					if pick := a.hitVariety[rand.Intn(len(a.hitVariety))]; len(pick) > 0 {
+				if pool := levelClipPool(a.hitVariety, level); len(pool) > 0 && vo.label == "Fenrir" {
+					if pick := pool[rand.Intn(len(pool))]; len(pick) > 0 {
 						clip = pick
 					}
 				}

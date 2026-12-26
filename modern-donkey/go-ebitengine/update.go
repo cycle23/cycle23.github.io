@@ -46,7 +46,7 @@ func (g *game) Update() error {
 			g.phase = phaseIntro
 			g.phaseTimer = introTicks
 			g.events = append(g.events, "intro")
-			g.sound.playEvents(g.events)
+			g.sound.playEvents(g.events, g.level)
 			g.sound.playMusic()
 		}
 		return nil
@@ -76,7 +76,7 @@ func (g *game) Update() error {
 		g.updatePlaying()
 	}
 
-	g.sound.playEvents(g.events)
+	g.sound.playEvents(g.events, g.level)
 	g.sound.tick()
 	if g.phase == phaseGameOver {
 		g.sound.stopMusic()

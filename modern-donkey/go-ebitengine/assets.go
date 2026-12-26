@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
 var embeddedAssets embed.FS
 
 const (
