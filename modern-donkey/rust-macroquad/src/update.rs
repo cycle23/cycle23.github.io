@@ -1,5 +1,6 @@
 use crate::constants::{GRAVITY, JUMP_VY, LEVEL_SECONDS, STEP_SEC, TRANSITION_SEC};
 use crate::state::{intersects, Game, GameEvent, Phase};
+use crate::storage::save_high_score;
 
 impl Game {
     pub fn step(&mut self) {
@@ -36,6 +37,7 @@ impl Game {
 
         if self.lives <= 0 {
             self.high_score = self.high_score.max(self.score);
+            save_high_score(self.high_score);
             self.phase = Phase::GameOver;
         } else {
             self.score = 0;
@@ -108,6 +110,7 @@ impl Game {
             self.factor = self.points;
             self.score = self.points;
             self.high_score = self.high_score.max(self.score);
+            save_high_score(self.high_score);
             self.events.push(GameEvent::Coin);
         }
 

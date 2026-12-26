@@ -3,6 +3,7 @@ mod audio;
 mod constants;
 mod render;
 mod state;
+mod storage;
 mod update;
 
 use macroquad::prelude::*;
@@ -17,6 +18,8 @@ fn window_conf() -> Conf {
         window_title: "Refactor Donkey (Rust + macroquad)".to_owned(),
         window_width: WORLD_W as i32,
         window_height: WORLD_H as i32,
+        window_resizable: true,
+        high_dpi: true,
         ..Default::default()
     }
 }
@@ -26,6 +29,7 @@ async fn main() {
     let assets = load_assets().await;
     let mut audio = GameAudio::load().await;
     let mut game = Game::new();
+    game.high_score = storage::load_high_score();
     let mut prev = game.snapshot();
     let mut accumulator = 0.0_f32;
 
