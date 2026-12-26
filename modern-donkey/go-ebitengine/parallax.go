@@ -157,23 +157,37 @@ type parallaxWorld struct {
 }
 
 var levelMidSprites = [7][]string{
-	{"barn_folk", "silo_folk", "windmill", "coop", "tractor", "tree_round"},
-	{"gazebo", "owl_tree", "lantern", "tree_round", "hay"},
-	{"mine_shaft", "water_tower", "stagecoach", "cactus", "rock"},
-	{"toadstool", "crystal", "vw_van", "barn_folk", "tree_round"},
-	{"saloon", "clock_tower", "jalopy", "water_tower", "lantern"},
-	{"cabin", "covered_bridge", "waterwheel", "tree_pine", "rock"},
-	{"chalet", "maypole", "fountain", "tree_pine", "lantern"},
+	// L1: Folk
+	{"barn_folk", "silo_folk", "windmill", "coop", "l1_well", "l1_haywagon", "l1_pickup", "l1_apple_cart"},
+	// L2: Synth
+	{"gazebo", "owl_tree", "l2_string_arch", "l2_swing_tree", "l2_porch", "l2_picnic"},
+	// L3: GoldRush
+	{"mine_shaft", "water_tower", "stagecoach", "l3_mesa_arch", "l3_tent", "l3_sluice_box", "l3_ore_cart"},
+	// L4: Psychedelic
+	{"toadstool", "crystal", "vw_van", "l4_rainbow_tree", "l4_melt_barn", "l4_prism_arch", "l4_disco_shroom"},
+	// L5: Ragtime
+	{"saloon", "clock_tower", "jalopy", "l5_bandstand", "l5_newsstand", "l5_icecream", "l5_streetlamp"},
+	// L6: FiddleHyb
+	{"cabin", "covered_bridge", "waterwheel", "l6_woodpile", "l6_canoe", "l6_kettle"},
+	// L7: Polka
+	{"chalet", "maypole", "fountain", "l7_chapel", "l7_pretzel", "l7_flower_cart", "l7_bunting"},
 }
 
 var levelNearSprites = [7][]string{
-	{"scarecrow", "grandma", "fence", "bush", "hay", "tractor", "coop", "tree_round", "rock"},
-	{"guitarist", "campfire", "lantern", "fence", "bush", "hay", "owl_tree", "rock"},
-	{"prospector", "sheriff", "cactus", "stagecoach", "rock", "fence", "lantern"},
-	{"wizard", "toadstool", "crystal", "vw_van", "bush", "lantern", "rock"},
-	{"pianist", "musician", "jalopy", "lantern", "fence", "rock"},
-	{"ranger", "musician", "campfire", "covered_bridge", "bush", "tree_pine", "rock"},
-	{"dancer", "musician", "fountain", "maypole", "bush", "lantern", "rock"},
+	// L1: Folk
+	{"scarecrow", "grandma", "l1_dog", "l1_milkmaid", "tractor", "l1_beehive", "fence", "hay", "bush", "tree_round", "rock"},
+	// L2: Synth
+	{"guitarist", "l2_banjo_man", "l2_fiddle_girl", "l2_firefly_jar", "campfire", "lantern", "l2_picnic", "bush", "hay", "rock"},
+	// L3: GoldRush
+	{"prospector", "sheriff", "l3_cowboy", "l3_burro", "cactus", "l3_hitching", "l3_crates", "l3_ore_cart", "lantern", "rock"},
+	// L4: Psychedelic
+	{"wizard", "l4_flower_girl", "l4_hippie_dog", "l4_teacup", "l4_disco_shroom", "toadstool", "crystal", "lantern", "rock"},
+	// L5: Ragtime
+	{"pianist", "l5_tuba_man", "l5_newsboy", "l5_barber_pole", "l5_streetlamp", "l5_icecream", "jalopy", "lantern", "rock"},
+	// L6: FiddleHyb
+	{"ranger", "l6_fiddler", "l6_bear_cub", "l6_jug", "l6_wildflower", "l6_kettle", "campfire", "tree_pine", "bush", "rock"},
+	// L7: Polka
+	{"dancer", "l7_alphorn", "l7_dirndl_girl", "l7_beer_table", "l7_flower_cart", "l7_bunting", "maypole", "fountain", "tree_pine", "rock"},
 }
 
 var signStyles = [4]struct {
@@ -195,11 +209,16 @@ func newParallaxWorld() *parallaxWorld {
 		nears := levelNearSprites[lv]
 		rng := rand.New(rand.NewSource(int64(2026 + lv*97)))
 
-		// Midground buildings & landmarks (~32 unique varied placements across 9600 px).
-		x := 120.0
+		// Midground buildings & landmarks: shuffled deck with no back-to-back repeats.
+		midOrder := rng.Perm(len(mids))
 		midIdx := 0
+		x := 120.0
 		for x < parallaxSpan-200 {
-			name := mids[(midIdx+rng.Intn(len(mids)))%len(mids)]
+			if midIdx >= len(midOrder) {
+				midOrder = rng.Perm(len(mids))
+				midIdx = 0
+			}
+			name := mids[midOrder[midIdx]]
 			midIdx++
 			pw.props[lv] = append(pw.props[lv], sceneProp{
 				kind:       propBarn,
@@ -208,13 +227,14 @@ func newParallaxWorld() *parallaxWorld {
 				scale:      0.74 + rng.Float64()*0.26,
 				layer:      0,
 			})
-			x += 220 + rng.Float64()*180
+			x += 240 + rng.Float64()*180
 		}
 
-		// Near-ground unique props, expressive characters, and tilted varied signs (~48 across 9600 px).
+		// Near-ground unique props, expressive characters, and tilted varied signs: shuffled deck.
+		nearOrder := rng.Perm(len(nears))
+		nearIdx := 0
 		x = 80.0
 		signIdx := 0
-		nearIdx := 0
 		for x < parallaxSpan-150 {
 			if rng.Float64() < 0.16 {
 				pw.props[lv] = append(pw.props[lv], sceneProp{
@@ -229,7 +249,11 @@ func newParallaxWorld() *parallaxWorld {
 				})
 				signIdx++
 			} else {
-				name := nears[(nearIdx+rng.Intn(len(nears)))%len(nears)]
+				if nearIdx >= len(nearOrder) {
+					nearOrder = rng.Perm(len(nears))
+					nearIdx = 0
+				}
+				name := nears[nearOrder[nearIdx]]
 				nearIdx++
 				pw.props[lv] = append(pw.props[lv], sceneProp{
 					kind:       propRock,
@@ -239,7 +263,7 @@ func newParallaxWorld() *parallaxWorld {
 					layer:      1,
 				})
 			}
-			x += 155 + rng.Float64()*145
+			x += 165 + rng.Float64()*155
 		}
 
 		// Deterministic path pebbles & grass tufts across full 9600 px.

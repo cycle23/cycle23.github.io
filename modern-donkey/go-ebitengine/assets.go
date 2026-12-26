@@ -5,6 +5,7 @@ import (
 	"image"
 	_ "image/png"
 	"log"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -181,37 +182,32 @@ func loadAssets() *gameAssets {
 	stickerDash := loadEmbeddedPNG("assets/donkey-dash.png")
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
-	propNames := []string{
-		"barn_folk", "silo_folk", "saloon", "chalet", "cabin",
-		"tree_round", "tree_pine", "cactus", "bush", "hay",
-		"lantern", "fence", "rock", "prospector", "musician",
-		// Level-unique buildings, landmarks & characters
-		"windmill", "tractor", "coop", "scarecrow", "grandma",
-		"gazebo", "campfire", "owl_tree", "guitarist",
-		"mine_shaft", "stagecoach", "water_tower", "sheriff",
-		"toadstool", "crystal", "vw_van", "wizard",
-		"clock_tower", "jalopy", "pianist",
-		"covered_bridge", "waterwheel", "ranger",
-		"maypole", "fountain", "dancer",
-	}
-	props := make(map[string]*ebiten.Image, len(propNames))
-	for _, n := range propNames {
-		if img := loadEmbeddedPNG("assets/props/" + n + ".png"); img != nil {
-			props[n] = img
+	props := make(map[string]*ebiten.Image)
+	if entries, err := embeddedAssets.ReadDir("assets/props"); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".png") {
+				continue
+			}
+			key := strings.TrimSuffix(e.Name(), ".png")
+			if img := loadEmbeddedPNG("assets/props/" + e.Name()); img != nil {
+				props[key] = img
+			}
 		}
+	} else {
+		log.Printf("assets: read props dir failed: %v", err)
 	}
 
 	ga := &gameAssets{
 		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
 		props:   props,
 		themes: []levelTheme{
-			{sky: stickerClouds, mapImg: stickerMap},                                                                 // L1: Default (Folk)
-			{sky: loadEmbeddedPNG("assets/levels/l2_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")}, // L2: Synth
-			{sky: loadEmbeddedPNG("assets/levels/l3_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
-			{sky: origClouds, mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},                                   // L4: Original -> psychedelic
-			{sky: loadEmbeddedPNG("assets/levels/l5_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")}, // L5: Ragtime
-			{sky: loadEmbeddedPNG("assets/levels/l6_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")}, // L6: FiddleHyb
-			{sky: loadEmbeddedPNG("assets/levels/l7_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")}, // L7: Polka
+			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},     // L1: Default (Folk)
+			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
+			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
+			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png"), mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},  // L4: Psychedelic
+			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")},  // L5: Ragtime
+			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")},   // L6: FiddleHyb
+			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")},    // L7: Polka
 		},
 		packs: []artPack{
 			{
