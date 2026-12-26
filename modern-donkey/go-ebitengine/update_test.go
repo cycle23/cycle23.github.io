@@ -37,9 +37,10 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.coin.y = pinkieBaseY
 	g.coin.vx = 0
 	g.updateCoin()
-	if g.points != 3 || g.score != 3 || g.highScore != 3 || g.factor != 3 || g.coin.vy != roosterRiseVY {
-		t.Fatalf("unexpected coin hit state: points=%d score=%d high=%d factor=%d vy=%v",
-			g.points, g.score, g.highScore, g.factor, g.coin.vy)
+	wantScore := 3 * roosterScoreMult
+	if g.points != 3 || g.score != wantScore || g.highScore != wantScore || g.factor != 3 || g.coin.vy != roosterRiseVY || g.roundRoosterCount != 1 {
+		t.Fatalf("unexpected coin hit state: points=%d score=%d high=%d factor=%d vy=%v count=%d",
+			g.points, g.score, g.highScore, g.factor, g.coin.vy, g.roundRoosterCount)
 	}
 
 	g.coin = newCoin(3)
@@ -53,7 +54,7 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.factor = 4
 	g.coin.x = -301
 	g.updateCoin()
-	if g.points != 0 || g.factor != 0 || g.score != 3 || g.coin.x != 1600 {
+	if g.points != 0 || g.factor != 0 || g.score != wantScore || g.coin.x != 1600 {
 		t.Fatalf("unexpected miss reset: points=%d factor=%d score=%d x=%v", g.points, g.factor, g.score, g.coin.x)
 	}
 
@@ -62,8 +63,9 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.coin.y = pinkieBaseY
 	g.coin.vx = 0
 	g.updateCoin()
-	if g.score != 4 || g.points != 1 {
-		t.Fatalf("expected monotonic score=4 with streak points=1, got score=%d points=%d", g.score, g.points)
+	wantScore2 := wantScore + roosterScoreMult
+	if g.score != wantScore2 || g.points != 1 || g.roundRoosterCount != 2 {
+		t.Fatalf("expected monotonic score=%d with streak points=1, got score=%d points=%d count=%d", wantScore2, g.score, g.points, g.roundRoosterCount)
 	}
 }
 
@@ -113,9 +115,14 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 	if g.phase != phaseLevelTally {
 		t.Fatalf("expected phaseLevelTally after level clear, got phase=%v level=%d", g.phase, g.level)
 	}
-	// Tally waits at least 12 ticks before accepting Space/Click/Enter.
+	// Tally waits at least 12 ticks before accepting Space/Click/Enter;
+	// first press skips straight to summary (row 5), second advances to next level.
 	for i := 0; i < 12; i++ {
 		g.updateLevelTally(false)
+	}
+	g.updateLevelTally(true)
+	if g.phase != phaseLevelTally || g.tallyRow != 5 {
+		t.Fatalf("expected skip to tally summary (row 5), got phase=%v row=%d", g.phase, g.tallyRow)
 	}
 	g.updateLevelTally(true)
 	if g.phase != phasePlaying || g.level != 2 {
@@ -162,8 +169,8 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.tryShootSticker(signKey) {
 		t.Fatalf("expected tryShootSticker(%q) to hit sign", signKey)
 	}
-	if !g.stickers[signIdx].knocked || g.roundSigns != 1 {
-		t.Fatalf("expected knocked=true roundSigns=1, got knocked=%v signs=%d", g.stickers[signIdx].knocked, g.roundSigns)
+	if !g.stickers[signIdx].knocked || g.roundSigns != 1 || len(g.roundSignProps) != 1 {
+		t.Fatalf("expected knocked=true roundSigns=1 len=1, got knocked=%v signs=%d props=%d", g.stickers[signIdx].knocked, g.roundSigns, len(g.roundSignProps))
 	}
 	if len(g.events) == 0 || g.events[0] != "ping" {
 		t.Fatalf("expected ping event, got %v", g.events)
@@ -194,8 +201,8 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.tryShootSticker(c2) {
 		t.Fatalf("expected golden second letter %q to complete combo", c2)
 	}
-	if !g.stickers[goldIdx].knocked || !g.roundGolden {
-		t.Fatalf("expected golden knocked=true roundGolden=true, got knocked=%v gold=%v", g.stickers[goldIdx].knocked, g.roundGolden)
+	if !g.stickers[goldIdx].knocked || !g.roundGolden || g.roundGoldenProp == nil {
+		t.Fatalf("expected golden knocked=true roundGolden=true prop!=nil, got knocked=%v gold=%v prop=%v", g.stickers[goldIdx].knocked, g.roundGolden, g.roundGoldenProp)
 	}
 	if len(g.events) == 0 || g.events[0] != "ping_gold" {
 		t.Fatalf("expected ping_gold event, got %v", g.events)

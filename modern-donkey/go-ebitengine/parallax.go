@@ -787,6 +787,8 @@ func (g *game) tryShootSticker(ch byte) bool {
 		st.knockVY = -520
 		st.knockSpin = 11.5
 		g.roundGolden = true
+		pCopy := p
+		g.roundGoldenProp = &pCopy
 		g.events = append(g.events, "ping_gold")
 		return true
 	}
@@ -803,10 +805,13 @@ func (g *game) tryShootSticker(ch byte) bool {
 	switch p.kind {
 	case propSign:
 		g.roundSigns++
+		g.roundSignProps = append(g.roundSignProps, p)
 	case propPerson:
 		g.roundPeople++
+		g.roundPeopleProps = append(g.roundPeopleProps, p)
 	default:
 		g.roundObjects++
+		g.roundObjectProps = append(g.roundObjectProps, p)
 	}
 	g.events = append(g.events, "ping")
 	return true

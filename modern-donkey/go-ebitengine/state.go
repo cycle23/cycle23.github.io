@@ -25,9 +25,10 @@ const (
 )
 
 const (
-	introTicks      = 210 // ~3.5s opening donkey intro (matches full VO line)
-	levelClearTicks = 230 // ~3.8s level-clear celebration (matches full VO line)
-	finalLevelSecs  = 90  // Final Level 7 lasts 90s
+	introTicks       = 210 // ~3.5s opening donkey intro (matches full VO line)
+	levelClearTicks  = 230 // ~3.8s level-clear celebration (matches full VO line)
+	finalLevelSecs   = 90  // Final Level 7 lasts 90s
+	roosterScoreMult = 5   // Score multiplier per rooster grab (keeps difficulty factor unchanged)
 )
 
 type entity struct {
@@ -100,9 +101,17 @@ type game struct {
 	roundPeople       int
 	roundObjects      int
 	roundGolden       bool
+	roundSignProps    []sceneProp
+	roundPeopleProps  []sceneProp
+	roundObjectProps  []sceneProp
+	roundGoldenProp   *sceneProp
 	roundRoosterPts   int
+	roundRoosterCount int
 	roundBonusApplied bool
 	tallyTicks        int
+	tallyRow          int
+	tallyRowTicks     int
+	tallyStep         int
 	events            []string
 	assets       *gameAssets
 	sound        *gameAudio
@@ -177,9 +186,17 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundPeople = 0
 	g.roundObjects = 0
 	g.roundGolden = false
+	g.roundSignProps = g.roundSignProps[:0]
+	g.roundPeopleProps = g.roundPeopleProps[:0]
+	g.roundObjectProps = g.roundObjectProps[:0]
+	g.roundGoldenProp = nil
 	g.roundRoosterPts = 0
+	g.roundRoosterCount = 0
 	g.roundBonusApplied = false
 	g.tallyTicks = 0
+	g.tallyRow = 0
+	g.tallyRowTicks = 0
+	g.tallyStep = 0
 	g.initLevelStickers()
 	g.phase = phasePlaying
 }

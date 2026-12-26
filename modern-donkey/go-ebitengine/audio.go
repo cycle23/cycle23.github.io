@@ -63,6 +63,9 @@ type gameAudio struct {
 	doubleJumpSFX       []byte
 	pingSFX             []byte
 	pingGoldSFX         []byte
+	tallyPopSFX         []byte
+	tallyRowSFX         []byte
+	tallyDoneSFX        []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -294,6 +297,9 @@ func loadAudio() *gameAudio {
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
 		pingSFX:       buildPingSFX(),
 		pingGoldSFX:   buildPingGoldSFX(),
+		tallyPopSFX:   buildTallyPopSFX(),
+		tallyRowSFX:   buildTallyRowSFX(),
+		tallyDoneSFX:  buildTallyDoneSFX(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -746,6 +752,12 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.pingSFX, 0.86)
 		case "ping_gold":
 			a.playOneShot(a.pingGoldSFX, 0.94)
+		case "tally_pop":
+			a.playOneShot(a.tallyPopSFX, 0.72)
+		case "tally_row":
+			a.playOneShot(a.tallyRowSFX, 0.65)
+		case "tally_done":
+			a.playOneShot(a.tallyDoneSFX, 0.88)
 		case "double_jump":
 			stopPlayer(&a.jumpPlayer)
 			clip := a.doubleJumpSFX
@@ -861,6 +873,75 @@ func buildPingGoldSFX() []byte {
 		}
 		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.30*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Sin(2*math.Pi*freq*3*t)
 		s := int16(math.Max(-1, math.Min(1, sig*env*0.90)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyPopSFX() []byte {
+	const durSec = 0.09
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 740.0 + 480.0*(t/durSec)
+		env := math.Exp(-t * 32.0)
+		if i < 48 {
+			env *= float64(i) / 48.0
+		}
+		sig := 0.72*math.Sin(2*math.Pi*freq*t) + 0.28*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.80)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyRowSFX() []byte {
+	const durSec = 0.10
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 523.25
+		if t >= 0.04 {
+			freq = 783.99
+		}
+		env := math.Exp(-t * 28.0)
+		if i < 48 {
+			env *= float64(i) / 48.0
+		}
+		sig := 0.65*math.Sin(2*math.Pi*freq*t) + 0.35*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.75)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyDoneSFX() []byte {
+	const durSec = 0.32
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 523.25
+		if t >= 0.08 {
+			freq = 659.25
+		}
+		if t >= 0.16 {
+			freq = 1046.50
+		}
+		env := math.Exp(-t * 8.5)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.25*math.Sin(2*math.Pi*freq*1.5*t) + 0.15*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.88)) * 32767)
 		lo, hi := byte(s), byte(s>>8)
 		off := i * 4
 		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi

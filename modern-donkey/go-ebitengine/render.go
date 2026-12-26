@@ -172,12 +172,12 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 		}
 		screen.DrawImage(g.assets.coinFrame(g.frames), op)
 		if g.coinAlpha >= 0.5 {
-			drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
+			drawPillBadge(screen, g.labelFace(), strconv.Itoa((g.factor+1)*roosterScoreMult), x, y+52, roosterYellow, inkColor)
 		}
 		return
 	}
 	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, roosterYellow, true)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y, inkColor)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa((g.factor+1)*roosterScoreMult), x, y, inkColor)
 }
 
 func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
@@ -759,12 +759,103 @@ func drawFlipBoardNumber(screen *ebiten.Image, face *text.GoTextFace, val, digit
 	}
 }
 
+func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, popScale float64) {
+	lv := 0
+	var layers *levelLayerSet
+	if g.assets != nil {
+		lv = g.assets.levelIdx % len(levelPalettes)
+		layers = g.assets.levelLayers(lv)
+	}
+	switch row {
+	case 0: // Sign miniature
+		if idx < len(g.roundSignProps) {
+			p := g.roundSignProps[idx]
+			st := signStyles[p.styleIdx%len(signStyles)]
+			w, h := float32(28*popScale), float32(20*popScale)
+			x0, y0 := float32(cx)-w/2, float32(cy)-h/2
+			vector.DrawFilledRect(screen, x0-1.5, y0-1.5, w+3, h+3, inkColor, false)
+			vector.DrawFilledRect(screen, x0, y0, w, h, st.frame, false)
+			vector.DrawFilledRect(screen, x0+2.5, y0+2.5, w-5, h-5, st.inner, false)
+			vector.StrokeLine(screen, x0+6, float32(cy), x0+w-6, float32(cy), 1.6, inkColor, true)
+		}
+	case 1, 2: // Actual person / object sprite
+		var props []sceneProp
+		if row == 1 {
+			props = g.roundPeopleProps
+		} else {
+			props = g.roundObjectProps
+		}
+		if idx < len(props) {
+			name := props[idx].spriteName
+			var img *ebiten.Image
+			if layers != nil && layers.props != nil {
+				img = layers.props[name]
+			}
+			if img == nil && g.assets != nil && g.assets.props != nil {
+				img = g.assets.props[name]
+			}
+			if img != nil {
+				b := img.Bounds()
+				sc := (34.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				op := &ebiten.DrawImageOptions{}
+				op.Filter = ebiten.FilterLinear
+				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+				op.GeoM.Scale(sc, sc)
+				op.GeoM.Translate(cx, cy)
+				screen.DrawImage(img, op)
+				return
+			}
+		}
+		vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(10*popScale), creamColor, true)
+	case 3: // Golden 2-letter object sprite with yellow glow
+		vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(18*popScale), color.RGBA{255, 224, 48, 120}, true)
+		if g.roundGoldenProp != nil {
+			name := g.roundGoldenProp.spriteName
+			var img *ebiten.Image
+			if layers != nil && layers.props != nil {
+				img = layers.props[name]
+			}
+			if img == nil && g.assets != nil && g.assets.props != nil {
+				img = g.assets.props[name]
+			}
+			if img != nil {
+				b := img.Bounds()
+				sc := (36.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				op := &ebiten.DrawImageOptions{}
+				op.Filter = ebiten.FilterLinear
+				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+				op.GeoM.Scale(sc, sc)
+				op.GeoM.Translate(cx, cy)
+				screen.DrawImage(img, op)
+				return
+			}
+		}
+		drawTallyIcon(screen, g, "gold", cx, cy)
+	case 4: // Rooster sprite miniature
+		if g.assets != nil && g.assets.coin != nil {
+			frame := g.assets.coinFrame(g.frames + idx*5)
+			if frame != nil {
+				b := frame.Bounds()
+				sc := (32.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				op := &ebiten.DrawImageOptions{}
+				op.Filter = ebiten.FilterLinear
+				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+				op.GeoM.Scale(sc, sc)
+				op.GeoM.Translate(cx, cy)
+				screen.DrawImage(frame, op)
+				return
+			}
+		}
+		vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(10*popScale), roosterYellow, true)
+	}
+}
+
 func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{18, 24, 22, 212}, false)
 	const cx = float64(worldW) / 2
-	const cardW, cardH float32 = 720, 506
+	const cardW, cardH float32 = 860, 520
 	const x0 = float32(cx) - cardW/2
-	const y0 float32 = 96
+	const y0 float32 = 88
 
 	// Outer cartoony arcade frame with chunky ink border & gold trim.
 	vector.DrawFilledRect(screen, x0-8, y0-8, cardW+16, cardH+16, inkColor, false)
@@ -772,8 +863,8 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	vector.DrawFilledRect(screen, x0, y0, cardW, cardH, color.RGBA{34, 44, 40, 248}, false)
 
 	// Decorative header ribbon.
-	vector.DrawFilledRect(screen, x0+16, y0+14, cardW-32, 62, terracottaColor, false)
-	vector.StrokeRect(screen, x0+16, y0+14, cardW-32, 62, 3, inkColor, false)
+	vector.DrawFilledRect(screen, x0+16, y0+14, cardW-32, 60, terracottaColor, false)
+	vector.StrokeRect(screen, x0+16, y0+14, cardW-32, 60, 3, inkColor, false)
 
 	var titleFace, subFace, lblFace, valFace *text.GoTextFace
 	if g.fonts != nil {
@@ -786,12 +877,13 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		valFace = subFace
 	}
 
-	drawCenteredText(screen, titleFace, fmt.Sprintf("LEVEL %d TALLY", g.level), cx, float64(y0)+45, creamColor)
+	drawCenteredText(screen, titleFace, fmt.Sprintf("LEVEL %d TALLY", g.level), cx, float64(y0)+44, creamColor)
 
 	// Column mini-headers
-	drawCenteredText(screen, lblFace, "ITEM", float64(x0)+182, float64(y0)+96, color.RGBA{214, 206, 182, 220})
-	drawCenteredText(screen, lblFace, "QTY", float64(x0)+420, float64(y0)+96, color.RGBA{214, 206, 182, 220})
-	drawCenteredText(screen, lblFace, "POINTS", float64(x0)+588, float64(y0)+96, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "ITEM", float64(x0)+165, float64(y0)+94, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "COLLECTED", float64(x0)+415, float64(y0)+94, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "QTY", float64(x0)+625, float64(y0)+94, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "POINTS", float64(x0)+765, float64(y0)+94, color.RGBA{214, 206, 182, 220})
 
 	signPts := collectionPoints(g.roundSigns)
 	peoplePts := collectionPoints(g.roundPeople)
@@ -809,17 +901,16 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		label  string
 		sub    string
 		qty    int
-		hasQty bool
 		pts    int
 		gold   bool
 		clr    color.Color
 	}
 	rows := []tallyRow{
-		{"sign", "SIGNS", "1 • 3 • 6 • 10...", g.roundSigns, true, signPts, false, creamColor},
-		{"person", "PEOPLE", "1 • 3 • 6 • 10...", g.roundPeople, true, peoplePts, false, creamColor},
-		{"object", "OBJECTS", "1 • 3 • 6 • 10...", g.roundObjects, true, objPts, false, creamColor},
-		{"gold", "GOLD 2-KEY", "BONUS +5", goldQty, true, goldPts, true, roosterYellow},
-		{"rooster", "ROOSTERS", "CAUGHT THIS ROUND", 0, false, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
+		{"sign", "SIGNS", "1•3•6•10...", g.roundSigns, signPts, false, creamColor},
+		{"person", "PEOPLE", "1•3•6•10...", g.roundPeople, peoplePts, false, creamColor},
+		{"object", "OBJECTS", "1•3•6•10...", g.roundObjects, objPts, false, creamColor},
+		{"gold", "GOLD 2-KEY", "BONUS +5", goldQty, goldPts, true, roosterYellow},
+		{"rooster", "ROOSTERS", "5× STREAK!", g.roundRoosterCount, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
 	}
 
 	darkTop := color.RGBA{46, 52, 50, 255}
@@ -827,46 +918,108 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	goldTop := color.RGBA{128, 92, 18, 255}
 	goldBot := color.RGBA{88, 62, 10, 255}
 
+	runningTotal := 0
 	for i, r := range rows {
-		ry := float64(y0) + 136 + float64(i)*58
+		ry := float64(y0) + 134 + float64(i)*60
+		rowActive := g.tallyRow == i
+		rowDone := g.tallyRow > i || g.tallyRow >= 5
+		revealed := 0
+		if rowDone {
+			revealed = r.qty
+		} else if rowActive {
+			revealed = g.tallyStep
+		}
+
+		shownPts := 0
+		if i < 3 {
+			shownPts = collectionPoints(revealed)
+		} else if i == 3 {
+			if revealed > 0 {
+				shownPts = 5
+			}
+		} else if r.qty > 0 {
+			shownPts = int(math.Round(float64(r.pts) * float64(revealed) / float64(r.qty)))
+		}
+		runningTotal += shownPts
+
 		rowBg := color.RGBA{44, 56, 52, 220}
+		borderClr := inkColor
+		borderW := float32(2)
 		if r.gold {
 			rowBg = color.RGBA{92, 70, 14, 210}
 		}
-		vector.DrawFilledRect(screen, x0+22, float32(ry)-24, cardW-44, 48, rowBg, false)
-		vector.StrokeRect(screen, x0+22, float32(ry)-24, cardW-44, 48, 2, inkColor, false)
+		if rowActive {
+			rowBg = color.RGBA{62, 78, 70, 240}
+			if r.gold {
+				rowBg = color.RGBA{120, 92, 18, 240}
+			}
+			borderClr = roosterYellow
+			borderW = 3
+		}
+		vector.DrawFilledRect(screen, x0+20, float32(ry)-25, cardW-40, 50, rowBg, false)
+		vector.StrokeRect(screen, x0+20, float32(ry)-25, cardW-40, 50, borderW, borderClr, false)
 
-		drawTallyIcon(screen, g, r.icon, float64(x0)+62, ry)
-		drawCenteredText(screen, subFace, r.label, float64(x0)+198, ry-6, r.clr)
-		drawCenteredText(screen, lblFace, r.sub, float64(x0)+198, ry+14, color.RGBA{204, 198, 178, 200})
+		drawTallyIcon(screen, g, r.icon, float64(x0)+56, ry)
+		drawCenteredText(screen, subFace, r.label, float64(x0)+166, ry-7, r.clr)
+		drawCenteredText(screen, lblFace, r.sub, float64(x0)+166, ry+14, color.RGBA{204, 198, 178, 200})
 
-		startTick := i * 8
+		// Collected sticker parade tray inside the row.
+		const trayX0 = float64(x0) + 272
+		const trayW = 280.0
+		vector.DrawFilledRect(screen, float32(trayX0), float32(ry)-20, float32(trayW), 40, color.RGBA{22, 28, 26, 170}, false)
+		maxShow := 7
+		showN := revealed
+		if showN > maxShow {
+			showN = maxShow
+		}
+		for k := 0; k < showN; k++ {
+			sx := trayX0 + 22 + float64(k)*36
+			popScale := 1.0
+			if rowActive && k == revealed-1 {
+				local := g.tallyRowTicks - revealed*9
+				if local < 6 {
+					popScale = 1.26 - float64(local)*0.04
+				}
+			}
+			g.drawMiniSticker(screen, i, k, sx, ry, popScale)
+		}
+		if revealed > maxShow {
+			drawPillBadge(screen, lblFace, fmt.Sprintf("+%d", revealed-maxShow), trayX0+trayW-22, ry, roosterYellow, inkColor)
+		}
+
 		topC, botC := darkTop, darkBot
 		numFg := color.Color(creamColor)
 		if r.gold {
 			topC, botC = goldTop, goldBot
 			numFg = roosterYellow
 		}
-		if r.hasQty {
-			drawFlipBoardNumber(screen, valFace, r.qty, 2, false, float64(x0)+420, ry, 28, 36, topC, botC, numFg, g.tallyTicks, startTick)
-		} else {
-			drawCenteredText(screen, lblFace, "—", float64(x0)+420, ry, color.RGBA{176, 176, 168, 160})
-		}
-		drawFlipBoardNumber(screen, valFace, r.pts, 3, true, float64(x0)+588, ry, 26, 36, topC, botC, numFg, g.tallyTicks, startTick+4)
+		drawFlipBoardNumber(screen, valFace, revealed, 2, false, float64(x0)+625, ry, 28, 36, topC, botC, numFg, g.tallyRowTicks, -100)
+		drawFlipBoardNumber(screen, valFace, shownPts, 3, true, float64(x0)+765, ry, 26, 36, topC, botC, numFg, g.tallyRowTicks, -100)
 	}
 
 	// Bottom golden flip-board summary bar: ROUND + TOTAL
-	barY := float64(y0) + 422
-	vector.DrawFilledRect(screen, x0+22, float32(barY)-26, cardW-44, 52, color.RGBA{24, 30, 28, 240}, false)
-	vector.StrokeRect(screen, x0+22, float32(barY)-26, cardW-44, 52, 2.5, roosterYellow, false)
+	barY := float64(y0) + 436
+	vector.DrawFilledRect(screen, x0+20, float32(barY)-26, cardW-40, 52, color.RGBA{24, 30, 28, 240}, false)
+	vector.StrokeRect(screen, x0+20, float32(barY)-26, cardW-40, 52, 2.5, roosterYellow, false)
 
-	drawCenteredText(screen, lblFace, "ROUND", float64(x0)+96, barY, roosterYellow)
-	drawFlipBoardNumber(screen, valFace, roundTotal, 3, true, float64(x0)+218, barY, 26, 36, goldTop, goldBot, roosterYellow, g.tallyTicks, 36)
+	shownRound := runningTotal
+	if g.tallyRow >= 5 {
+		shownRound = roundTotal
+	}
+	basePriorScore := g.score - roundTotal
+	shownTotal := basePriorScore + shownRound
 
-	drawCenteredText(screen, lblFace, "TOTAL", float64(x0)+410, barY, creamColor)
-	drawFlipBoardNumber(screen, valFace, g.score, 4, false, float64(x0)+562, barY, 28, 36, darkTop, darkBot, color.RGBA{168, 244, 152, 255}, g.tallyTicks, 42)
+	drawCenteredText(screen, lblFace, "ROUND", float64(x0)+130, barY, roosterYellow)
+	drawFlipBoardNumber(screen, valFace, shownRound, 3, true, float64(x0)+265, barY, 26, 36, goldTop, goldBot, roosterYellow, g.tallyTicks, -100)
 
-	drawCenteredText(screen, lblFace, "Press Space or Click to Continue", cx, float64(y0)+476, creamColor)
+	drawCenteredText(screen, lblFace, "TOTAL", float64(x0)+495, barY, creamColor)
+	drawFlipBoardNumber(screen, valFace, shownTotal, 4, false, float64(x0)+665, barY, 28, 36, darkTop, darkBot, color.RGBA{168, 244, 152, 255}, g.tallyTicks, -100)
+
+	prompt := "Press Space or Click to Skip"
+	if g.tallyRow >= 5 {
+		prompt = "Press Space or Click to Continue"
+	}
+	drawCenteredText(screen, lblFace, prompt, cx, float64(y0)+490, creamColor)
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {

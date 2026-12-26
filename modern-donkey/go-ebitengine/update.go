@@ -147,14 +147,47 @@ func (g *game) updateLevelClear() {
 		g.applyRoundStickerScore()
 		g.phase = phaseLevelTally
 		g.tallyTicks = 0
+		g.tallyRow = 0
+		g.tallyRowTicks = 0
+		g.tallyStep = 0
+	}
+}
+
+func (g *game) tallyRowCount(row int) int {
+	switch row {
+	case 0:
+		return g.roundSigns
+	case 1:
+		return g.roundPeople
+	case 2:
+		return g.roundObjects
+	case 3:
+		if g.roundGolden {
+			return 1
+		}
+		return 0
+	case 4:
+		return g.roundRoosterCount
+	default:
+		return 0
 	}
 }
 
 func (g *game) updateLevelTally(advancePressed bool) {
 	g.frames++
 	g.tallyTicks++
+	g.tallyRowTicks++
 	g.groundOffset += ambientSpeed * stepSec
+
 	if advancePressed && g.tallyTicks >= 12 {
+		if g.tallyRow < 5 {
+			// First press skips straight to the finished tally summary.
+			g.tallyRow = 5
+			g.tallyRowTicks = 0
+			g.tallyStep = 0
+			g.events = append(g.events, "tally_done")
+			return
+		}
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -162,6 +195,33 @@ func (g *game) updateLevelTally(advancePressed bool) {
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
+		return
+	}
+
+	if g.tallyRow >= 5 {
+		return
+	}
+
+	rowCount := g.tallyRowCount(g.tallyRow)
+	const stepInterval = 9
+	const rowHold = 16
+	if g.tallyStep < rowCount && g.tallyRowTicks >= (g.tallyStep+1)*stepInterval {
+		g.tallyStep++
+		if g.tallyRow == 3 {
+			g.events = append(g.events, "ping_gold")
+		} else {
+			g.events = append(g.events, "tally_pop")
+		}
+	}
+	if g.tallyStep >= rowCount && g.tallyRowTicks >= rowCount*stepInterval+rowHold {
+		g.tallyRow++
+		g.tallyRowTicks = 0
+		g.tallyStep = 0
+		if g.tallyRow >= 5 {
+			g.events = append(g.events, "tally_done")
+		} else {
+			g.events = append(g.events, "tally_row")
+		}
 	}
 }
 
@@ -516,11 +576,13 @@ func (g *game) updateCoin() {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
 		g.roosterFlashTicks = 24
-		earned := g.factor + 1
-		g.points += earned
+		streak := g.factor + 1
+		g.points += streak
 		g.factor = g.points
+		earned := streak * roosterScoreMult
 		g.score += earned
 		g.roundRoosterPts += earned
+		g.roundRoosterCount++
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip
