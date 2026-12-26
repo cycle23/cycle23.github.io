@@ -74,6 +74,7 @@ func (g *game) updateHit() {
 		if g.score > g.highScore {
 			g.highScore = g.score
 		}
+		saveHighScore(g.highScore)
 		g.phase = phaseGameOver
 		return
 	}
@@ -149,6 +150,7 @@ func (g *game) updateCoin() {
 		g.events = append(g.events, "coin")
 		if g.score > g.highScore {
 			g.highScore = g.score
+			saveHighScore(g.highScore)
 		}
 	}
 

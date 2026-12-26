@@ -42,6 +42,7 @@ type game struct {
 	events       []string
 	assets       *gameAssets
 	sound        *gameAudio
+	fonts        *gameFonts
 }
 
 func newGame() *game {

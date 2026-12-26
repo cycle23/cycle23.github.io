@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
@@ -32,16 +34,6 @@ func drawScaled(screen, img *ebiten.Image, x, y, targetW, targetH float64) {
 	screen.DrawImage(img, op)
 }
 
-func drawTiled(screen, img *ebiten.Image, offset, y, targetH float64) {
-	b := img.Bounds()
-	scale := targetH / float64(b.Dy())
-	tileW := float64(b.Dx()) * scale
-	shift := math.Mod(offset, tileW)
-	for x := -shift; x < worldW+tileW; x += tileW {
-		drawScaled(screen, img, x, y, tileW, targetH)
-	}
-}
-
 func drawCover(screen, img *ebiten.Image) {
 	b := img.Bounds()
 	scale := math.Max(float64(worldW)/float64(b.Dx()), float64(worldH)/float64(b.Dy()))
@@ -50,11 +42,33 @@ func drawCover(screen, img *ebiten.Image) {
 	drawScaled(screen, img, (float64(worldW)-w)/2, (float64(worldH)-h)/2, w, h)
 }
 
+func drawTiled(screen, img *ebiten.Image, offset, y, targetH float64) {
+	b := img.Bounds()
+	scale := targetH / float64(b.Dy())
+	tileW := float64(b.Dx()) * scale
+	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
+	for x := -shift; x < worldW+tileW; x += tileW {
+		drawScaled(screen, img, x, y, tileW, targetH)
+	}
+}
+
 func lerpSnap(prev, curr, alpha float64) float64 {
 	if math.Abs(curr-prev) > 400 {
 		return curr
 	}
 	return prev + (curr-prev)*alpha
+}
+
+func drawCenteredText(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, cy float64, clr color.Color) {
+	if face == nil {
+		ebitenutil.DebugPrintAt(screen, msg, int(cx)-len(msg)*3, int(cy))
+		return
+	}
+	w, h := text.Measure(msg, face, 0)
+	op := &text.DrawOptions{}
+	op.GeoM.Translate(cx-w/2, cy-h/2)
+	op.ColorScale.ScaleWithColor(clr)
+	text.Draw(screen, msg, face, op)
 }
 
 func (g *game) drawBackground(screen *ebiten.Image) {
@@ -81,10 +95,12 @@ func (g *game) drawCoin(screen *ebiten.Image) {
 	if g.assets != nil {
 		if frame := g.assets.coin.frameAt(g.animTick); frame != nil {
 			drawScaled(screen, frame, x-36, y-36, 72, 72)
+			drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y+46, color.RGBA{255, 209, 102, 255})
 			return
 		}
 	}
 	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, color.RGBA{255, 209, 102, 255}, true)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y, color.RGBA{92, 67, 0, 255})
 }
 
 func (g *game) drawHater(screen *ebiten.Image) {
@@ -93,10 +109,12 @@ func (g *game) drawHater(screen *ebiten.Image) {
 	if g.assets != nil {
 		if frame := g.assets.hater.frameAt(g.animTick); frame != nil {
 			drawScaled(screen, frame, x-48, y-44, 96, 88)
+			drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, color.White)
 			return
 		}
 	}
 	vector.DrawFilledRect(screen, float32(x-42), float32(y-36), 84, 72, color.RGBA{239, 71, 111, 255}, false)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y, color.White)
 }
 
 func (g *game) pickPinkieSprite() *animSprite {
@@ -119,6 +137,7 @@ func (g *game) drawPinkie(screen *ebiten.Image) {
 	y := lerpSnap(prevY, py, g.interpAlpha)
 	if frame := g.pickPinkieSprite().frameAt(g.animTick); frame != nil {
 		drawScaled(screen, frame, x-48, y-48, 96, 96)
+		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-56, color.RGBA{244, 246, 251, 255})
 		return
 	}
 	pCol := color.RGBA{255, 102, 179, 255}
@@ -126,42 +145,69 @@ func (g *game) drawPinkie(screen *ebiten.Image) {
 		pCol = color.RGBA{255, 153, 170, 255}
 	}
 	vector.DrawFilledRect(screen, float32(x-36), float32(y-36), 72, 72, pCol, false)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y, color.RGBA{27, 20, 38, 255})
+}
+
+func (g *game) labelFace() *text.GoTextFace {
+	if g.fonts == nil {
+		return nil
+	}
+	return g.fonts.label
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
-	ebitenutil.DebugPrintAt(screen, fmt.Sprintf(
-		"Score: %d  High: %d  Level: %d  Lives: %d  Factor: %d  Time: %ds",
-		g.score, g.highScore, g.level, g.lives, g.factor, g.seconds,
-	), 20, 16)
+	msg := fmt.Sprintf(
+		"Score: %d   High: %d   Level: %d   Lives: %d   Factor: %d",
+		g.score, g.highScore, g.level, g.lives, g.factor,
+	)
+	if g.fonts == nil || g.fonts.hud == nil {
+		ebitenutil.DebugPrintAt(screen, msg, 24, 18)
+		return
+	}
+	op := &text.DrawOptions{}
+	op.GeoM.Translate(28, 18)
+	op.ColorScale.ScaleWithColor(color.RGBA{244, 246, 251, 255})
+	text.Draw(screen, msg, g.fonts.hud, op)
 }
 
-func (g *game) overlayText() string {
+func (g *game) overlayMessage() (string, string) {
 	switch g.phase {
 	case phaseTitle:
-		return "Refactor Donkey (Go + Ebitengine) — Press Space / Up / Click to Start"
+		return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
 	case phaseLevelClear:
-		return fmt.Sprintf("Level %d Clear!", g.level)
+		return fmt.Sprintf("Level %d Clear!", g.level), ""
 	case phaseHit:
-		return "Ouch!"
+		return "Ouch!", ""
 	case phaseGameOver:
-		return fmt.Sprintf("Game Over (Score %d) — Press Space / Enter to Restart", g.score)
+		return fmt.Sprintf("Game Over — Score %d", g.score), "Press Space / ArrowUp or Click to Play"
 	default:
-		return ""
+		return "", ""
 	}
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {
-	msg := g.overlayText()
-	if msg == "" {
+	title, subtitle := g.overlayMessage()
+	if title == "" {
 		return
 	}
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{15, 18, 32, 140}, false)
+
+	titleY := float64(worldH)/2 - 20
 	if g.phase == phaseTitle && g.assets != nil && g.assets.logo != nil {
 		b := g.assets.logo.Bounds()
 		logoW := 360.0
 		logoH := float64(b.Dy()) / float64(b.Dx()) * logoW
-		drawScaled(screen, g.assets.logo, worldW/2-logoW/2, 110, logoW, logoH)
-		ebitenutil.DebugPrintAt(screen, msg, worldW/2-200, int(110+logoH+36))
-		return
+		drawScaled(screen, g.assets.logo, worldW/2-logoW/2, 90, logoW, logoH)
+		titleY = 90 + logoH + 56
 	}
-	ebitenutil.DebugPrintAt(screen, msg, worldW/2-180, worldH/2)
+
+	var titleFace, subFace *text.GoTextFace
+	if g.fonts != nil {
+		titleFace = g.fonts.title
+		subFace = g.fonts.subtitle
+	}
+	drawCenteredText(screen, titleFace, title, worldW/2, titleY, color.White)
+	if subtitle != "" {
+		drawCenteredText(screen, subFace, subtitle, worldW/2, titleY+52, color.RGBA{208, 215, 245, 255})
+	}
 }
