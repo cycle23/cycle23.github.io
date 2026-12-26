@@ -26,6 +26,7 @@ func (g *game) Layout(int, int) (int, int) {
 func drawScaled(screen, img *ebiten.Image, x, y, targetW, targetH float64) {
 	b := img.Bounds()
 	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
 	op.GeoM.Scale(targetW/float64(b.Dx()), targetH/float64(b.Dy()))
 	op.GeoM.Translate(x, y)
 	screen.DrawImage(img, op)
