@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"log"
-	"os"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -18,10 +17,11 @@ type gameAudio struct {
 	coin     []byte
 	jump     []byte
 	gameover []byte
+	muted    bool
 }
 
 func loadVorbisBytes(path string) []byte {
-	f, err := os.Open(path)
+	f, err := embeddedAssets.Open(path)
 	if err != nil {
 		log.Printf("audio: open %s failed: %v", path, err)
 		return nil
@@ -44,11 +44,11 @@ func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	ga := &gameAudio{
 		ctx:      ctx,
-		coin:     loadVorbisBytes(mediaPath("sound", "coin.ogg")),
-		jump:     loadVorbisBytes(mediaPath("sound", "jump.ogg")),
-		gameover: loadVorbisBytes(mediaPath("sound", "gameover.ogg")),
+		coin:     loadVorbisBytes("assets/audio/coin.ogg"),
+		jump:     loadVorbisBytes("assets/audio/jump.ogg"),
+		gameover: loadVorbisBytes("assets/audio/gameover.ogg"),
 	}
-	if musicBytes := loadVorbisBytes(mediaPath("music", "coldwet.ogg")); musicBytes != nil {
+	if musicBytes := loadVorbisBytes("assets/audio/coldwet.ogg"); musicBytes != nil {
 		loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
 		if player, err := ctx.NewPlayer(loop); err == nil {
 			player.SetVolume(0.25)
@@ -60,9 +60,32 @@ func loadAudio() *gameAudio {
 	return ga
 }
 
+func (a *gameAudio) isMuted() bool {
+	return a != nil && a.muted
+}
+
+func (a *gameAudio) toggleMute() {
+	if a == nil {
+		return
+	}
+	a.muted = !a.muted
+	if a.music != nil {
+		if a.muted {
+			a.music.SetVolume(0)
+		} else {
+			a.music.SetVolume(0.25)
+		}
+	}
+}
+
 func (a *gameAudio) playMusic() {
 	if a == nil || a.music == nil {
 		return
+	}
+	if a.muted {
+		a.music.SetVolume(0)
+	} else {
+		a.music.SetVolume(0.25)
 	}
 	if !a.music.IsPlaying() {
 		a.music.Play()
@@ -78,7 +101,7 @@ func (a *gameAudio) stopMusic() {
 }
 
 func (a *gameAudio) playOneShot(data []byte, volume float64) {
-	if a == nil || a.ctx == nil || len(data) == 0 {
+	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
 		return
 	}
 	p := a.ctx.NewPlayerFromBytes(data)
@@ -87,7 +110,7 @@ func (a *gameAudio) playOneShot(data []byte, volume float64) {
 }
 
 func (a *gameAudio) playEvents(events []string) {
-	if a == nil {
+	if a == nil || a.muted {
 		return
 	}
 	for _, ev := range events {

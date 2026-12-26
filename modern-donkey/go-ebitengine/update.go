@@ -9,6 +9,10 @@ func (g *game) Update() error {
 	jump := jumpPressed()
 	g.events = g.events[:0]
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+		g.sound.toggleMute()
+	}
+
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		if jump || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
@@ -31,6 +35,10 @@ func (g *game) Update() error {
 	g.capturePrev()
 	g.interpAlpha = 0.5
 	g.animTick++
+
+	if g.shakeTicks > 0 {
+		g.shakeTicks--
+	}
 
 	switch g.phase {
 	case phaseLevelClear:
@@ -172,5 +180,6 @@ func (g *game) checkHaterCollision() {
 	g.pinkie.vy = -20
 	g.phase = phaseHit
 	g.phaseTimer = transitionTick
+	g.shakeTicks = 8
 	g.events = append(g.events, "hit")
 }

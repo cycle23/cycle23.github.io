@@ -31,6 +31,10 @@ function handleAction(): void {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM") {
+    audio.toggleMute();
+    return;
+  }
   if (e.code === "Space" || e.code === "ArrowUp" || e.code === "Enter") {
     e.preventDefault();
     handleAction();
@@ -54,7 +58,7 @@ function loop(now: number): void {
     accumulator -= STEP_SEC;
   }
 
-  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, now / 1000);
+  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, now / 1000, audio.isMuted());
   requestAnimationFrame(loop);
 }
 

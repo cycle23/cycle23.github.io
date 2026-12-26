@@ -13,42 +13,42 @@ import (
 )
 
 func (g *game) Draw(screen *ebiten.Image) {
-	g.drawBackground(screen)
-	g.drawCoin(screen)
-	g.drawHater(screen)
-	g.drawPinkie(screen)
+	ox, oy := g.shakeOffset()
+	g.drawBackground(screen, ox, oy)
+	g.drawCoin(screen, ox, oy)
+	g.drawHater(screen, ox, oy)
+	g.drawPinkie(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
+}
+
+func (g *game) shakeOffset() (float64, float64) {
+	if g.shakeTicks <= 0 {
+		return 0, 0
+	}
+	mag := float64(g.shakeTicks) * 1.4
+	if g.shakeTicks%2 == 0 {
+		return mag, -mag * 0.5
+	}
+	return -mag, mag * 0.5
 }
 
 func (g *game) Layout(int, int) (int, int) {
 	return worldW, worldH
 }
 
-func drawScaled(screen, img *ebiten.Image, x, y, targetW, targetH float64) {
-	b := img.Bounds()
+func drawAt(screen, img *ebiten.Image, x, y float64) {
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
-	op.GeoM.Scale(targetW/float64(b.Dx()), targetH/float64(b.Dy()))
 	op.GeoM.Translate(x, y)
 	screen.DrawImage(img, op)
 }
 
-func drawCover(screen, img *ebiten.Image) {
-	b := img.Bounds()
-	scale := math.Max(float64(worldW)/float64(b.Dx()), float64(worldH)/float64(b.Dy()))
-	w := float64(b.Dx()) * scale
-	h := float64(b.Dy()) * scale
-	drawScaled(screen, img, (float64(worldW)-w)/2, (float64(worldH)-h)/2, w, h)
-}
-
-func drawTiled(screen, img *ebiten.Image, offset, y, targetH float64) {
-	b := img.Bounds()
-	scale := targetH / float64(b.Dy())
-	tileW := float64(b.Dx()) * scale
+func drawTiled(screen, img *ebiten.Image, offset, y, ox, oy float64) {
+	tileW := float64(img.Bounds().Dx())
 	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
 	for x := -shift; x < worldW+tileW; x += tileW {
-		drawScaled(screen, img, x, y, tileW, targetH)
+		drawAt(screen, img, x+ox, y+oy)
 	}
 }
 
@@ -71,53 +71,48 @@ func drawCenteredText(screen *ebiten.Image, face *text.GoTextFace, msg string, c
 	text.Draw(screen, msg, face, op)
 }
 
-func (g *game) drawBackground(screen *ebiten.Image) {
+func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
 	offset := lerpSnap(g.prevGroundOffset, g.groundOffset, g.interpAlpha)
 	screen.Fill(color.RGBA{29, 37, 71, 255})
 	if g.assets != nil && g.assets.clouds != nil {
-		drawCover(screen, g.assets.clouds)
+		drawAt(screen, g.assets.clouds, ox, oy)
 	}
 	if g.assets != nil && g.assets.groundMap != nil {
-		const mapH = 256.0
-		drawTiled(screen, g.assets.groundMap, offset, float64(worldH)-mapH, mapH)
+		drawTiled(screen, g.assets.groundMap, offset, float64(worldH-g.assets.groundMap.Bounds().Dy()), ox, oy)
 		return
 	}
-	vector.DrawFilledRect(screen, 0, float32(groundY), worldW, worldH-float32(groundY), color.RGBA{44, 140, 88, 255}, false)
+	vector.DrawFilledRect(screen, float32(ox), float32(groundY+oy), worldW, worldH-float32(groundY), color.RGBA{44, 140, 88, 255}, false)
 	stripeShift := math.Mod(offset, 80)
 	for x := -stripeShift; x < worldW+80; x += 80 {
-		vector.DrawFilledRect(screen, float32(x), float32(groundY), 40, 14, color.RGBA{33, 110, 69, 255}, false)
+		vector.DrawFilledRect(screen, float32(x+ox), float32(groundY+oy), 40, 14, color.RGBA{33, 110, 69, 255}, false)
 	}
 }
 
-func (g *game) drawCoin(screen *ebiten.Image) {
-	x := lerpSnap(g.prevCoin.x, g.coin.x, g.interpAlpha)
-	y := lerpSnap(g.prevCoin.y, g.coin.y, g.interpAlpha)
-	if g.assets != nil {
-		if frame := g.assets.coin.frameAt(g.animTick); frame != nil {
-			drawScaled(screen, frame, x-36, y-36, 72, 72)
-			drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y+46, color.RGBA{255, 209, 102, 255})
-			return
-		}
+func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
+	x := lerpSnap(g.prevCoin.x, g.coin.x, g.interpAlpha) + ox
+	y := lerpSnap(g.prevCoin.y, g.coin.y, g.interpAlpha) + oy
+	if g.assets != nil && g.assets.coin != nil {
+		drawAt(screen, g.assets.coin, x-36, y-36)
+		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y+48, color.RGBA{255, 209, 102, 255})
+		return
 	}
 	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, color.RGBA{255, 209, 102, 255}, true)
 	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y, color.RGBA{92, 67, 0, 255})
 }
 
-func (g *game) drawHater(screen *ebiten.Image) {
-	x := lerpSnap(g.prevHater.x, g.hater.x, g.interpAlpha)
-	y := lerpSnap(g.prevHater.y, g.hater.y, g.interpAlpha)
-	if g.assets != nil {
-		if frame := g.assets.hater.frameAt(g.animTick); frame != nil {
-			drawScaled(screen, frame, x-48, y-44, 96, 88)
-			drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, color.White)
-			return
-		}
+func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
+	x := lerpSnap(g.prevHater.x, g.hater.x, g.interpAlpha) + ox
+	y := lerpSnap(g.prevHater.y, g.hater.y, g.interpAlpha) + oy
+	if g.assets != nil && g.assets.hater != nil {
+		drawAt(screen, g.assets.hater, x-48, y-36)
+		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+48, color.White)
+		return
 	}
 	vector.DrawFilledRect(screen, float32(x-42), float32(y-36), 84, 72, color.RGBA{239, 71, 111, 255}, false)
 	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y, color.White)
 }
 
-func (g *game) pickPinkieSprite() *animSprite {
+func (g *game) pickPinkieFrame() *ebiten.Image {
 	if g.assets == nil {
 		return nil
 	}
@@ -127,17 +122,17 @@ func (g *game) pickPinkieSprite() *animSprite {
 	if g.pinkie.y < 0 {
 		return g.assets.pinkieJump
 	}
-	return g.assets.pinkieDash
+	return g.assets.dashFrame(g.animTick)
 }
 
-func (g *game) drawPinkie(screen *ebiten.Image) {
+func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 	px, py := g.pinkiePos()
 	prevX, prevY := pinkieBaseX+g.prevPinkie.x, pinkieBaseY+g.prevPinkie.y
-	x := lerpSnap(prevX, px, g.interpAlpha)
-	y := lerpSnap(prevY, py, g.interpAlpha)
-	if frame := g.pickPinkieSprite().frameAt(g.animTick); frame != nil {
-		drawScaled(screen, frame, x-48, y-48, 96, 96)
-		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-56, color.RGBA{244, 246, 251, 255})
+	x := lerpSnap(prevX, px, g.interpAlpha) + ox
+	y := lerpSnap(prevY, py, g.interpAlpha) + oy
+	if frame := g.pickPinkieFrame(); frame != nil {
+		drawAt(screen, frame, x-53, y-48)
+		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-58, color.RGBA{244, 246, 251, 255})
 		return
 	}
 	pCol := color.RGBA{255, 102, 179, 255}
@@ -156,9 +151,13 @@ func (g *game) labelFace() *text.GoTextFace {
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
+	audioState := "Audio: On [M]"
+	if g.sound.isMuted() {
+		audioState = "Audio: Muted [M]"
+	}
 	msg := fmt.Sprintf(
-		"Score: %d   High: %d   Level: %d   Lives: %d   Factor: %d",
-		g.score, g.highScore, g.level, g.lives, g.factor,
+		"Score: %d   High: %d   Level: %d   Lives: %d   Factor: %d   %s",
+		g.score, g.highScore, g.level, g.lives, g.factor, audioState,
 	)
 	if g.fonts == nil || g.fonts.hud == nil {
 		ebitenutil.DebugPrintAt(screen, msg, 24, 18)
@@ -195,10 +194,8 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 	titleY := float64(worldH)/2 - 20
 	if g.phase == phaseTitle && g.assets != nil && g.assets.logo != nil {
 		b := g.assets.logo.Bounds()
-		logoW := 360.0
-		logoH := float64(b.Dy()) / float64(b.Dx()) * logoW
-		drawScaled(screen, g.assets.logo, worldW/2-logoW/2, 90, logoW, logoH)
-		titleY = 90 + logoH + 56
+		drawAt(screen, g.assets.logo, float64(worldW-b.Dx())/2, 90)
+		titleY = 90 + float64(b.Dy()) + 56
 	}
 
 	var titleFace, subFace *text.GoTextFace

@@ -5,6 +5,7 @@ import type { GameState } from "./types.js";
 
 export function step(state: GameState): GameState {
   state.events = [];
+  if (state.shakeTicks > 0) state.shakeTicks -= 1;
 
   switch (state.phase.kind) {
     case "title":
@@ -135,5 +136,6 @@ function checkHaterCollision(state: GameState): void {
   state.lives -= 1;
   state.pinkie.vy = -20;
   state.phase = { kind: "hit", timer: TRANSITION_SEC };
+  state.shakeTicks = 8;
   state.events.push("hit");
 }

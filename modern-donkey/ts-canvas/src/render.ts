@@ -29,7 +29,8 @@ export function draw(
   assets: GameAssets,
   prev: RenderSnapshot,
   alpha: number,
-  timeSec: number
+  timeSec: number,
+  muted: boolean
 ): void {
   const groundOffset = lerpSnap(prev.groundOffset, state.groundOffset, alpha);
   const coinX = lerpSnap(prev.coin.x, state.coin.x, alpha);
@@ -39,27 +40,31 @@ export function draw(
   const currPinkie = pinkiePos(state.pinkie);
   const px = lerpSnap(prev.pinkie.x, currPinkie.x, alpha);
   const py = lerpSnap(prev.pinkie.y, currPinkie.y, alpha);
+  const shake = shakeOffset(state.shakeTicks);
 
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
   drawBackground(ctx, groundOffset, assets);
   drawCoin(ctx, coinX, coinY, state.coin.points, assets);
   drawHater(ctx, haterX, haterY, state.hater.factor, assets);
   drawPinkie(ctx, px, py, state, assets, timeSec);
-  drawHud(ctx, state);
+  ctx.restore();
+
+  drawHud(ctx, state, muted);
   drawOverlay(ctx, state, assets);
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement): void {
-  const scale = Math.max(WORLD_W / img.naturalWidth, WORLD_H / img.naturalHeight);
-  const w = img.naturalWidth * scale;
-  const h = img.naturalHeight * scale;
-  ctx.drawImage(img, (WORLD_W - w) / 2, (WORLD_H - h) / 2, w, h);
+function shakeOffset(shakeTicks: number): Vec2 {
+  if (shakeTicks <= 0) return { x: 0, y: 0 };
+  const mag = shakeTicks * 1.4;
+  return shakeTicks % 2 === 0 ? { x: mag, y: -mag * 0.5 } : { x: -mag, y: mag * 0.5 };
 }
 
-function drawTiled(ctx: CanvasRenderingContext2D, img: HTMLImageElement, offset: number, y: number, h: number): void {
-  const tileW = (img.naturalWidth / img.naturalHeight) * h;
+function drawTiled(ctx: CanvasRenderingContext2D, img: HTMLImageElement, offset: number, y: number): void {
+  const tileW = img.naturalWidth;
   const shift = ((offset % tileW) + tileW) % tileW;
   for (let x = -shift; x < WORLD_W + tileW; x += tileW) {
-    ctx.drawImage(img, x, y, tileW, h);
+    ctx.drawImage(img, x, y);
   }
 }
 
@@ -71,11 +76,10 @@ function drawBackground(ctx: CanvasRenderingContext2D, groundOffset: number, ass
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   if (isReady(assets.clouds)) {
-    drawCover(ctx, assets.clouds);
+    ctx.drawImage(assets.clouds, 0, 0);
   }
   if (isReady(assets.map)) {
-    const mapH = 256;
-    drawTiled(ctx, assets.map, groundOffset, WORLD_H - mapH, mapH);
+    drawTiled(ctx, assets.map, groundOffset, WORLD_H - assets.map.naturalHeight);
     return;
   }
 
@@ -105,8 +109,8 @@ function drawLabel(
 
 function drawCoin(ctx: CanvasRenderingContext2D, x: number, y: number, points: number, assets: GameAssets): void {
   if (isReady(assets.coin)) {
-    ctx.drawImage(assets.coin, x - 36, y - 36, 72, 72);
-    drawLabel(ctx, String(points), x, y + 46, "#ffd166", 18);
+    ctx.drawImage(assets.coin, x - 36, y - 36);
+    drawLabel(ctx, String(points), x, y + 48, "#ffd166", 18);
     return;
   }
   ctx.fillStyle = "#ffd166";
@@ -118,8 +122,8 @@ function drawCoin(ctx: CanvasRenderingContext2D, x: number, y: number, points: n
 
 function drawHater(ctx: CanvasRenderingContext2D, x: number, y: number, factor: number, assets: GameAssets): void {
   if (isReady(assets.hater)) {
-    ctx.drawImage(assets.hater, x - 48, y - 44, 96, 88);
-    drawLabel(ctx, String(factor), x, y + 52, "#ffffff", 20);
+    ctx.drawImage(assets.hater, x - 48, y - 36);
+    drawLabel(ctx, String(factor), x, y + 48, "#ffffff", 20);
     return;
   }
   ctx.fillStyle = "#ef476f";
@@ -128,6 +132,8 @@ function drawHater(ctx: CanvasRenderingContext2D, x: number, y: number, factor: 
 }
 
 const DASH_FRAMES = 3;
+const DASH_FRAME_W = 106;
+const DASH_FRAME_H = 96;
 const DASH_FRAME_SEC = 0.13;
 
 function drawPinkie(
@@ -139,21 +145,29 @@ function drawPinkie(
   timeSec: number
 ): void {
   if (state.phase.kind === "hit" && isReady(assets.pinkieOops)) {
-    ctx.drawImage(assets.pinkieOops, px - 48, py - 48, 96, 96);
-    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
+    ctx.drawImage(assets.pinkieOops, px - 53, py - 48);
+    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
     return;
   }
   if (state.pinkie.y < 0 && isReady(assets.pinkieJump)) {
-    ctx.drawImage(assets.pinkieJump, px - 48, py - 48, 96, 96);
-    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
+    ctx.drawImage(assets.pinkieJump, px - 53, py - 48);
+    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
     return;
   }
   if (isReady(assets.pinkieDashSheet)) {
-    const frameW = assets.pinkieDashSheet.naturalWidth / DASH_FRAMES;
-    const frameH = assets.pinkieDashSheet.naturalHeight;
     const frame = Math.floor(timeSec / DASH_FRAME_SEC) % DASH_FRAMES;
-    ctx.drawImage(assets.pinkieDashSheet, frame * frameW, 0, frameW, frameH, px - 48, py - 48, 96, 96);
-    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
+    ctx.drawImage(
+      assets.pinkieDashSheet,
+      frame * DASH_FRAME_W,
+      0,
+      DASH_FRAME_W,
+      DASH_FRAME_H,
+      px - 53,
+      py - 48,
+      DASH_FRAME_W,
+      DASH_FRAME_H
+    );
+    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
     return;
   }
   ctx.fillStyle = state.phase.kind === "hit" ? "#ff99aa" : "#ff66b3";
@@ -161,13 +175,14 @@ function drawPinkie(
   drawLabel(ctx, String(state.seconds), px, py, "#1b1426", 20);
 }
 
-function drawHud(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawHud(ctx: CanvasRenderingContext2D, state: GameState, muted: boolean): void {
   ctx.fillStyle = "#f4f6fb";
   ctx.font = "600 22px system-ui";
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
+  const audioState = muted ? "Audio: Muted [M]" : "Audio: On [M]";
   ctx.fillText(
-    `Score: ${state.score}   High: ${state.highScore}   Level: ${state.level}   Lives: ${state.lives}   Factor: ${state.hater.factor}`,
+    `Score: ${state.score}   High: ${state.highScore}   Level: ${state.level}   Lives: ${state.lives}   Factor: ${state.hater.factor}   ${audioState}`,
     28,
     40
   );
@@ -203,10 +218,8 @@ function drawOverlay(ctx: CanvasRenderingContext2D, state: GameState, assets: Ga
 
   let titleY = WORLD_H / 2 - 20;
   if (state.phase.kind === "title" && isReady(assets.logo)) {
-    const logoW = 360;
-    const logoH = (assets.logo.naturalHeight / assets.logo.naturalWidth) * logoW;
-    ctx.drawImage(assets.logo, WORLD_W / 2 - logoW / 2, 110, logoW, logoH);
-    titleY = 110 + logoH + 56;
+    ctx.drawImage(assets.logo, (WORLD_W - assets.logo.naturalWidth) / 2, 90);
+    titleY = 90 + assets.logo.naturalHeight + 56;
   }
 
   drawLabel(ctx, message.title, WORLD_W / 2, titleY, "#ffffff", 48);

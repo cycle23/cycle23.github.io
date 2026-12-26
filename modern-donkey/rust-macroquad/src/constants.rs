@@ -4,7 +4,6 @@ pub const STEP_SEC: f32 = 1.0 / 30.0;
 
 pub const PINKIE_BASE_X: f32 = 160.0;
 pub const PINKIE_BASE_Y: f32 = 460.0;
-pub const GROUND_Y: f32 = PINKIE_BASE_Y + 72.0;
 
 pub const GRAVITY: f32 = 0.88;
 pub const JUMP_VY: f32 = -22.0;

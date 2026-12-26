@@ -28,6 +28,7 @@ export function createRound(
     score,
     highScore,
     groundOffset: 0,
+    shakeTicks: 0,
     jumpQueued: false,
     events: [],
   };

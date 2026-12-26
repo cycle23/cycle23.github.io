@@ -1,4 +1,4 @@
-use macroquad::audio::{load_sound, play_sound, stop_sound, PlaySoundParams, Sound};
+use macroquad::audio::{load_sound_from_bytes, play_sound, stop_sound, PlaySoundParams, Sound};
 
 use crate::state::GameEvent;
 
@@ -13,10 +13,10 @@ pub struct GameAudio {
 impl GameAudio {
     pub async fn load() -> Self {
         Self {
-            music: load_sound("../../media/music/coldwet.ogg").await.ok(),
-            coin: load_sound("../../media/sound/coin.ogg").await.ok(),
-            jump: load_sound("../../media/sound/jump.ogg").await.ok(),
-            gameover: load_sound("../../media/sound/gameover.ogg").await.ok(),
+            music: load_sound_from_bytes(include_bytes!("../assets/audio/coldwet.ogg")).await.ok(),
+            coin: load_sound_from_bytes(include_bytes!("../assets/audio/coin.ogg")).await.ok(),
+            jump: load_sound_from_bytes(include_bytes!("../assets/audio/jump.ogg")).await.ok(),
+            gameover: load_sound_from_bytes(include_bytes!("../assets/audio/gameover.ogg")).await.ok(),
             music_playing: false,
         }
     }
