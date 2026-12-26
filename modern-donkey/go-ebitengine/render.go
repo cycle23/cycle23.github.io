@@ -26,6 +26,9 @@ func (g *game) Draw(screen *ebiten.Image) {
 	case phaseFinale:
 		g.drawFinale(screen)
 		return
+	case phaseGoatPile:
+		g.drawGoatPile(screen)
+		return
 	case phaseTrophy:
 		g.drawTrophyRoom(screen)
 		return

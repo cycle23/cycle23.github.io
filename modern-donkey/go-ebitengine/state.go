@@ -17,6 +17,7 @@ const (
 	phaseHit
 	phaseGameOver
 	phaseFinale
+	phaseGoatPile
 	phaseTrophy
 )
 
@@ -133,6 +134,9 @@ type game struct {
 	run               runStats
 	finaleWon         bool
 	finaleTicks       int
+	goatPile          []fallingGoat
+	goatPileTicks     int
+	goatPileVoiced    bool
 	trophies          []trophy
 	trophyOrder       []int
 	trophyIdx         int
@@ -186,6 +190,8 @@ func (g *game) resetRound(resetRun bool) {
 		g.classicFlip = false
 		g.goatScale = 1
 		g.run = runStats{}
+		g.goatPile = nil
+		g.goatPileTicks = 0
 	}
 	g.run.committed = false
 	if !g.isFinalLevel() {

@@ -54,11 +54,14 @@ func (g *game) Update() error {
 		g.roosterFlashTicks--
 	}
 
-	if g.phase == phaseFinale || g.phase == phaseTrophy {
+	if g.phase == phaseFinale || g.phase == phaseGoatPile || g.phase == phaseTrophy {
 		advance := jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter)
-		if g.phase == phaseFinale {
+		switch g.phase {
+		case phaseFinale:
 			g.updateFinale(advance)
-		} else {
+		case phaseGoatPile:
+			g.updateGoatPile(advance)
+		default:
 			g.updateTrophyRoom(advance)
 		}
 		g.sound.playEvents(g.events, g.level)
@@ -293,7 +296,7 @@ func (g *game) updatePlaying() {
 	g.updateExtras()
 	g.updateLifeToken()
 	g.updatePowers()
-	if g.frames%60 == 30 {
+	if g.frames%60 == 30 || (g.isFinalLevel() && g.classicFlip && g.frames%20 == 10) {
 		g.rollExtraSpawns()
 	}
 	g.checkHaterCollision()
@@ -687,7 +690,13 @@ func (g *game) updateCoin() {
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip
-			if !g.classicFlip {
+			if g.classicFlip {
+				// Entering negative land (classic 2015 flip) grants 15s of rainbow power against all goats.
+				g.pw.kind = powerWarp
+				g.pw.ticks = powerDurTicksL7
+				g.pw.gotFlash = 40
+				g.events = append(g.events, "power_up")
+			} else {
 				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat!
 				g.goatScale = math.Min(1.85, g.goatScale+0.16)
 			}
