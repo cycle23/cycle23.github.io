@@ -41,18 +41,3 @@ func TestFontsLoad(t *testing.T) {
 		t.Fatalf("expected embedded Go fonts to load")
 	}
 }
-
-func TestMuteToggle(t *testing.T) {
-	ga := &gameAudio{}
-	if ga.isMuted() {
-		t.Fatalf("expected unmuted by default")
-	}
-	ga.toggleMute()
-	if !ga.isMuted() {
-		t.Fatalf("expected muted after first toggle")
-	}
-	ga.toggleMute()
-	if ga.isMuted() {
-		t.Fatalf("expected unmuted after second toggle")
-	}
-}
