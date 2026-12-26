@@ -524,6 +524,37 @@ func TestLifeTokenFlipsThroughThreeWindows(t *testing.T) {
 	}
 }
 
+func TestLifeTokenWeavesThroughLayers(t *testing.T) {
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	if len(g.life.depths) == 0 {
+		t.Fatalf("expected a depth sequence")
+	}
+	seen := map[int]bool{}
+	minY, maxY := 9999.0, -9999.0
+	for i := 0; i < 450; i++ {
+		g.updateLifeToken()
+		d := g.lifeDepth()
+		if d != lifeDepthFront && (d < 3 || d > 6) {
+			t.Fatalf("invalid depth %d", d)
+		}
+		seen[d] = true
+		minY, maxY = math.Min(minY, g.life.y), math.Max(maxY, g.life.y)
+	}
+	if maxY-minY < 120 {
+		t.Fatalf("expected the heart to dip in and out of the scenery (y range %.0f)", maxY-minY)
+	}
+	if s, a := lifeDepthScale(3); s >= 1 || a >= 1 {
+		t.Fatalf("far depth should shrink and dim, got %v %v", s, a)
+	}
+	// Classic mode has no layer stack: always front.
+	g.classicFlip = true
+	if g.lifeDepth() != lifeDepthFront {
+		t.Fatalf("classic mode should draw the heart in front")
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3

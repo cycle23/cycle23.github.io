@@ -634,12 +634,16 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
 		// Layer 3 (0.12x): Far painted mountains/mesas/skyline — 3 sculpted clusters with wide 300px vista gaps (y=280..572).
 		drawTiledStageClustered(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, 0.72, layer3FarScaleY, 3, 300, ox, oy, -4, -6, 0.22)
+		g.drawLifeTokenAtDepth(screen, 3, ox, oy)
 		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — taller Y-scale with open sky gaps.
 		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.48, 3, 240, ox, oy, -5, -7, 0.28)
+		g.drawLifeTokenAtDepth(screen, 4, ox, oy)
 		// Layer 5 (0.38x): Midground full-sized painted buildings — taller Y-scale so barns/doors feel upright.
 		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.70, 1.42, 4, 280, ox, oy, -6, -8, 0.34)
+		g.drawLifeTokenAtDepth(screen, 5, ox, oy)
 		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — taller Y-scale above L7.
 		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.70, 1.34, 5, 320, ox, oy, -7, -9, 0.38)
+		g.drawLifeTokenAtDepth(screen, 6, ox, oy)
 		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
 		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
 		// Layer 8 (1.00x): Seamless painted themed path strip aligned under groundY = 673.
