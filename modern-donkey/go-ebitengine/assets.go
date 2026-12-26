@@ -17,6 +17,8 @@ const (
 	dashFrameW   = 106
 	dashFrameH   = 96
 	dashStridePx = 31.0 // 240 px/s base / 31 px ~= 7.7 fps; scales with run speed.
+	jumpFrames   = 2
+	jumpWaggle   = 7 // ~0.116s per tongue-waggle frame at 60 Hz
 )
 
 type gameAssets struct {
@@ -38,6 +40,15 @@ func (a *gameAssets) dashFrame(groundOffset float64) *ebiten.Image {
 	idx := (int(groundOffset/dashStridePx)%dashFrames + dashFrames) % dashFrames
 	x0 := idx * dashFrameW
 	return a.pinkieDash.SubImage(image.Rect(x0, 0, x0+dashFrameW, dashFrameH)).(*ebiten.Image)
+}
+
+func (a *gameAssets) jumpFrame(frames int) *ebiten.Image {
+	if a == nil || a.pinkieJump == nil {
+		return nil
+	}
+	idx := (frames / jumpWaggle) % jumpFrames
+	x0 := idx * dashFrameW
+	return a.pinkieJump.SubImage(image.Rect(x0, 0, x0+dashFrameW, dashFrameH)).(*ebiten.Image)
 }
 
 func loadEmbeddedPNG(path string) *ebiten.Image {

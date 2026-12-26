@@ -134,7 +134,7 @@ func (g *game) pickPinkieFrame() *ebiten.Image {
 		return g.assets.pinkieOops
 	}
 	if g.pinkie.y < 0 {
-		return g.assets.pinkieJump
+		return g.assets.jumpFrame(g.frames)
 	}
 	return g.assets.dashFrame(g.groundOffset)
 }
