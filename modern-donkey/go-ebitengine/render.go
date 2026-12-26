@@ -167,11 +167,15 @@ func (g *game) drawClockBadge(screen *ebiten.Image, cx, cy float64) {
 	if frac > 1 {
 		frac = 1
 	}
-	const r = float32(22)
+	r := float32(22)
 	cxF, cyF := float32(cx), float32(cy)
 	dialBg := creamColor
-	if rem <= 5 {
+	if rem >= 1 && rem <= 5 {
+		pulse := float32(math.Abs(math.Sin(float64(g.frames) * 0.24)))
+		r = 22 + 7*pulse
 		dialBg = color.RGBA{255, 224, 214, 255}
+		haloAlpha := uint8(90 + 110*pulse)
+		vector.DrawFilledCircle(screen, cxF, cyF, r+10, color.RGBA{232, 68, 48, haloAlpha}, true)
 	}
 	vector.DrawFilledCircle(screen, cxF, cyF, r+3, inkColor, true)
 	vector.DrawFilledCircle(screen, cxF, cyF, r, dialBg, true)
@@ -271,19 +275,82 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 94, worldH-24, creamColor, inkColor)
 	drawPillBadge(screen, badgeFace, "[N] SKIP LVL", 248, worldH-24, creamColor, inkColor)
 
-	// Big pulsing countdown digit during final 5 seconds of a level.
+	// Exaggerated arcade countdown during the final 5 seconds of a level.
 	if g.phase == phasePlaying {
 		if rem := levelSeconds - g.seconds; rem >= 1 && rem <= 5 && g.fonts != nil && g.fonts.title != nil {
 			sub := float64(g.frames%60) / 60.0
-			scale := 2.4 - 1.1*sub
-			alpha := uint8(240 * (1 - 0.55*sub))
+			urgency := float64(6 - rem) // 1 on "5" .. 5 on "1"
+			peak := 4.8 + 0.4*urgency   // 5.2x on "5" .. 6.8x on "1"
+
+			var scale float64
+			if sub < 0.14 {
+				// Fast elastic punch-in overshoot.
+				p := sub / 0.14
+				scale = peak * (0.45 + 0.65*math.Sin(p*math.Pi*0.62))
+			} else {
+				// Smoothly settle down across the rest of the second.
+				p := (sub - 0.14) / 0.86
+				scale = peak * (1.0 - 0.48*p)
+			}
+
+			sign := 1.0
+			if rem%2 == 0 {
+				sign = -1.0
+			}
+			rot := sign * (0.14 + 0.025*urgency) * (1.0 - sub) * math.Cos(sub*math.Pi*3.0)
+			cx := float64(worldW) / 2
+			cy := float64(worldH) * 0.36
+
+			// Expanding shockwave ring and starburst dots for strong visual punch.
+			ringR := float32(48 + 180*sub)
+			ringA := uint8(210 * (1 - sub))
+			ringClr := color.RGBA{255, 216, 64, ringA}
+			if rem <= 2 {
+				ringClr = color.RGBA{255, 72, 48, ringA}
+			}
+			vector.StrokeCircle(screen, float32(cx), float32(cy), ringR, float32(10*(1-0.65*sub)), ringClr, true)
+			if sub < 0.55 {
+				bp := sub / 0.55
+				ba := uint8(230 * (1 - bp))
+				bDist := 70 + 165*bp
+				for i := 0; i < 8; i++ {
+					ang := float64(i)*math.Pi/4 + sign*bp*0.35
+					bx := float32(cx + math.Cos(ang)*bDist)
+					by := float32(cy + math.Sin(ang)*bDist)
+					bc := color.RGBA{255, 232, 82, ba}
+					if i%2 == 1 {
+						bc = color.RGBA{255, 92, 56, ba}
+					}
+					vector.DrawFilledCircle(screen, bx, by, float32(12*(1-0.55*bp)), bc, true)
+				}
+			}
+
 			msg := strconv.Itoa(rem)
 			w, h := text.Measure(msg, g.fonts.title, 0)
+			alpha := uint8(255 - 160*sub)
+			fillClr := color.RGBA{255, 224, 62, alpha}
+			if rem <= 2 {
+				fillClr = color.RGBA{255, 78, 48, alpha}
+			}
+
+			// Chunky dark-ink outline behind the giant digit so it pops over any sky/clouds.
+			for i := 0; i < 8; i++ {
+				ang := float64(i) * math.Pi / 4
+				oop := &text.DrawOptions{}
+				oop.GeoM.Translate(-w/2, -h/2)
+				oop.GeoM.Scale(scale, scale)
+				oop.GeoM.Rotate(rot)
+				oop.GeoM.Translate(cx+math.Cos(ang)*8, cy+math.Sin(ang)*8)
+				oop.ColorScale.ScaleWithColor(color.RGBA{inkColor.R, inkColor.G, inkColor.B, alpha})
+				text.Draw(screen, msg, g.fonts.title, oop)
+			}
+
 			op := &text.DrawOptions{}
 			op.GeoM.Translate(-w/2, -h/2)
 			op.GeoM.Scale(scale, scale)
-			op.GeoM.Translate(float64(worldW)/2, float64(worldH)*0.33)
-			op.ColorScale.ScaleWithColor(color.RGBA{255, 92, 64, alpha})
+			op.GeoM.Rotate(rot)
+			op.GeoM.Translate(cx, cy)
+			op.ColorScale.ScaleWithColor(fillClr)
 			text.Draw(screen, msg, g.fonts.title, op)
 		}
 	}
