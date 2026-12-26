@@ -5,15 +5,153 @@ import "testing"
 func TestAudioFilesDecode(t *testing.T) {
 	files := []string{
 		"assets/audio/coldwet.ogg",
+		"assets/audio/music_folk.ogg",
+		"assets/audio/music_goldrush.ogg",
+		"assets/audio/orig_coldwet.ogg",
+		"assets/audio/music_ragtime.ogg",
+		"assets/audio/music_fiddle_hybrid.ogg",
+		"assets/audio/music_polka.ogg",
 		"assets/audio/hoof.ogg",
 		"assets/audio/coin.ogg",
 		"assets/audio/jump.ogg",
 		"assets/audio/gameover.ogg",
+		"assets/audio/ag_hoof.ogg",
+		"assets/audio/ag_coin.ogg",
+		"assets/audio/ag_jump.ogg",
+		"assets/audio/ag_gameover.ogg",
+		"assets/audio/orig_coin.ogg",
+		"assets/audio/orig_jump.ogg",
+		"assets/audio/orig_gameover.ogg",
+		"assets/audio/hyb_hoof.ogg",
+		"assets/audio/hyb_coin.ogg",
+		"assets/audio/hyb_jump.ogg",
+		"assets/audio/hyb_gameover.ogg",
+		"assets/audio/toons_hoof.ogg",
+		"assets/audio/toons_coin.ogg",
+		"assets/audio/toons_jump.ogg",
+		"assets/audio/toons_gameover.ogg",
+		"assets/audio/lofi_hoof.ogg",
+		"assets/audio/lofi_coin.ogg",
+		"assets/audio/lofi_jump.ogg",
+		"assets/audio/lofi_gameover.ogg",
+		"assets/audio/rooster_crow.ogg",
+		"assets/audio/jvo_laugh.ogg",
+		"assets/audio/jvo_woohoo.ogg",
+		"assets/audio/jvo_wee.ogg",
+		"assets/audio/jvo_heehaw.ogg",
+		"assets/audio/jvo_yeehaw.ogg",
+		"assets/audio/miner_custom_coin.ogg",
+		"assets/audio/miner_custom_jump.ogg",
+		"assets/audio/miner_custom_gameover.ogg",
+		"assets/audio/miner_algenib_coin.ogg",
+		"assets/audio/miner_algenib_jump.ogg",
+		"assets/audio/miner_algenib_gameover.ogg",
+		"assets/audio/vo_squeak_coin.ogg",
+		"assets/audio/vo_squeak_jump.ogg",
+		"assets/audio/vo_squeak_gameover.ogg",
+		"assets/audio/vo_radio_coin.ogg",
+		"assets/audio/vo_radio_jump.ogg",
+		"assets/audio/vo_radio_gameover.ogg",
+		"assets/audio/vo_fenrir_coin.ogg",
+		"assets/audio/vo_fenrir_jump.ogg",
+		"assets/audio/vo_fenrir_gameover.ogg",
 	}
 	for _, path := range files {
 		data := loadVorbisBytes(path)
 		if len(data) == 0 {
 			t.Fatalf("expected non-empty decoded PCM for %s", path)
 		}
+	}
+}
+
+func TestAudioBankCycling(t *testing.T) {
+	ga := &gameAudio{
+		music:  []musicTrack{{label: "Synth"}, {label: "Folk"}, {label: "GoldRush"}},
+		sfx:    []sfxSet{{label: "Synth"}, {label: "AudioGen"}},
+		voices: []voiceSet{{label: "Off"}, {label: "Miner"}, {label: "Algenib"}},
+	}
+
+	if ga.musicLabel() != "Synth" || ga.sfxLabel() != "Synth" || ga.voiceLabel() != "Off" {
+		t.Fatalf("unexpected initial labels: %s / %s / %s", ga.musicLabel(), ga.sfxLabel(), ga.voiceLabel())
+	}
+
+	ga.cycleMusic(1)
+	ga.cycleMusic(1)
+	if ga.musicLabel() != "GoldRush" {
+		t.Fatalf("expected GoldRush, got %s", ga.musicLabel())
+	}
+	ga.cycleMusic(-1)
+	if ga.musicLabel() != "Folk" {
+		t.Fatalf("expected reverse to Folk, got %s", ga.musicLabel())
+	}
+	ga.cycleMusic(-1)
+	ga.cycleMusic(-1)
+	if ga.musicLabel() != "GoldRush" {
+		t.Fatalf("expected negative wrap to GoldRush, got %s", ga.musicLabel())
+	}
+
+	ga.cycleSFX(1)
+	if ga.sfxLabel() != "AudioGen" {
+		t.Fatalf("expected AudioGen, got %s", ga.sfxLabel())
+	}
+	ga.cycleSFX(1)
+	if ga.sfxLabel() != "Synth" {
+		t.Fatalf("expected sfx wrap to Synth, got %s", ga.sfxLabel())
+	}
+
+	ga.cycleVoice(1)
+	if ga.voiceLabel() != "Miner" {
+		t.Fatalf("expected Miner, got %s", ga.voiceLabel())
+	}
+	ga.cycleVoice(1)
+	ga.cycleVoice(1)
+	if ga.voiceLabel() != "Off" {
+		t.Fatalf("expected voice wrap to Off, got %s", ga.voiceLabel())
+	}
+}
+
+func TestArtPacksDecodeAndCycle(t *testing.T) {
+	paths := []string{
+		"assets/orig/clouds.png",
+		"assets/orig/map.png",
+		"assets/orig/logo.png",
+		"assets/orig/rooster.png",
+		"assets/orig/goat.png",
+		"assets/orig/donkey-dash.png",
+		"assets/orig/donkey-jump.png",
+		"assets/orig/donkey-oops.png",
+		"assets/smooth/donkey-dash.png",
+		"assets/smooth/donkey-jump.png",
+		"assets/smooth/donkey-oops.png",
+		"assets/smooth/goat.png",
+		"assets/smooth/rooster.png",
+	}
+	for _, p := range paths {
+		if img := loadEmbeddedPNG(p); img == nil {
+			t.Fatalf("expected decoded image for %s", p)
+		}
+	}
+
+	ga := &gameAssets{packs: []artPack{{label: "Sticker"}, {label: "Original"}, {label: "Smooth"}}}
+	ga.applyPack()
+	if ga.artLabel() != "Sticker" {
+		t.Fatalf("expected Sticker, got %s", ga.artLabel())
+	}
+	ga.cycleArt(1)
+	if ga.artLabel() != "Original" {
+		t.Fatalf("expected Original, got %s", ga.artLabel())
+	}
+	ga.cycleArt(1)
+	if ga.artLabel() != "Smooth" {
+		t.Fatalf("expected Smooth, got %s", ga.artLabel())
+	}
+	ga.cycleArt(-1)
+	if ga.artLabel() != "Original" {
+		t.Fatalf("expected reverse to Original, got %s", ga.artLabel())
+	}
+	ga.cycleArt(1)
+	ga.cycleArt(1)
+	if ga.artLabel() != "Sticker" {
+		t.Fatalf("expected wrap to Sticker, got %s", ga.artLabel())
 	}
 }

@@ -12,12 +12,31 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
+	stepDir := 1
+	if ebiten.IsKeyPressed(ebiten.KeyShift) {
+		stepDir = -1
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyB) {
+		g.sound.cycleMusic(stepDir)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+		g.sound.cycleSFX(stepDir)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
+		g.sound.cycleVoice(stepDir)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
+		g.assets.cycleArt(stepDir)
 	}
 
 	if g.shakeTicks > 0 {
 		g.shakeTicks--
+	}
+	if g.roosterFlashTicks > 0 {
+		g.roosterFlashTicks--
 	}
 
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
@@ -43,6 +62,7 @@ func (g *game) Update() error {
 	}
 
 	g.sound.playEvents(g.events)
+	g.sound.tick()
 	if g.phase == phaseGameOver {
 		g.sound.stopMusic()
 	}
@@ -179,6 +199,7 @@ func (g *game) updateCoin() {
 	if g.coin.vy == 0 && intersectsAABB(g.coin.x, g.coin.y, roosterBox, px, py, donkeyBox) {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
+		g.roosterFlashTicks = 24
 		g.points += g.factor + 1
 		g.factor = g.points
 		g.score = g.points

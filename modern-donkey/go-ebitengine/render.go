@@ -105,8 +105,24 @@ func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
 func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 	x := g.coin.x + ox
 	y := g.coin.y + oy
+	if g.roosterFlashTicks > 0 {
+		t := float64(g.roosterFlashTicks) / 24.0
+		r := float32(42 + (1-t)*24)
+		alpha := uint8(220 * t)
+		vector.DrawFilledCircle(screen, float32(x), float32(y), r, color.RGBA{255, 240, 80, alpha}, true)
+		vector.StrokeCircle(screen, float32(x), float32(y), r+4, 4, color.RGBA{255, 255, 255, alpha}, true)
+	}
 	if g.assets != nil && g.assets.coin != nil {
-		drawAt(screen, g.assets.coin, x-36, y-36)
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		scale := 1.0
+		if g.roosterFlashTicks > 0 {
+			scale = 1.0 + 0.25*(float64(g.roosterFlashTicks)/24.0)
+		}
+		op.GeoM.Translate(-36, -36)
+		op.GeoM.Scale(scale, scale)
+		op.GeoM.Translate(x, y)
+		screen.DrawImage(g.assets.coinFrame(g.frames), op)
 		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
 		return
 	}
@@ -118,7 +134,7 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 	x := g.hater.x + ox
 	y := g.hater.y + oy
 	if g.assets != nil && g.assets.hater != nil {
-		drawAt(screen, g.assets.hater, x-48, y-36)
+		drawAt(screen, g.assets.haterFrame(g.frames), x-48, y-36)
 		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
 		return
 	}
@@ -219,6 +235,10 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		badgeFace = g.fonts.hudLabel
 	}
 	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[B] BGM: %s", g.sound.musicLabel()), 94, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[S] SFX: %s", g.sound.sfxLabel()), 268, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[V] VO: %s", g.sound.voiceLabel()), 436, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 596, worldH-24, creamColor, inkColor)
 }
 
 func (g *game) overlayMessage() (string, string) {
