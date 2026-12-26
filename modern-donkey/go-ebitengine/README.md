@@ -14,9 +14,9 @@ go build .        # produce standalone executable
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
-* `B` — Cycle music bank live (`Synth` → `Folk` → `GoldRush` → `Original`)
-* `S` — Cycle SFX bank live (`Synth` → `AudioGen` → `Original`)
-* `V` — Cycle old-timey gold miner voice overlay live (`Off` → `Miner` → `Algenib`)
+* `B` / `Shift+B` — Cycle music bank forward/backward (`Synth` → `Folk` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
+* `S` / `Shift+S` — Cycle SFX bank forward/backward (`Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
+* `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (`Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
 * `G` — Cycle graphics pack live (`Sticker` → `Original`, keeping `scoreboard.png`)
 
 ### High-Score Persistence

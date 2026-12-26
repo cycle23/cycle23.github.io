@@ -87,6 +87,9 @@ func loadAudio() *gameAudio {
 			{label: "Folk", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "GoldRush", path: "assets/audio/music_goldrush.ogg", player: newLoopPlayer(ctx, "assets/audio/music_goldrush.ogg")},
 			{label: "Original", path: "assets/audio/orig_coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/orig_coldwet.ogg")},
+			{label: "Ragtime", path: "assets/audio/music_ragtime.ogg", player: newLoopPlayer(ctx, "assets/audio/music_ragtime.ogg")},
+			{label: "FiddleHyb", path: "assets/audio/music_fiddle_hybrid.ogg", player: newLoopPlayer(ctx, "assets/audio/music_fiddle_hybrid.ogg")},
+			{label: "Polka", path: "assets/audio/music_polka.ogg", player: newLoopPlayer(ctx, "assets/audio/music_polka.ogg")},
 		},
 		sfx: []sfxSet{
 			{
@@ -109,6 +112,27 @@ func loadAudio() *gameAudio {
 				jump:     loadVorbisBytes("assets/audio/orig_jump.ogg"),
 				gameover: loadVorbisBytes("assets/audio/orig_gameover.ogg"),
 			},
+			{
+				label:    "Hybrid",
+				hoof:     loadVorbisBytes("assets/audio/hyb_hoof.ogg"),
+				coin:     loadVorbisBytes("assets/audio/hyb_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/hyb_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/hyb_gameover.ogg"),
+			},
+			{
+				label:    "CartoonFX",
+				hoof:     loadVorbisBytes("assets/audio/toons_hoof.ogg"),
+				coin:     loadVorbisBytes("assets/audio/toons_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/toons_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/toons_gameover.ogg"),
+			},
+			{
+				label:    "BarnLoFi",
+				hoof:     loadVorbisBytes("assets/audio/lofi_hoof.ogg"),
+				coin:     loadVorbisBytes("assets/audio/lofi_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/lofi_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/lofi_gameover.ogg"),
+			},
 		},
 		voices: []voiceSet{
 			{label: "Off"},
@@ -123,6 +147,24 @@ func loadAudio() *gameAudio {
 				coin:     loadVorbisBytes("assets/audio/miner_algenib_coin.ogg"),
 				jump:     loadVorbisBytes("assets/audio/miner_algenib_jump.ogg"),
 				gameover: loadVorbisBytes("assets/audio/miner_algenib_gameover.ogg"),
+			},
+			{
+				label:    "Squeak",
+				coin:     loadVorbisBytes("assets/audio/vo_squeak_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/vo_squeak_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/vo_squeak_gameover.ogg"),
+			},
+			{
+				label:    "Radio",
+				coin:     loadVorbisBytes("assets/audio/vo_radio_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/vo_radio_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/vo_radio_gameover.ogg"),
+			},
+			{
+				label:    "Fenrir",
+				coin:     loadVorbisBytes("assets/audio/vo_fenrir_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/vo_fenrir_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/vo_fenrir_gameover.ogg"),
 			},
 		},
 	}
@@ -174,7 +216,11 @@ func (a *gameAudio) toggleMute() {
 	}
 }
 
-func (a *gameAudio) cycleMusic() {
+func wrapIdx(idx, delta, n int) int {
+	return ((idx+delta)%n + n) % n
+}
+
+func (a *gameAudio) cycleMusic(delta int) {
 	if a == nil || len(a.music) == 0 {
 		return
 	}
@@ -184,24 +230,24 @@ func (a *gameAudio) cycleMusic() {
 		prev.Pause()
 		_ = prev.Rewind()
 	}
-	a.musicIdx = (a.musicIdx + 1) % len(a.music)
+	a.musicIdx = wrapIdx(a.musicIdx, delta, len(a.music))
 	if wasPlaying {
 		a.playMusic()
 	}
 }
 
-func (a *gameAudio) cycleSFX() {
+func (a *gameAudio) cycleSFX(delta int) {
 	if a == nil || len(a.sfx) == 0 {
 		return
 	}
-	a.sfxIdx = (a.sfxIdx + 1) % len(a.sfx)
+	a.sfxIdx = wrapIdx(a.sfxIdx, delta, len(a.sfx))
 }
 
-func (a *gameAudio) cycleVoice() {
+func (a *gameAudio) cycleVoice(delta int) {
 	if a == nil || len(a.voices) == 0 {
 		return
 	}
-	a.voiceIdx = (a.voiceIdx + 1) % len(a.voices)
+	a.voiceIdx = wrapIdx(a.voiceIdx, delta, len(a.voices))
 }
 
 func (a *gameAudio) playMusic() {

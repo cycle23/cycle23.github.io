@@ -12,17 +12,21 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
+	stepDir := 1
+	if ebiten.IsKeyPressed(ebiten.KeyShift) {
+		stepDir = -1
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyB) {
-		g.sound.cycleMusic()
+		g.sound.cycleMusic(stepDir)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
-		g.sound.cycleSFX()
+		g.sound.cycleSFX(stepDir)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
-		g.sound.cycleVoice()
+		g.sound.cycleVoice(stepDir)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
 		g.assets.cycleArt()

@@ -8,6 +8,9 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/music_folk.ogg",
 		"assets/audio/music_goldrush.ogg",
 		"assets/audio/orig_coldwet.ogg",
+		"assets/audio/music_ragtime.ogg",
+		"assets/audio/music_fiddle_hybrid.ogg",
+		"assets/audio/music_polka.ogg",
 		"assets/audio/hoof.ogg",
 		"assets/audio/coin.ogg",
 		"assets/audio/jump.ogg",
@@ -19,12 +22,33 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/orig_coin.ogg",
 		"assets/audio/orig_jump.ogg",
 		"assets/audio/orig_gameover.ogg",
+		"assets/audio/hyb_hoof.ogg",
+		"assets/audio/hyb_coin.ogg",
+		"assets/audio/hyb_jump.ogg",
+		"assets/audio/hyb_gameover.ogg",
+		"assets/audio/toons_hoof.ogg",
+		"assets/audio/toons_coin.ogg",
+		"assets/audio/toons_jump.ogg",
+		"assets/audio/toons_gameover.ogg",
+		"assets/audio/lofi_hoof.ogg",
+		"assets/audio/lofi_coin.ogg",
+		"assets/audio/lofi_jump.ogg",
+		"assets/audio/lofi_gameover.ogg",
 		"assets/audio/miner_custom_coin.ogg",
 		"assets/audio/miner_custom_jump.ogg",
 		"assets/audio/miner_custom_gameover.ogg",
 		"assets/audio/miner_algenib_coin.ogg",
 		"assets/audio/miner_algenib_jump.ogg",
 		"assets/audio/miner_algenib_gameover.ogg",
+		"assets/audio/vo_squeak_coin.ogg",
+		"assets/audio/vo_squeak_jump.ogg",
+		"assets/audio/vo_squeak_gameover.ogg",
+		"assets/audio/vo_radio_coin.ogg",
+		"assets/audio/vo_radio_jump.ogg",
+		"assets/audio/vo_radio_gameover.ogg",
+		"assets/audio/vo_fenrir_coin.ogg",
+		"assets/audio/vo_fenrir_jump.ogg",
+		"assets/audio/vo_fenrir_gameover.ogg",
 	}
 	for _, path := range files {
 		data := loadVorbisBytes(path)
@@ -45,31 +69,36 @@ func TestAudioBankCycling(t *testing.T) {
 		t.Fatalf("unexpected initial labels: %s / %s / %s", ga.musicLabel(), ga.sfxLabel(), ga.voiceLabel())
 	}
 
-	ga.cycleMusic()
-	ga.cycleMusic()
+	ga.cycleMusic(1)
+	ga.cycleMusic(1)
 	if ga.musicLabel() != "GoldRush" {
 		t.Fatalf("expected GoldRush, got %s", ga.musicLabel())
 	}
-	ga.cycleMusic()
-	if ga.musicLabel() != "Synth" {
-		t.Fatalf("expected music wrap to Synth, got %s", ga.musicLabel())
+	ga.cycleMusic(-1)
+	if ga.musicLabel() != "Folk" {
+		t.Fatalf("expected reverse to Folk, got %s", ga.musicLabel())
+	}
+	ga.cycleMusic(-1)
+	ga.cycleMusic(-1)
+	if ga.musicLabel() != "GoldRush" {
+		t.Fatalf("expected negative wrap to GoldRush, got %s", ga.musicLabel())
 	}
 
-	ga.cycleSFX()
+	ga.cycleSFX(1)
 	if ga.sfxLabel() != "AudioGen" {
 		t.Fatalf("expected AudioGen, got %s", ga.sfxLabel())
 	}
-	ga.cycleSFX()
+	ga.cycleSFX(1)
 	if ga.sfxLabel() != "Synth" {
 		t.Fatalf("expected sfx wrap to Synth, got %s", ga.sfxLabel())
 	}
 
-	ga.cycleVoice()
+	ga.cycleVoice(1)
 	if ga.voiceLabel() != "Miner" {
 		t.Fatalf("expected Miner, got %s", ga.voiceLabel())
 	}
-	ga.cycleVoice()
-	ga.cycleVoice()
+	ga.cycleVoice(1)
+	ga.cycleVoice(1)
 	if ga.voiceLabel() != "Off" {
 		t.Fatalf("expected voice wrap to Off, got %s", ga.voiceLabel())
 	}
