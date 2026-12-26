@@ -106,7 +106,7 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 	x := g.coin.x + ox
 	y := g.coin.y + oy
 	if g.assets != nil && g.assets.coin != nil {
-		drawAt(screen, g.assets.coin, x-36, y-36)
+		drawAt(screen, g.assets.coinFrame(g.frames), x-36, y-36)
 		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
 		return
 	}
@@ -118,7 +118,7 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 	x := g.hater.x + ox
 	y := g.hater.y + oy
 	if g.assets != nil && g.assets.hater != nil {
-		drawAt(screen, g.assets.hater, x-48, y-36)
+		drawAt(screen, g.assets.haterFrame(g.frames), x-48, y-36)
 		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
 		return
 	}

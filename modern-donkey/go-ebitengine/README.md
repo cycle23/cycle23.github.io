@@ -17,7 +17,7 @@ go build .        # produce standalone executable
 * `B` / `Shift+B` — Cycle music bank forward/backward (`Synth` → `Folk` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
 * `S` / `Shift+S` — Cycle SFX bank forward/backward (`Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
 * `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (`Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
-* `G` — Cycle graphics pack live (`Sticker` → `Original`, keeping `scoreboard.png`)
+* `G` / `Shift+G` — Cycle graphics pack forward/backward (`Sticker` → `Original` → `Smooth`, keeping `scoreboard.png`)
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.

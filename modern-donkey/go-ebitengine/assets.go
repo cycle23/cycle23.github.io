@@ -9,16 +9,18 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/audio/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg
 var embeddedAssets embed.FS
 
 const (
-	dashFrames   = 3
 	dashFrameW   = 106
 	dashFrameH   = 96
+	goatFrameW   = 96
+	roosterFrmW  = 72
 	dashStridePx = 31.0 // 240 px/s base / 31 px ~= 7.7 fps; scales with run speed.
-	jumpFrames   = 2
-	jumpWaggle   = 7 // ~0.116s per tongue-waggle frame at 60 Hz
+	jumpWaggle   = 7    // ~0.116s per jump frame at 60 Hz
+	goatAnimTick = 6    // 10 fps goat trot cycle
+	coinAnimTick = 5    // 12 fps rooster wing-flap cycle
 )
 
 type artPack struct {
@@ -64,11 +66,11 @@ func (a *gameAssets) applyPack() {
 	a.scoreboard = p.scoreboard
 }
 
-func (a *gameAssets) cycleArt() {
+func (a *gameAssets) cycleArt(delta int) {
 	if a == nil || len(a.packs) == 0 {
 		return
 	}
-	a.packIdx = (a.packIdx + 1) % len(a.packs)
+	a.packIdx = wrapIdx(a.packIdx, delta, len(a.packs))
 	a.applyPack()
 }
 
@@ -79,19 +81,14 @@ func (a *gameAssets) artLabel() string {
 	return a.packs[a.packIdx%len(a.packs)].label
 }
 
-func sliceFrame(sheet *ebiten.Image, idx, fallbackFrames int) *ebiten.Image {
-	if sheet == nil {
+func sliceFrame(sheet *ebiten.Image, frameW, idx int) *ebiten.Image {
+	if sheet == nil || frameW <= 0 {
 		return nil
 	}
 	b := sheet.Bounds()
 	w, h := b.Dx(), b.Dy()
-	n := w / dashFrameW
-	if n < 1 {
-		n = 1
-	} else if fallbackFrames > 0 && n > fallbackFrames {
-		n = fallbackFrames
-	}
-	if n == 1 {
+	n := w / frameW
+	if n <= 1 {
 		return sheet
 	}
 	fw := w / n
@@ -104,14 +101,34 @@ func (a *gameAssets) dashFrame(groundOffset float64) *ebiten.Image {
 	if a == nil || a.pinkieDash == nil {
 		return nil
 	}
-	return sliceFrame(a.pinkieDash, int(groundOffset/dashStridePx), dashFrames)
+	n := a.pinkieDash.Bounds().Dx() / dashFrameW
+	stride := dashStridePx
+	if n > 3 {
+		// Higher frame count covers the same cycle distance with finer steps.
+		stride = dashStridePx * 3.0 / float64(n)
+	}
+	return sliceFrame(a.pinkieDash, dashFrameW, int(groundOffset/stride))
 }
 
 func (a *gameAssets) jumpFrame(frames int) *ebiten.Image {
 	if a == nil || a.pinkieJump == nil {
 		return nil
 	}
-	return sliceFrame(a.pinkieJump, frames/jumpWaggle, jumpFrames)
+	return sliceFrame(a.pinkieJump, dashFrameW, frames/jumpWaggle)
+}
+
+func (a *gameAssets) haterFrame(frames int) *ebiten.Image {
+	if a == nil || a.hater == nil {
+		return nil
+	}
+	return sliceFrame(a.hater, goatFrameW, frames/goatAnimTick)
+}
+
+func (a *gameAssets) coinFrame(frames int) *ebiten.Image {
+	if a == nil || a.coin == nil {
+		return nil
+	}
+	return sliceFrame(a.coin, roosterFrmW, frames/coinAnimTick)
 }
 
 func loadEmbeddedPNG(path string) *ebiten.Image {
@@ -131,6 +148,10 @@ func loadEmbeddedPNG(path string) *ebiten.Image {
 
 func loadAssets() *gameAssets {
 	scoreboard := loadEmbeddedPNG("assets/scoreboard.png")
+	origClouds := loadEmbeddedPNG("assets/orig/clouds.png")
+	origMap := loadEmbeddedPNG("assets/orig/map.png")
+	origLogo := loadEmbeddedPNG("assets/orig/logo.png")
+	origOops := loadEmbeddedPNG("assets/orig/donkey-oops.png")
 	ga := &gameAssets{
 		packs: []artPack{
 			{
@@ -147,14 +168,26 @@ func loadAssets() *gameAssets {
 			},
 			{
 				label:      "Original",
-				clouds:     loadEmbeddedPNG("assets/orig/clouds.png"),
-				groundMap:  loadEmbeddedPNG("assets/orig/map.png"),
-				logo:       loadEmbeddedPNG("assets/orig/logo.png"),
+				clouds:     origClouds,
+				groundMap:  origMap,
+				logo:       origLogo,
 				coin:       loadEmbeddedPNG("assets/orig/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/orig/goat.png"),
 				pinkieDash: loadEmbeddedPNG("assets/orig/donkey-dash.png"),
 				pinkieJump: loadEmbeddedPNG("assets/orig/donkey-jump.png"),
-				pinkieOops: loadEmbeddedPNG("assets/orig/donkey-oops.png"),
+				pinkieOops: origOops,
+				scoreboard: scoreboard,
+			},
+			{
+				label:      "Smooth",
+				clouds:     origClouds,
+				groundMap:  origMap,
+				logo:       origLogo,
+				coin:       loadEmbeddedPNG("assets/smooth/rooster.png"),
+				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),
+				pinkieDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
+				pinkieJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
+				pinkieOops: origOops,
 				scoreboard: scoreboard,
 			},
 		},

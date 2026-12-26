@@ -114,6 +114,10 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		"assets/orig/donkey-dash.png",
 		"assets/orig/donkey-jump.png",
 		"assets/orig/donkey-oops.png",
+		"assets/smooth/donkey-dash.png",
+		"assets/smooth/donkey-jump.png",
+		"assets/smooth/goat.png",
+		"assets/smooth/rooster.png",
 	}
 	for _, p := range paths {
 		if img := loadEmbeddedPNG(p); img == nil {
@@ -121,16 +125,25 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		}
 	}
 
-	ga := &gameAssets{packs: []artPack{{label: "Sticker"}, {label: "Original"}}}
+	ga := &gameAssets{packs: []artPack{{label: "Sticker"}, {label: "Original"}, {label: "Smooth"}}}
 	ga.applyPack()
 	if ga.artLabel() != "Sticker" {
 		t.Fatalf("expected Sticker, got %s", ga.artLabel())
 	}
-	ga.cycleArt()
+	ga.cycleArt(1)
 	if ga.artLabel() != "Original" {
 		t.Fatalf("expected Original, got %s", ga.artLabel())
 	}
-	ga.cycleArt()
+	ga.cycleArt(1)
+	if ga.artLabel() != "Smooth" {
+		t.Fatalf("expected Smooth, got %s", ga.artLabel())
+	}
+	ga.cycleArt(-1)
+	if ga.artLabel() != "Original" {
+		t.Fatalf("expected reverse to Original, got %s", ga.artLabel())
+	}
+	ga.cycleArt(1)
+	ga.cycleArt(1)
 	if ga.artLabel() != "Sticker" {
 		t.Fatalf("expected wrap to Sticker, got %s", ga.artLabel())
 	}

@@ -29,7 +29,7 @@ func (g *game) Update() error {
 		g.sound.cycleVoice(stepDir)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
-		g.assets.cycleArt()
+		g.assets.cycleArt(stepDir)
 	}
 
 	if g.shakeTicks > 0 {
