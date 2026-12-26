@@ -28,9 +28,9 @@ const (
 	// bottom edge stays buried deep behind continuous L7 even through open L4-L6 cluster gaps.
 	layer3FarY      = 355.0
 	layer3FarScaleY = 1.38
-	layer4MidFarY   = 408.0
-	layer5MidY      = 430.0
-	layer6MidNearY  = 492.0
+	layer4MidFarY   = 378.0
+	layer5MidY      = 398.0
+	layer6MidNearY  = 468.0
 	layer7NearY     = 562.0
 	layer8PathY     = 632.0
 	layer9BaseY     = 652.0
@@ -296,8 +296,8 @@ func drawTiledStage(screen, img *ebiten.Image, offset, y, scaleY, ox, oy, shadow
 }
 
 // drawTiledStageClustered splits a parallax strip into nClusters natural-proportion stage flats
-// (scaled by scaleX to undo horizontal stretch) separated by open gapPx spaces so rear layers peek through.
-func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX float64, nClusters int, gapPx, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+// (scaled by scaleX, scaleY to undo horizontal stretch) separated by open gapPx spaces so rear layers peek through.
+func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX, scaleY float64, nClusters int, gapPx, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
 	if img == nil || nClusters <= 0 {
 		return
 	}
@@ -334,13 +334,13 @@ func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX float6
 				sop := &ebiten.DrawImageOptions{}
 				sop.Filter = ebiten.FilterLinear
 				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
-				sop.GeoM.Scale(scaleX, 1.0)
+				sop.GeoM.Scale(scaleX, scaleY)
 				sop.GeoM.Translate(dx+ox+shadowDX, y+oy+shadowDY)
 				screen.DrawImage(sub, sop)
 			}
 			op := &ebiten.DrawImageOptions{}
 			op.Filter = ebiten.FilterLinear
-			op.GeoM.Scale(scaleX, 1.0)
+			op.GeoM.Scale(scaleX, scaleY)
 			op.GeoM.Translate(dx+ox, y+oy)
 			screen.DrawImage(sub, op)
 		}
@@ -571,12 +571,12 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
 		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (extends to y=603, buried behind L7).
 		drawTiledStage(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, layer3FarScaleY, ox, oy, -4, -6, 0.22)
-		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — clustered stage flats with open sky gaps.
-		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.80, 3, 240, ox, oy, -5, -7, 0.28)
-		// Layer 5 (0.38x): Midground full-sized painted buildings — natural proportions with open vista gaps.
-		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.74, 4, 280, ox, oy, -6, -8, 0.34)
-		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — clustered flats letting L4/L5 breathe.
-		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.74, 5, 320, ox, oy, -7, -9, 0.38)
+		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — taller natural proportions + open sky gaps.
+		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.22, 3, 240, ox, oy, -5, -7, 0.28)
+		// Layer 5 (0.38x): Midground full-sized painted buildings — taller natural proportions + open vista gaps.
+		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.70, 1.24, 4, 280, ox, oy, -6, -8, 0.34)
+		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — taller natural proportions letting L4/L5 breathe.
+		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.70, 1.20, 5, 320, ox, oy, -7, -9, 0.38)
 		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
 		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
 		// Layer 8 (1.00x): Seamless painted themed path strip aligned under groundY = 673.
