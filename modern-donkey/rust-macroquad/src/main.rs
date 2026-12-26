@@ -26,6 +26,7 @@ async fn main() {
     let assets = load_assets().await;
     let mut audio = GameAudio::load().await;
     let mut game = Game::new();
+    let mut prev = game.snapshot();
     let mut accumulator = 0.0_f32;
 
     loop {
@@ -38,6 +39,7 @@ async fn main() {
             match game.phase {
                 Phase::Title | Phase::GameOver => {
                     game.reset_round(true);
+                    prev = game.snapshot();
                     audio.play_music();
                 }
                 Phase::Playing => game.jump_queued = true,
@@ -47,6 +49,7 @@ async fn main() {
 
         accumulator += get_frame_time().min(0.1);
         while accumulator >= STEP_SEC {
+            prev = game.snapshot();
             game.step();
             audio.play_events(&game.events);
             if matches!(game.phase, Phase::GameOver) {
@@ -55,7 +58,7 @@ async fn main() {
             accumulator -= STEP_SEC;
         }
 
-        game.draw(&assets, get_time());
+        game.draw(&assets, &prev, accumulator / STEP_SEC, get_time());
         next_frame().await;
     }
 }

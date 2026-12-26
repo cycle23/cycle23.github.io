@@ -4,7 +4,7 @@ export interface GameAssets {
   logo: HTMLImageElement;
   coin: HTMLImageElement;
   hater: HTMLImageElement;
-  pinkieDash: HTMLImageElement;
+  pinkieDashSheet: HTMLImageElement;
   pinkieJump: HTMLImageElement;
   pinkieOops: HTMLImageElement;
 }
@@ -26,7 +26,7 @@ export function loadAssets(): GameAssets {
     logo: loadImage("/images/logo.png"),
     coin: loadImage("/animations/coin.gif"),
     hater: loadImage("/animations/trollface.gif"),
-    pinkieDash: loadImage("/animations/pie-dash.gif"),
+    pinkieDashSheet: loadImage("/sprites/pie-dash.png"),
     pinkieJump: loadImage("/animations/pie-jump.gif"),
     pinkieOops: loadImage("/animations/pie-oops.gif"),
   };

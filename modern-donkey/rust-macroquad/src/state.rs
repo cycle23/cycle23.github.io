@@ -102,6 +102,23 @@ impl Game {
     pub fn pinkie_pos(&self) -> (f32, f32) {
         (PINKIE_BASE_X + self.pinkie.x, PINKIE_BASE_Y + self.pinkie.y)
     }
+
+    pub fn snapshot(&self) -> RenderSnapshot {
+        RenderSnapshot {
+            pinkie: self.pinkie_pos(),
+            hater: (self.hater.x, self.hater.y),
+            coin: (self.coin.x, self.coin.y),
+            ground_offset: self.ground_offset,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct RenderSnapshot {
+    pub pinkie: (f32, f32),
+    pub hater: (f32, f32),
+    pub coin: (f32, f32),
+    pub ground_offset: f32,
 }
 
 pub fn intersects(ax: f32, ay: f32, bx: f32, by: f32) -> bool {

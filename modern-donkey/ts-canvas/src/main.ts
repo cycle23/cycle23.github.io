@@ -1,7 +1,7 @@
 import { loadAssets } from "./assets.js";
 import { GameAudio } from "./audio.js";
 import { STARTING_LIVES, STEP_SEC } from "./constants.js";
-import { draw } from "./render.js";
+import { captureSnapshot, draw } from "./render.js";
 import { createRound } from "./state.js";
 import { loadHighScore } from "./storage.js";
 import type { GameState } from "./types.js";
@@ -18,10 +18,12 @@ let state: GameState = {
   ...createRound(STARTING_LIVES, 1, 0, loadHighScore()),
   phase: { kind: "title" },
 };
+let prev = captureSnapshot(state);
 
 function handleAction(): void {
   if (state.phase.kind === "title" || state.phase.kind === "game_over") {
     state = createRound(STARTING_LIVES, 1, 0, state.highScore);
+    prev = captureSnapshot(state);
     audio.playMusic();
   } else if (state.phase.kind === "playing") {
     state.jumpQueued = true;
@@ -45,13 +47,14 @@ function loop(now: number): void {
   accumulator += dt;
 
   while (accumulator >= STEP_SEC) {
+    prev = captureSnapshot(state);
     state = step(state);
     audio.playEvents(state.events);
     if (state.phase.kind === "game_over") audio.stopMusic();
     accumulator -= STEP_SEC;
   }
 
-  draw(ctx!, state, assets);
+  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, now / 1000);
   requestAnimationFrame(loop);
 }
 

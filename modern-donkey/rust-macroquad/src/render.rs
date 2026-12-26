@@ -2,14 +2,31 @@ use macroquad::prelude::*;
 
 use crate::assets::{AnimSprite, GameAssets};
 use crate::constants::{GROUND_Y, WORLD_H, WORLD_W};
-use crate::state::{Game, Phase};
+use crate::state::{Game, Phase, RenderSnapshot};
+
+fn lerp_snap(prev: f32, curr: f32, alpha: f32) -> f32 {
+    if (curr - prev).abs() > 400.0 {
+        curr
+    } else {
+        prev + (curr - prev) * alpha
+    }
+}
 
 impl Game {
-    pub fn draw(&self, assets: &GameAssets, time_sec: f64) {
-        self.draw_background(assets);
-        self.draw_coin(assets, time_sec);
-        self.draw_hater(assets, time_sec);
-        self.draw_pinkie(assets, time_sec);
+    pub fn draw(&self, assets: &GameAssets, prev: &RenderSnapshot, alpha: f32, time_sec: f64) {
+        let offset = lerp_snap(prev.ground_offset, self.ground_offset, alpha);
+        let cx = lerp_snap(prev.coin.0, self.coin.x, alpha);
+        let cy = lerp_snap(prev.coin.1, self.coin.y, alpha);
+        let hx = lerp_snap(prev.hater.0, self.hater.x, alpha);
+        let hy = lerp_snap(prev.hater.1, self.hater.y, alpha);
+        let (cpx, cpy) = self.pinkie_pos();
+        let px = lerp_snap(prev.pinkie.0, cpx, alpha);
+        let py = lerp_snap(prev.pinkie.1, cpy, alpha);
+
+        self.draw_background(assets, offset);
+        self.draw_coin(assets, cx, cy, time_sec);
+        self.draw_hater(assets, hx, hy, time_sec);
+        self.draw_pinkie(assets, px, py, time_sec);
         self.draw_hud();
         self.draw_overlay(assets);
     }
@@ -49,19 +66,19 @@ impl Game {
         );
     }
 
-    fn draw_background(&self, assets: &GameAssets) {
+    fn draw_background(&self, assets: &GameAssets, ground_offset: f32) {
         clear_background(Color::from_rgba(29, 37, 71, 255));
         if let Some(clouds) = &assets.clouds {
             self.draw_cover(clouds);
         }
         if let Some(ground) = &assets.ground_map {
             let map_h = 256.0;
-            self.draw_tiled(ground, self.ground_offset, WORLD_H - map_h, map_h);
+            self.draw_tiled(ground, ground_offset, WORLD_H - map_h, map_h);
             return;
         }
         draw_rectangle(0.0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y, Color::from_rgba(44, 140, 88, 255));
 
-        let mut x = -(self.ground_offset % 80.0);
+        let mut x = -(ground_offset % 80.0);
         while x < WORLD_W + 80.0 {
             draw_rectangle(x, GROUND_Y, 40.0, 14.0, Color::from_rgba(33, 110, 69, 255));
             x += 80.0;
@@ -88,32 +105,31 @@ impl Game {
         true
     }
 
-    fn draw_coin(&self, assets: &GameAssets, time_sec: f64) {
-        if self.draw_sprite(&assets.coin, time_sec, self.coin.x - 36.0, self.coin.y - 36.0, 72.0, 72.0) {
-            draw_text(&self.points.to_string(), self.coin.x - 8.0, self.coin.y + 52.0, 22.0, GOLD);
+    fn draw_coin(&self, assets: &GameAssets, x: f32, y: f32, time_sec: f64) {
+        if self.draw_sprite(&assets.coin, time_sec, x - 36.0, y - 36.0, 72.0, 72.0) {
+            draw_text(&self.points.to_string(), x - 8.0, y + 52.0, 22.0, GOLD);
             return;
         }
-        draw_circle(self.coin.x, self.coin.y, 28.0, Color::from_rgba(255, 209, 102, 255));
-        draw_text(&self.points.to_string(), self.coin.x - 8.0, self.coin.y + 8.0, 26.0, BLACK);
+        draw_circle(x, y, 28.0, Color::from_rgba(255, 209, 102, 255));
+        draw_text(&self.points.to_string(), x - 8.0, y + 8.0, 26.0, BLACK);
     }
 
-    fn draw_hater(&self, assets: &GameAssets, time_sec: f64) {
-        if self.draw_sprite(&assets.hater, time_sec, self.hater.x - 48.0, self.hater.y - 44.0, 96.0, 88.0) {
-            draw_text(&self.factor.to_string(), self.hater.x - 8.0, self.hater.y + 62.0, 24.0, WHITE);
+    fn draw_hater(&self, assets: &GameAssets, x: f32, y: f32, time_sec: f64) {
+        if self.draw_sprite(&assets.hater, time_sec, x - 48.0, y - 44.0, 96.0, 88.0) {
+            draw_text(&self.factor.to_string(), x - 8.0, y + 62.0, 24.0, WHITE);
             return;
         }
         draw_rectangle(
-            self.hater.x - 42.0,
-            self.hater.y - 36.0,
+            x - 42.0,
+            y - 36.0,
             84.0,
             72.0,
             Color::from_rgba(239, 71, 111, 255),
         );
-        draw_text(&self.factor.to_string(), self.hater.x - 8.0, self.hater.y + 8.0, 28.0, WHITE);
+        draw_text(&self.factor.to_string(), x - 8.0, y + 8.0, 28.0, WHITE);
     }
 
-    fn draw_pinkie(&self, assets: &GameAssets, time_sec: f64) {
-        let (px, py) = self.pinkie_pos();
+    fn draw_pinkie(&self, assets: &GameAssets, px: f32, py: f32, time_sec: f64) {
         let sprite = if matches!(self.phase, Phase::Hit { .. }) {
             &assets.pinkie_oops
         } else if self.pinkie.y < 0.0 {
