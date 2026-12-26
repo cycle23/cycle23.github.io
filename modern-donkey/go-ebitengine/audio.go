@@ -61,6 +61,7 @@ type gameAudio struct {
 	goatWindupSFX       []byte
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
+	goatPileVO          []byte
 	doubleJumpSFX       []byte
 	pingSFX             []byte
 	pingGoldSFX         []byte
@@ -302,6 +303,7 @@ func loadAudio() *gameAudio {
 		goatWindupSFX: buildGoatWindupSFX(),
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
+		goatPileVO:    loadVorbisBytes("assets/audio/goatpile_killed.ogg"),
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
 		pingSFX:       buildPingSFX(),
 		pingGoldSFX:   buildPingGoldSFX(),
@@ -777,6 +779,17 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.goatChargeSFX, 0.80)
 		case "goat_hop":
 			a.playOneShot(a.goatHopSFX, 0.68)
+		case "goat_pile_sound":
+			switch rand.Intn(3) {
+			case 0:
+				a.playOneShot(sfx.gameover, 0.42)
+			case 1:
+				a.playOneShot(a.goatWindupSFX, 0.45)
+			default:
+				a.playOneShot(a.goatHopSFX, 0.40)
+			}
+		case "goat_pile_vo":
+			a.activeVOPlayer = a.playOneShot(a.goatPileVO, 0.95)
 		case "hoof":
 			if !a.classicMode {
 				a.playOneShot(sfx.hoof, 0.28)

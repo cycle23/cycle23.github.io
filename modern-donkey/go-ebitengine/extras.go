@@ -145,10 +145,16 @@ func (g *game) spawnExtraRooster() {
 
 func (g *game) rollExtraSpawns() {
 	pg, pr, maxN := extraSpawnChance(g.level)
-	if maxN == 0 {
+	maxGoats := maxN
+	if g.isFinalLevel() && g.classicFlip {
+		// Negative land stampede: lots more goats pour in while rainbow power is active.
+		pg = 0.35
+		maxGoats = 5
+	}
+	if maxGoats == 0 && maxN == 0 {
 		return
 	}
-	if len(g.extraGoats) < maxN && rand.Float64() < pg {
+	if len(g.extraGoats) < maxGoats && rand.Float64() < pg {
 		g.spawnExtraGoat()
 	}
 	if len(g.extraRoosters) < maxN && rand.Float64() < pr {

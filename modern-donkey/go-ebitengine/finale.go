@@ -52,16 +52,102 @@ type trophy struct {
 }
 
 type runStats struct {
-	signs      []sceneProp
-	nature     []sceneProp
-	objects    []sceneProp
-	golds      []sceneProp
-	roosters   int
-	powers     []powerKind
-	hearts     int
-	goats      int // goats handled by powers
-	committed  bool
-	levelsDone int
+	signs       []sceneProp
+	nature      []sceneProp
+	objects     []sceneProp
+	golds       []sceneProp
+	roosters    int
+	powers      []powerKind
+	hearts      int
+	goats       int         // goats handled by powers
+	beatenGoats []powerKind // exact power that defeated each goat (for the goat-pile animation)
+	committed   bool
+	levelsDone  int
+}
+
+type fallingGoat struct {
+	kind    powerKind
+	x, y    float64
+	targetY float64
+	vy      float64
+	rot     float64
+	spin    float64
+	delay   int
+	landed  bool
+	frame   int
+}
+
+// Specific display names for all 196 stickers (visually audited from the contact sheets).
+var stickerDisplayNames = map[string]string{
+	// Named character sprites
+	"grandma": "GRANDMA", "scarecrow": "SCARECROW", "l1_milkmaid": "MILKMAID", "l1_dog": "FARM DOG",
+	"guitarist": "GUITARIST", "l2_banjo_man": "BANJO MAN", "l2_fiddle_girl": "FIDDLE GIRL",
+	"prospector": "PROSPECTOR", "sheriff": "SHERIFF", "l3_cowboy": "COWBOY", "l3_burro": "BURRO",
+	"wizard": "WIZARD", "l4_flower_girl": "FLOWER GIRL", "l4_hippie_dog": "HIPPIE DOG",
+	"pianist": "PIANIST", "l5_tuba_man": "TUBA MAN", "l5_newsboy": "NEWSBOY",
+	"ranger": "PARK RANGER", "l6_fiddler": "FIDDLER", "l6_bear_cub": "BEAR CUB",
+	"dancer": "DANCER", "l7_alphorn": "ALPHORN PLAYER", "l7_dirndl_girl": "DIRNDL GIRL",
+	// L1 Folk _fg_
+	"l1_fg_01": "OLD GUITARIST", "l1_fg_02": "BEEKEEPER", "l1_fg_03": "FARM KID", "l1_fg_04": "PIE BAKER",
+	"l1_fg_05": "PARTY ROOSTER", "l1_fg_06": "TRACTOR FARMER", "l1_fg_07": "OLD FARMER", "l1_fg_08": "HAPPY PIG",
+	"l1_fg_09": "FLUFFY SHEEP", "l1_fg_10": "DUCK & DUCKLINGS", "l1_fg_11": "BARN CAT", "l1_fg_12": "BANJO FROG",
+	"l1_fg_13": "RED ROOSTER", "l1_fg_14": "BLUEBIRD", "l1_fg_15": "HAY BALES", "l1_fg_16": "MILK CANS",
+	"l1_fg_17": "APPLE BASKET", "l1_fg_18": "FLOWER BARROW", "l1_fg_19": "PUMPKINS", "l1_fg_20": "BEEHIVE",
+	"l1_fg_21": "WATERING CAN", "l1_fg_22": "FRUIT BASKET", "l1_fg_23": "VINTAGE BIKE", "l1_fg_24": "SUNFLOWER BARREL",
+	// L2 Synth _fg_
+	"l2_fg_01": "DUSK GUITARIST", "l2_fg_02": "LOG BOY", "l2_fg_03": "TAMBOURINE DANCER", "l2_fg_04": "LANTERN READER",
+	"l2_fg_05": "MEADOW COUPLE", "l2_fg_06": "SLEEPING FOX", "l2_fg_07": "BARN OWL", "l2_fg_08": "SPOTTED FAWN",
+	"l2_fg_09": "FIREFLY JAR", "l2_fg_10": "CAMPFIRE", "l2_fg_11": "IRON LANTERN", "l2_fg_12": "ACOUSTIC GUITAR",
+	"l2_fg_13": "ORCHARD BRANCH", "l2_fg_14": "HAMMOCK", "l2_fg_15": "BRASS TELESCOPE", "l2_fg_16": "VINYL RECORDS",
+	"l2_fg_17": "STUMP MUG", "l2_fg_18": "PAPER LANTERN", "l2_fg_19": "BIRDHOUSE", "l2_fg_20": "COTTONTAIL RABBIT",
+	"l2_fg_21": "LUNA MOTH", "l2_fg_22": "SIGNPOST", "l2_fg_23": "QUILTED BENCH", "l2_fg_24": "CAMP STOVE",
+	"l2_fg_25": "STRAW HAT",
+	// L3 GoldRush _fg_
+	"l3_fg_01": "COWBOY BARD", "l3_fg_02": "BLACKSMITH", "l3_fg_03": "MARSHAL", "l3_fg_04": "OUTLAW",
+	"l3_fg_05": "CARD GAMBLER", "l3_fg_06": "RATTLESNAKE", "l3_fg_07": "ROADRUNNER", "l3_fg_08": "HOWLING COYOTE",
+	"l3_fg_09": "GILA MONSTER", "l3_fg_10": "GOLD PAN", "l3_fg_11": "GOLD WAGON", "l3_fg_12": "TNT CRATES",
+	"l3_fg_13": "WAGON WHEEL", "l3_fg_14": "SADDLEBAGS", "l3_fg_15": "COWBOY BOOTS", "l3_fg_16": "FLOWERING CACTUS",
+	"l3_fg_17": "SAGUARO CACTUS", "l3_fg_18": "OAK BARREL", "l3_fg_19": "MINE LANTERN", "l3_fg_20": "PROSPECTOR PACK",
+	"l3_fg_21": "PICKAXE", "l3_fg_22": "LONGHORN SKULL", "l3_fg_23": "CAMP COFFEEPOT", "l3_fg_24": "WATER CASK",
+	// L4 Original / Psychedelic _fg_
+	"l4_fg_01": "BONGO DRUMMER", "l4_fg_02": "SITARGURU", "l4_fg_03": "SKATER KID", "l4_fg_04": "MYSTIC TRAVELER",
+	"l4_fg_05": "CIRCUS CLOWN", "l4_fg_06": "CATERPILLAR", "l4_fg_07": "CHAMELEON", "l4_fg_08": "MONARCH BUTTERFLY",
+	"l4_fg_09": "COSMIC ORB", "l4_fg_10": "TOADSTOOL", "l4_fg_11": "AMETHYST CLUSTER", "l4_fg_12": "CAMPER VAN",
+	"l4_fg_13": "SWIRL TEACUP", "l4_fg_14": "MOD LAMP", "l4_fg_15": "BOOMBOX", "l4_fg_16": "GOLD MEDALLION",
+	"l4_fg_17": "RAINBOW GUITAR", "l4_fg_18": "STAR JAR", "l4_fg_19": "KALEIDOSCOPE", "l4_fg_20": "TREE CLOCK",
+	"l4_fg_21": "VENUS FLYTRAP", "l4_fg_22": "MOON LANTERN", "l4_fg_23": "PINWHEEL", "l4_fg_24": "PLATFORM BOOT",
+	"l4_fg_25": "GALAXY SNAIL",
+	// L5 Ragtime _fg_
+	"l5_fg_01": "FLAPPER DANCER", "l5_fg_02": "JAZZ TRUMPETER", "l5_fg_03": "SHOESHINE BOY", "l5_fg_04": "DANDY GENTLEMAN",
+	"l5_fg_05": "SODA JERK", "l5_fg_06": "BANDLEADER", "l5_fg_07": "ORGAN MONKEYS", "l5_fg_08": "DAPPER BULLDOG",
+	"l5_fg_09": "TOP-HAT CAT", "l5_fg_10": "BARBER POLE", "l5_fg_11": "GUMBALL MACHINE", "l5_fg_12": "TUBE RADIO",
+	"l5_fg_13": "GRAMOPHONE", "l5_fg_14": "POPCORN CART", "l5_fg_15": "MILK CART", "l5_fg_16": "STREET LAMP",
+	"l5_fg_17": "NEWSPAPER", "l5_fg_18": "FIRE HYDRANT", "l5_fg_19": "ROTARY PHONE", "l5_fg_20": "SUITCASES",
+	"l5_fg_21": "BRASS TUBA", "l5_fg_22": "COAT & CHAIR", "l5_fg_23": "CHECKER CAB", "l5_fg_24": "CASH REGISTER",
+	"l5_fg_25": "PARK BENCH",
+	// L6 FiddleHyb / Forest _fg_
+	"l6_fg_01": "PORCH PICKER", "l6_fg_02": "MOUNTAIN MAN", "l6_fg_03": "WHITTLER", "l6_fg_04": "TRAIL HIKER",
+	"l6_fg_05": "LUMBERJACK", "l6_fg_06": "BANJO RACCOON", "l6_fg_07": "RED SQUIRREL", "l6_fg_08": "WHITE-TAIL DEER",
+	"l6_fg_09": "GREAT HORNED OWL", "l6_fg_10": "BLACK BEAR CUB", "l6_fg_11": "RIVER OTTER", "l6_fg_12": "RED CARDINAL",
+	"l6_fg_13": "FLORAL PITCHER", "l6_fg_14": "CAMP KETTLE", "l6_fg_15": "LOG STACK", "l6_fg_16": "WOOD CANOE",
+	"l6_fg_17": "RAIN BARREL", "l6_fg_18": "TRAIL SIGN", "l6_fg_19": "PINECONE WREATH", "l6_fg_20": "COMPASS",
+	"l6_fg_21": "THERMOS MUG", "l6_fg_22": "MUSHROOM BASKET", "l6_fg_23": "CABIN LANTERNS", "l6_fg_24": "WOOD SLICE",
+	"l6_fg_25": "TUB SAILOR",
+	// L7 Polka / Alpine _fg_
+	"l7_fg_01": "ACCORDIONIST", "l7_fg_02": "PRETZEL BAKER", "l7_fg_03": "TUBA OOMPAH", "l7_fg_04": "ALPINE HIKER",
+	"l7_fg_05": "CHEESEMAKER", "l7_fg_06": "BEER STEWARD", "l7_fg_07": "FOLK DANCER", "l7_fg_08": "ST. BERNARD",
+	"l7_fg_09": "ALPINE COW", "l7_fg_10": "MARMOT", "l7_fg_11": "GOLDEN EAGLE", "l7_fg_12": "SNOW HARE",
+	"l7_fg_13": "GIANT PRETZEL", "l7_fg_14": "ALE BARREL", "l7_fg_15": "FLOWER CART", "l7_fg_16": "FESTIVAL BANNER",
+	"l7_fg_17": "CUCKOO CLOCK", "l7_fg_18": "SWISS CHEESE", "l7_fg_19": "WOODEN SKIS", "l7_fg_20": "COWBELLS",
+	"l7_fg_21": "BEER STEIN", "l7_fg_22": "EDELWEISS", "l7_fg_23": "BRATWURST GRILL", "l7_fg_24": "NUTCRACKER",
+	"l7_fg_25": "PICNIC TABLE",
+}
+
+func stickerDisplayName(key string) string {
+	if name, ok := stickerDisplayNames[key]; ok {
+		return name
+	}
+	return key
 }
 
 // commitRoundToRun folds this round's collection into the run totals (once per round).
@@ -130,7 +216,163 @@ func (g *game) updateFinale(advance bool) {
 		g.finaleTicks = finaleFillTicks // first press: finish filling
 		return
 	}
+	if len(g.run.beatenGoats) > 0 {
+		g.enterGoatPile()
+		return
+	}
 	g.enterTrophyRoom()
+}
+
+// ---------- goat pile animation (between finale and trophy room) ----------
+
+func (g *game) enterGoatPile() {
+	g.phase = phaseGoatPile
+	g.goatPileTicks = 0
+	g.goatPileVoiced = false
+	n := len(g.run.beatenGoats)
+	g.goatPile = make([]fallingGoat, n)
+	for i, k := range g.run.beatenGoats {
+		// Build a pyramid-ish mound in the center of the floor.
+		row := 0
+		rem := i
+		width := 8
+		for rem >= width && width > 3 {
+			rem -= width
+			row++
+			width--
+		}
+		cx := float64(worldW)/2 + (float64(rem)-float64(width-1)/2)*92 + (rand.Float64()-0.5)*36
+		ty := 636.0 - float64(row)*48 + (rand.Float64()-0.5)*14
+		g.goatPile[i] = fallingGoat{
+			kind:    k,
+			x:       cx,
+			y:       -90 - rand.Float64()*90,
+			targetY: ty,
+			rot:     (rand.Float64() - 0.5) * 0.7,
+			spin:    (rand.Float64() - 0.5) * 8.0,
+			delay:   i * 7,
+			frame:   i * 5,
+		}
+	}
+}
+
+func (g *game) updateGoatPile(advance bool) {
+	g.frames++
+	g.goatPileTicks++
+	allLanded := true
+	for i := range g.goatPile {
+		fg := &g.goatPile[i]
+		if g.goatPileTicks < fg.delay {
+			allLanded = false
+			continue
+		}
+		if fg.landed {
+			continue
+		}
+		allLanded = false
+		fg.vy += 1650 * stepSec
+		fg.y += fg.vy * stepSec
+		fg.rot += fg.spin * stepSec
+		if fg.y >= fg.targetY {
+			fg.y = fg.targetY
+			fg.vy = 0
+			fg.spin = 0
+			fg.landed = true
+			g.events = append(g.events, "goat_pile_sound")
+		}
+	}
+	if allLanded && !g.goatPileVoiced {
+		g.goatPileVoiced = true
+		g.events = append(g.events, "goat_pile_vo")
+	}
+	if advance && g.goatPileTicks >= 18 {
+		g.enterTrophyRoom()
+		return
+	}
+	if allLanded && g.goatPileTicks > len(g.goatPile)*7+210 {
+		g.enterTrophyRoom()
+	}
+}
+
+func (g *game) drawGoatPile(screen *ebiten.Image) {
+	screen.Fill(color.RGBA{18, 22, 24, 255})
+	var titleFace, lblFace *text.GoTextFace
+	if g.fonts != nil {
+		titleFace, lblFace = g.fonts.title, g.fonts.label
+	}
+	// Floor line.
+	vector.DrawFilledRect(screen, 0, 668, worldW, 52, color.RGBA{42, 54, 46, 255}, false)
+	vector.DrawFilledRect(screen, 0, 666, worldW, 4, roosterYellow, false)
+
+	drawCenteredText(screen, titleFace, fmt.Sprintf("%d GOATS DEFEATED", len(g.goatPile)), worldW/2, 58, roosterYellow)
+	if g.goatPileVoiced {
+		var subFace *text.GoTextFace
+		if g.fonts != nil {
+			subFace = g.fonts.subtitle
+		}
+		drawCenteredText(screen, subFace, fmt.Sprintf("YOU KILLED %d GOATS! YOU ARE SOME KIND OF DONKEY!", len(g.goatPile)), worldW/2, 108, creamColor)
+		drawCenteredText(screen, lblFace, "cock'll do, 'll do, 'll do...", worldW/2, 140, color.RGBA{255, 210, 120, 235})
+	}
+	drawCenteredText(screen, lblFace, "PRESS SPACE FOR TROPHIES", worldW/2, 694, creamColor)
+
+	t := float64(g.frames) * stepSec
+	for i := range g.goatPile {
+		fg := &g.goatPile[i]
+		if g.goatPileTicks < fg.delay {
+			continue
+		}
+		x, y := fg.x, fg.y
+		sx, sy, rot := 1.0, 1.0, fg.rot
+		tint := [3]float32{1, 1, 1}
+
+		// Visual signature showing how each goat died as it falls into the pile.
+		switch fg.kind {
+		case powerShield:
+			for s := 0; s < 3; s++ {
+				a := t*5 + float64(s)*2*math.Pi/3
+				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*28), float32(y-44+math.Sin(a)*8), 4, roosterYellow, true)
+			}
+		case powerLaser:
+			tint = [3]float32{0.65, 1.5, 1.9}
+			for s := 0; s < 4; s++ {
+				a := float64(s)*math.Pi/2 + t*9
+				vector.StrokeLine(screen, float32(x+math.Cos(a)*16), float32(y+math.Sin(a)*14), float32(x+math.Cos(a)*46), float32(y+math.Sin(a)*34), 2.5, color.RGBA{236, 72, 196, 220}, true)
+			}
+		case powerLasso:
+			vector.StrokeCircle(screen, float32(x), float32(y-4), 32, 3, color.RGBA{196, 146, 72, 240}, true)
+		case powerPiano:
+			sx, sy = 1.35, 0.36
+			rot = 0
+			vector.DrawFilledRect(screen, float32(x-42), float32(y-24), 84, 14, color.RGBA{34, 24, 20, 235}, false)
+			vector.DrawFilledRect(screen, float32(x-38), float32(y-14), 76, 5, creamColor, false)
+		case powerShock:
+			vector.StrokeCircle(screen, float32(x), float32(y), 40+float32(6*math.Sin(t*12+float64(i))), 2.5, color.RGBA{255, 180, 90, 185}, true)
+		case powerFreeze:
+			tint = [3]float32{0.6, 0.95, 1.55}
+			vector.DrawFilledRect(screen, float32(x-46), float32(y-38), 92, 76, color.RGBA{190, 232, 255, 115}, false)
+			vector.StrokeRect(screen, float32(x-46), float32(y-38), 92, 76, 2, color.White, false)
+		case powerWarp:
+			hues := [4]color.RGBA{{255, 90, 120, 200}, {255, 224, 72, 200}, {80, 230, 140, 200}, {120, 160, 255, 200}}
+			for s := 0; s < 4; s++ {
+				a := t*4 + float64(s)*math.Pi/2 + float64(i)
+				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*34), float32(y+math.Sin(a)*24), 5.5, hues[s], true)
+			}
+			tint = [3]float32{1.2, 0.85, 1.35}
+		}
+
+		if g.assets != nil && g.assets.hater != nil {
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.GeoM.Translate(-48, -36)
+			op.GeoM.Scale(sx, sy)
+			op.GeoM.Rotate(rot)
+			op.GeoM.Translate(x, y)
+			op.ColorScale.Scale(tint[0], tint[1], tint[2], 1)
+			screen.DrawImage(g.assets.haterFrame(fg.frame), op)
+		} else {
+			vector.DrawFilledRect(screen, float32(x-36*sx), float32(y-28*sy), float32(72*sx), float32(56*sy), terracottaColor, false)
+		}
+	}
 }
 
 // ---------- trophy room ----------
@@ -157,15 +399,15 @@ func (g *game) buildTrophies() []trophy {
 	}
 	for _, p := range g.run.nature {
 		p := p
-		add(p.spriteName, trophy{caption: "NATURE", draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.objects {
 		p := p
-		add(p.spriteName, trophy{caption: "OBJECT", draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.golds {
 		p := p
-		add("gold:"+p.spriteName, trophy{caption: "GOLD KEY", gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add("gold:"+p.spriteName, trophy{caption: "GOLD " + stickerDisplayName(p.spriteName), gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, k := range g.run.powers {
 		k := k

@@ -26,8 +26,9 @@ import (
 // While a power is active, any goat contact is also harmless (it triggers the power's effect).
 
 const (
-	powerDurTicks = 300 // 5s
-	orbR          = 26.0
+	powerDurTicks   = 300 // 5s (normal levels)
+	powerDurTicksL7 = 900 // 15s (final level / negative land)
+	orbR            = 26.0
 )
 
 type powerKind int
@@ -133,6 +134,13 @@ func absInt(v int) int {
 	return v
 }
 
+func (g *game) powerDuration() int {
+	if g.isFinalLevel() {
+		return powerDurTicksL7
+	}
+	return powerDurTicks
+}
+
 func (g *game) powerActive() bool { return g.pw.ticks > 0 }
 
 func (g *game) spawnPowerOrb() {
@@ -178,7 +186,7 @@ func (g *game) catchOrbIfTouching() bool {
 	}
 	o.active = false
 	g.pw.kind = g.levelPower()
-	g.pw.ticks = powerDurTicks
+	g.pw.ticks = g.powerDuration()
 	g.pw.gotFlash = 40
 	g.pw.orbsCaught++
 	g.events = append(g.events, "power_up")
@@ -268,6 +276,7 @@ func (g *game) defeatGoat(idx int) {
 	}
 	g.pw.fx = append(g.pw.fx, f)
 	g.pw.goatsBeaten++
+	g.run.beatenGoats = append(g.run.beatenGoats, kind)
 	g.events = append(g.events, powerDefs[kind].sound)
 
 	if idx < 0 {
@@ -562,7 +571,10 @@ func (g *game) drawPowerAura(screen *ebiten.Image, ox, oy float64) {
 		}
 	}
 	// Countdown bar + name above the donkey's clock.
-	frac := float32(pw.ticks) / powerDurTicks
+	frac := float32(pw.ticks) / float32(g.powerDuration())
+	if frac > 1 {
+		frac = 1
+	}
 	bw := float32(120)
 	bx, by := cx-bw/2, cy-150
 	vector.DrawFilledRect(screen, bx-2, by-2, bw+4, 12, inkColor, false)

@@ -654,6 +654,66 @@ func TestRunFinaleAndTrophyRoom(t *testing.T) {
 	}
 }
 
+func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
+	// Every sticker across all 7 levels has a specific display name (no bare category fallback).
+	for lv := 0; lv < len(levelForegroundStickers); lv++ {
+		for _, key := range levelForegroundStickers[lv] {
+			name := stickerDisplayName(key)
+			if name == "" || name == key || name == "NATURE" || name == "OBJECT" {
+				t.Fatalf("missing specific display name for L%d sticker %q (got %q)", lv+1, key, name)
+			}
+		}
+	}
+
+	// Final Level 7: classicFlip alone does NOT grant rainbow power; catching the L7 orb grants 15s (900 ticks).
+	g := newPlayingGame()
+	g.level = 7
+	g.classicFlip = false
+	g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+	g.coinAlpha = 1
+	g.coinCaught = false
+	g.updateCoin()
+	if !g.classicFlip || g.powerActive() {
+		t.Fatalf("expected classicFlip=true without free rainbow power, got flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
+	}
+	g.spawnPowerOrb()
+	px, py := g.pinkiePos()
+	g.pw.orb.x, g.pw.orb.y = px, py
+	g.catchOrbIfTouching()
+	if g.pw.kind != powerWarp || g.pw.ticks != powerDurTicksL7 {
+		t.Fatalf("expected L7 orb to grant 15s rainbow power, got kind=%d ticks=%d", g.pw.kind, g.pw.ticks)
+	}
+
+	// Defeating goats records the exact power used for the goat-pile animation.
+	g.pw.kind = powerPiano
+	g.defeatGoat(-1)
+	g.pw.kind = powerFreeze
+	g.extraGoats = append(g.extraGoats, entity{x: 600, y: 637})
+	g.defeatGoat(0)
+	if len(g.run.beatenGoats) != 2 || g.run.beatenGoats[0] != powerPiano || g.run.beatenGoats[1] != powerFreeze {
+		t.Fatalf("expected beatenGoats=[piano freeze], got %v", g.run.beatenGoats)
+	}
+
+	if len(loadVorbisBytes("assets/audio/goatpile_killed.ogg")) == 0 {
+		t.Fatalf("expected goatpile_killed.ogg to decode")
+	}
+
+	// Finale -> goat pile -> trophy room.
+	g.enterFinale(true)
+	g.finaleTicks = finaleFillTicks
+	g.updateFinale(true)
+	if g.phase != phaseGoatPile || len(g.goatPile) != 2 {
+		t.Fatalf("expected phaseGoatPile with 2 goats, got phase=%v len=%d", g.phase, len(g.goatPile))
+	}
+	for i := 0; i < 20; i++ {
+		g.updateGoatPile(false)
+	}
+	g.updateGoatPile(true)
+	if g.phase != phaseTrophy {
+		t.Fatalf("expected phaseTrophy after skipping goat pile, got %v", g.phase)
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3
