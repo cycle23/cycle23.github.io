@@ -19,17 +19,15 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyB) {
-		g.sound.cycleMusic(stepDir)
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
-		g.sound.cycleSFX(stepDir)
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
-		g.sound.cycleVoice(stepDir)
-	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
 		g.assets.cycleArt(stepDir)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyN) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+		g.level++
+		g.assets.setLevelTheme(g.level)
+		g.sound.setMusicForLevel(g.level)
+		g.resetRound(false)
+		return nil
 	}
 
 	if g.shakeTicks > 0 {

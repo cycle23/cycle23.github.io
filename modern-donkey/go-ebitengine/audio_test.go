@@ -76,6 +76,32 @@ func TestAudioFilesDecode(t *testing.T) {
 	}
 }
 
+func TestLevelVoicesDecode(t *testing.T) {
+	for lv := 1; lv <= 7; lv++ {
+		bank := loadLevelVO(lv)
+		if len(bank.clear) == 0 {
+			t.Fatalf("level %d clear voice clip missing/empty", lv)
+		}
+		for _, pair := range []struct {
+			name  string
+			clips [][]byte
+		}{
+			{"jump", bank.jump},
+			{"coin", bank.coin},
+			{"hit", bank.hit},
+		} {
+			if len(pair.clips) != 5 {
+				t.Fatalf("level %d %s expected 5 clips, got %d", lv, pair.name, len(pair.clips))
+			}
+			for i, d := range pair.clips {
+				if len(d) == 0 {
+					t.Fatalf("level %d %s_%02d.ogg missing/empty", lv, pair.name, i+1)
+				}
+			}
+		}
+	}
+}
+
 func TestVO45DecodeAndLevelPool(t *testing.T) {
 	for _, prefix := range []string{"jump", "coin", "hit"} {
 		clips := loadVO45(prefix)
@@ -216,5 +242,32 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 	ga.cycleArt(1)
 	if ga.artLabel() != "Sticker" {
 		t.Fatalf("expected wrap to Sticker, got %s", ga.artLabel())
+	}
+}
+
+func TestSmoothDonkeySwitchesOnFinalLevel(t *testing.T) {
+	cartoonDash := loadEmbeddedPNG("assets/donkey-dash.png")
+	smoothDash := loadEmbeddedPNG("assets/smooth/donkey-dash.png")
+	ga := &gameAssets{
+		packIdx:          0,
+		smoothDonkeyDash: smoothDash,
+		themes:           make([]levelTheme, 7),
+		packs: []artPack{
+			{label: "Smooth", pinkieDash: cartoonDash},
+		},
+	}
+	for lv := 1; lv <= 6; lv++ {
+		ga.setLevelTheme(lv)
+		if ga.pinkieDash != cartoonDash {
+			t.Fatalf("level %d expected cartoon donkey, got smooth original", lv)
+		}
+	}
+	ga.setLevelTheme(7)
+	if ga.pinkieDash != smoothDash {
+		t.Fatalf("final level 7 expected smooth original donkey")
+	}
+	ga.setLevelTheme(8)
+	if ga.pinkieDash != cartoonDash {
+		t.Fatalf("wrapped level 8 (L1) expected cartoon donkey")
 	}
 }

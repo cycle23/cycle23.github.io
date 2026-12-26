@@ -14,10 +14,30 @@ go build .        # produce standalone executable
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
-* `B` / `Shift+B` — Cycle music bank forward/backward (starts on **`Default`** = `Folk`; `Synth` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
-* `S` / `Shift+S` — Cycle SFX bank forward/backward (starts on **`Default`** = Synth hoof/coin + CartoonFX jump + Hybrid gameover + crow; `Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
-* `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (starts on **`Fenrir`** with multi-phrase jump/rooster/goat/intro/level-clear lines; `Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
-* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey + new background + smooth goat & rooster; `Sticker` → `Original` → `Smooth`)
+* `N` — Cheat key: skip directly to the next level (cycles across all 7 song-themed levels)
+* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey on L1–L6, smooth original photo donkey on final L7 `Original`, smooth goat & rooster + 10-layer painted scenes; `Sticker` → `Original` → `Smooth`)
+
+> Music, ambience, and per-level neural voiceovers are automatically paired per level (no manual `[B]`/`[S]`/`[V]` sound toggles in the current build).
+
+## 7-Level, 10-Layer Parallax Architecture
+Every song in `audio.go` has its own dedicated level (`1`–`7`), ending with **`Original`** as the finale:
+**L1 Folk** → **L2 Synth** → **L3 GoldRush** → **L4 Ragtime** → **L5 FiddleHyb** → **L6 Polka** → **L7 Original (2015 finale)**.
+Each level pairs its own music track, AudioGen ambient bed, **distinct neural voiceover persona** (`edge-tts`, `16` unique clips per level = `112` total in `assets/audio/lvlvo/`), unique clouds, and per-level atmospheric particles (`dandelion fluff`, `fireflies`, `desert dust`, `dusk sparks`, `autumn leaves`, `alpine snow`, `psychedelic sparkles`).
+
+| Layer | Rate | Asset | Repeat @ `240 px/s` | Visual Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **L1** | `0.02×` | `assets/levels/bg_l{fileID}_*.png` | `267 s` | Seamless cosine wrap-blended gouache/watercolor vista (L7 `Original` uses the true 2015 `orig/map.png` hills + `RGB(201,212,210)` sky) |
+| **L2** | `0.06×` | `assets/layers/l{fileID}_L2_clouds.png` | `88.9 s` | 7 unique cloud sets (6 Nano Banana renders + L7 original 2015 cyan/white clouds), sky keyed to alpha `0`, drawn at `1.0` opacity |
+| **L3** | `0.12×` | `assets/layers/l{fileID}_L3_far.png` | `55.6 s` | Far mountains/mesas/skyline (`y=315`, `scaleY=1.15`, RGB-only blur, monotonic solid opacity) |
+| **L4** | `0.22×` | `assets/layers/l{fileID}_L4_midfar.png` | `41.7 s` | Mid-far rolling hills/cliffs/rooftops (`y=355`, `scaleY=1.15`, RGB-only blur, monotonic solid opacity) |
+| **L5** | `0.38×` | `assets/layers/l{fileID}_L5_mid.png` | `35.1 s` | Midground full-sized painted buildings & terrain (`y=385`, `scaleY=1.18`, valley-cut solid stitch, zero ghosting) |
+| **L6** | `0.56×` | `assets/layers/l{fileID}_L6_midnear.png` | `30.5 s` | Mid-near trees, porches, fences, gardens & bridges (`y=478`, valley-cut solid stitch, zero ghosting) |
+| **L7** | `0.78×` | `assets/layers/l{fileID}_L7_near_{a,b}.png` | `32.0 s` | Near roadside grass, wildflowers & low walls (`y=556`, monotonic solid opacity) |
+| **L8** | `1.00×` | `assets/layers/l{fileID}_L8_path_{a,b}.png` | `30.0 s` | Flat overhead gouache road + undulating turf verges (`y = 632..720`, top `10 px` feathered) |
+| **L9** | `0.96×` | `assets/props/*.png` (196 unique stickers) + Go-rendered signs | `41.7 s` | **Zero repeats per level:** 28 unique foreground stickers + 12 unique tilted (`±7°`) multi-font wooden signs (`40` items/level, lazy-loaded per level) |
+| **L10** | gameplay | `render.go` | — | Cartoon donkey (L1–L6) / smooth original donkey (L7 finale), goat, rooster + atmospheric particles + scoreboard, clock dial & countdown |
+
+Layers L3–L8 and the 173 new Layer 9 stickers are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`); L2's 6 cloud sets are rendered via Antigravity **`image-generator`** (**Nano Banana**); and the 112 per-level voice clips (`assets/audio/lvlvo/*.ogg`) are synthesized with 7 distinct **`edge-tts`** neural voices (`Roger`, `Aria`, `Guy`, `Ryan`, `Davis`, `Conrad`, `Brian`) with per-level EQ/FX and `ffmpeg loudnorm`. L3–L7 enforce monotonic solid opacity below each column's skyline (`0%` interior holes, `0%` bottom gaps, `<= 3.5%` semi-transparent edge anti-aliasing), verified by `TestTenLayerAssetsDecodeAndSizes`.
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
