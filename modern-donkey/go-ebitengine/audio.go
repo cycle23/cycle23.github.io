@@ -62,6 +62,8 @@ type gameAudio struct {
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
 	goatPileVO          []byte
+	finaleWonVO         []byte
+	finaleLostVO        []byte
 	doubleJumpSFX       []byte
 	pingSFX             []byte
 	pingGoldSFX         []byte
@@ -304,6 +306,8 @@ func loadAudio() *gameAudio {
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
 		goatPileVO:    loadVorbisBytes("assets/audio/goatpile_killed.ogg"),
+		finaleWonVO:   loadVorbisBytes("assets/audio/finale_won.ogg"),
+		finaleLostVO:  loadVorbisBytes("assets/audio/finale_lost.ogg"),
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
 		pingSFX:       buildPingSFX(),
 		pingGoldSFX:   buildPingGoldSFX(),
@@ -790,6 +794,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		case "goat_pile_vo":
 			a.activeVOPlayer = a.playOneShot(a.goatPileVO, 0.95)
+		case "finale_won":
+			a.activeVOPlayer = a.playOneShot(a.finaleWonVO, 0.95)
+		case "finale_lost":
+			a.activeVOPlayer = a.playOneShot(a.finaleLostVO, 0.95)
 		case "hoof":
 			if !a.classicMode {
 				a.playOneShot(sfx.hoof, 0.28)
@@ -803,13 +811,16 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "power_up":
 			a.playOneShot(a.powerUpSFX, 0.55)
 		case "pw_zap":
-			a.playOneShot(a.pwZapSFX, 0.45)
+			a.playOneShot(a.pwZapSFX, 0.80)
+			a.playOneShot(a.goatHopSFX, 0.45)
 		case "pw_boing":
-			a.playOneShot(a.pwBoingSFX, 0.50)
+			a.playOneShot(a.pwBoingSFX, 0.82)
+			a.playOneShot(a.goatHopSFX, 0.50)
 		case "pw_crash":
-			a.playOneShot(a.pwCrashSFX, 0.55)
+			a.playOneShot(a.pwCrashSFX, 0.85)
 		case "pw_freeze":
-			a.playOneShot(a.pwFreezeSFX, 0.40)
+			a.playOneShot(a.pwFreezeSFX, 0.78)
+			a.playOneShot(a.goatWindupSFX, 0.42)
 		case "one_up":
 			a.playOneShot(a.oneUpSFX, 0.60)
 		case "life_appear":

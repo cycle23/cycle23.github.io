@@ -694,8 +694,10 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 		t.Fatalf("expected beatenGoats=[piano freeze], got %v", g.run.beatenGoats)
 	}
 
-	if len(loadVorbisBytes("assets/audio/goatpile_killed.ogg")) == 0 {
-		t.Fatalf("expected goatpile_killed.ogg to decode")
+	if len(loadVorbisBytes("assets/audio/goatpile_killed.ogg")) == 0 ||
+		len(loadVorbisBytes("assets/audio/finale_won.ogg")) == 0 ||
+		len(loadVorbisBytes("assets/audio/finale_lost.ogg")) == 0 {
+		t.Fatalf("expected goatpile_killed.ogg, finale_won.ogg, and finale_lost.ogg to decode")
 	}
 
 	// Finale -> goat pile -> trophy room.

@@ -26,8 +26,8 @@ import (
 // While a power is active, any goat contact is also harmless (it triggers the power's effect).
 
 const (
-	powerDurTicks   = 300 // 5s (normal levels)
-	powerDurTicksL7 = 900 // 15s (final level / negative land)
+	powerDurTicks   = 450 // 7.5s (normal levels)
+	powerDurTicksL7 = 900 // 15s (final level)
 	orbR            = 26.0
 )
 
