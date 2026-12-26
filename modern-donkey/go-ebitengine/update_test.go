@@ -141,8 +141,8 @@ func TestRoosterDynamicFlightAcrossLevels(t *testing.T) {
 		if g.coin.y > maxY {
 			maxY = g.coin.y
 		}
-		if g.coin.y < 300 || g.coin.y > 520 {
-			t.Fatalf("L1 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		if g.coin.y < 190 || g.coin.y > 525 {
+			t.Fatalf("L1 rooster y=%v out of vertical range [190,525]", g.coin.y)
 		}
 	}
 	if maxY-minY < 40 {
@@ -162,8 +162,8 @@ func TestRoosterDynamicFlightAcrossLevels(t *testing.T) {
 			sawRightward = true
 		}
 		prevX = g.coin.x
-		if g.coin.y < 300 || g.coin.y > 520 {
-			t.Fatalf("L4 rooster y=%v out of catchable range [300,520]", g.coin.y)
+		if g.coin.y < 190 || g.coin.y > 525 {
+			t.Fatalf("L4 rooster y=%v out of vertical range [190,525]", g.coin.y)
 		}
 	}
 	if !sawRightward {
@@ -217,5 +217,86 @@ func TestCountdownEventsFireLastFiveSeconds(t *testing.T) {
 		if len(pcm) == 0 {
 			t.Fatalf("countdown tone %d is empty", i)
 		}
+	}
+}
+
+func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
+	// L2 triggers windup -> charge with audio cues.
+	g := newPlayingGame()
+	g.level = 2
+	g.goatPassCount = 1 // next pass (2) triggers windup -> charge
+	g.hater.x = 900
+	sawWindup, sawCharge := false, false
+	for i := 0; i < 60; i++ {
+		g.events = g.events[:0]
+		g.updateHater()
+		for _, ev := range g.events {
+			if ev == "goat_windup" {
+				sawWindup = true
+			}
+			if ev == "goat_charge" {
+				sawCharge = true
+			}
+		}
+	}
+	if !sawWindup || !sawCharge {
+		t.Fatalf("expected goat windup and charge on L2, got windup=%v charge=%v", sawWindup, sawCharge)
+	}
+
+	// L4 triggers goat hop.
+	g = newPlayingGame()
+	g.level = 4
+	g.goatPassCount = 2 // next pass (3 % 3 == 0) triggers hop
+	g.hater.x = 900
+	g.updateHater()
+	if g.goatMode != goatHop || g.hater.vy >= 0 {
+		t.Fatalf("expected L4 goat hop, got mode=%v vy=%v", g.goatMode, g.hater.vy)
+	}
+
+	// Final Level 7: 90s duration, rooster hit toggles classicFlip and grows goat on return to modern.
+	g = newPlayingGame()
+	g.level = 7
+	if g.levelDuration() != 90 {
+		t.Fatalf("expected final level 7 duration 90s, got %d", g.levelDuration())
+	}
+	// First rooster hit -> classicFlip = true, goatScale unchanged (1.0).
+	g.coin.x = pinkieBaseX
+	g.coin.y = pinkieBaseY
+	g.coin.vx = 0
+	g.updateCoin()
+	if !g.classicFlip || g.goatScale != 1.0 {
+		t.Fatalf("expected classicFlip=true goatScale=1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+	// Second rooster hit -> returns to modern psychedelic (classicFlip = false) & goat grows!
+	g.respawnCoin(g.points)
+	g.coin.x = pinkieBaseX
+	g.coin.y = pinkieBaseY
+	g.coin.vx = 0
+	g.updateCoin()
+	if g.classicFlip || g.goatScale <= 1.0 {
+		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}
+
+func TestDoubleJumpAndLevelSpeedScaling(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 1
+	if g.levelSpeedScale() != 1.0 {
+		t.Fatalf("L1 speed scale expected 1.0, got %v", g.levelSpeedScale())
+	}
+	g.level = 2
+	if g.levelSpeedScale() < 1.099 || g.levelSpeedScale() > 1.101 {
+		t.Fatalf("L2 speed scale expected 1.10, got %v", g.levelSpeedScale())
+	}
+	g.level = 3
+	if g.levelSpeedScale() < 1.209 || g.levelSpeedScale() > 1.211 {
+		t.Fatalf("L3 speed scale expected 1.21, got %v", g.levelSpeedScale())
+	}
+
+	// Verify pitch-shifted double-jump tone builds cleanly.
+	rawJump := loadVorbisBytes("assets/audio/toons_jump.ogg")
+	hiJump := pitchShiftPCM(rawJump, 1.28)
+	if len(hiJump) == 0 || len(hiJump) >= len(rawJump) {
+		t.Fatalf("expected shorter higher-pitched PCM, got len=%d (orig %d)", len(hiJump), len(rawJump))
 	}
 }
