@@ -306,10 +306,11 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		drawPillBadge(screen, g.labelFace(), msg, worldW/2, 32, creamColor, inkColor)
 	}
 
-	audioText := "AUDIO ON [M]"
+	volPct := int(math.Round(g.sound.masterVolume() * 100))
+	audioText := fmt.Sprintf("VOL %d%% [,/./M]", volPct)
 	audioBg := creamColor
 	var audioFg color.Color = inkColor
-	if g.sound.isMuted() {
+	if g.sound.isMuted() || volPct == 0 {
 		audioText = "MUTED [M]"
 		audioBg = terracottaColor
 		audioFg = color.White
@@ -318,7 +319,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	if g.fonts != nil {
 		badgeFace = g.fonts.hudLabel
 	}
-	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
+	drawPillBadge(screen, badgeFace, audioText, worldW-104, 30, audioBg, audioFg)
 	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 94, worldH-24, creamColor, inkColor)
 	drawPillBadge(screen, badgeFace, "[N] SKIP LVL", 248, worldH-24, creamColor, inkColor)
 

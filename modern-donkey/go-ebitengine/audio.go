@@ -66,6 +66,8 @@ type gameAudio struct {
 	musicIdx          int
 	sfxIdx            int
 	voiceIdx          int
+	volume            float64
+	volumeInit        bool
 	muted             bool
 }
 
@@ -189,6 +191,8 @@ func loadAudio() *gameAudio {
 	return &gameAudio{
 		ctx:          ctx,
 		voiceIdx:     5, // Default to Fenrir fallback.
+		volume:       1.0,
+		volumeInit:   true,
 		roosterCrow:  loadVorbisBytes("assets/audio/rooster_crow.ogg"),
 		introVO:      loadVorbisBytes("assets/audio/f_intro.ogg"),
 		levelClearVO: loadVorbisBytes("assets/audio/f_level_clear.ogg"),
@@ -333,6 +337,50 @@ func (a *gameAudio) isMuted() bool {
 	return a != nil && a.muted
 }
 
+func (a *gameAudio) masterVolume() float64 {
+	if a == nil {
+		return 1.0
+	}
+	if !a.volumeInit {
+		return 1.0
+	}
+	return a.volume
+}
+
+func (a *gameAudio) adjustVolume(delta float64) {
+	if a == nil {
+		return
+	}
+	if !a.volumeInit {
+		a.volume = 1.0
+		a.volumeInit = true
+	}
+	v := math.Round((a.volume+delta)*100) / 100
+	if v < 0 {
+		v = 0
+	} else if v > 1 {
+		v = 1
+	}
+	a.volume = v
+	if delta > 0 && a.muted {
+		a.muted = false
+	}
+	if p := a.activeMusic(); p != nil {
+		if a.muted {
+			p.SetVolume(0)
+		} else {
+			p.SetVolume(0.22 * a.volume)
+		}
+	}
+	if amb := a.activeAmbience(); amb != nil {
+		if a.muted {
+			amb.SetVolume(0)
+		} else {
+			amb.SetVolume(0.14 * a.volume)
+		}
+	}
+}
+
 func stopPlayer(p **audio.Player) {
 	if *p != nil {
 		(*p).Pause()
@@ -390,14 +438,14 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			p.SetVolume(0)
 		} else {
-			p.SetVolume(0.22)
+			p.SetVolume(0.22 * a.masterVolume())
 		}
 	}
 	if amb := a.activeAmbience(); amb != nil {
 		if a.muted {
 			amb.SetVolume(0)
 		} else {
-			amb.SetVolume(0.14)
+			amb.SetVolume(0.14 * a.masterVolume())
 		}
 	}
 }
@@ -466,7 +514,7 @@ func (a *gameAudio) playMusic() {
 		if a.muted {
 			p.SetVolume(0)
 		} else {
-			p.SetVolume(0.22)
+			p.SetVolume(0.22 * a.masterVolume())
 		}
 		if !p.IsPlaying() {
 			p.Play()
@@ -476,7 +524,7 @@ func (a *gameAudio) playMusic() {
 		if a.muted {
 			amb.SetVolume(0)
 		} else {
-			amb.SetVolume(0.14)
+			amb.SetVolume(0.14 * a.masterVolume())
 		}
 		if !amb.IsPlaying() {
 			amb.Play()
@@ -503,8 +551,12 @@ func (a *gameAudio) playOneShot(data []byte, volume float64) *audio.Player {
 	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
 		return nil
 	}
+	v := volume * a.masterVolume()
+	if v <= 0 {
+		return nil
+	}
 	p := a.ctx.NewPlayerFromBytes(data)
-	p.SetVolume(volume)
+	p.SetVolume(v)
 	p.Play()
 	return p
 }

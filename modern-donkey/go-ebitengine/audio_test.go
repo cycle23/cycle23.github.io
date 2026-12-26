@@ -271,3 +271,28 @@ func TestSmoothDonkeySwitchesOnFinalLevel(t *testing.T) {
 		t.Fatalf("wrapped level 8 (L1) expected cartoon donkey")
 	}
 }
+
+func TestVolumeControlClamp(t *testing.T) {
+	ga := &gameAudio{volume: 1.0, volumeInit: true}
+	ga.adjustVolume(-0.10)
+	if ga.masterVolume() != 0.90 {
+		t.Fatalf("expected 0.90, got %v", ga.masterVolume())
+	}
+	for i := 0; i < 15; i++ {
+		ga.adjustVolume(-0.10)
+	}
+	if ga.masterVolume() != 0.0 {
+		t.Fatalf("expected clamp at 0.0, got %v", ga.masterVolume())
+	}
+	ga.muted = true
+	ga.adjustVolume(0.10)
+	if ga.muted || ga.masterVolume() != 0.10 {
+		t.Fatalf("expected unmute and 0.10, got muted=%v vol=%v", ga.muted, ga.masterVolume())
+	}
+	for i := 0; i < 15; i++ {
+		ga.adjustVolume(0.10)
+	}
+	if ga.masterVolume() != 1.0 {
+		t.Fatalf("expected clamp at 1.0, got %v", ga.masterVolume())
+	}
+}

@@ -20,6 +20,12 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyComma) {
+		g.sound.adjustVolume(-0.10)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyPeriod) {
+		g.sound.adjustVolume(0.10)
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
 		g.assets.cycleArt(stepDir)
 	}
