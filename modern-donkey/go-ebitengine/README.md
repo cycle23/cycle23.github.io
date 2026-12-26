@@ -24,18 +24,18 @@ Every song in `audio.go` has its own dedicated level (`1`–`7`): **L1 Folk**, *
 
 | Layer | Rate | Asset | Repeat @ `240 px/s` | Visual Role |
 | :--- | :--- | :--- | :--- | :--- |
-| **L1** | `0.02×` | `assets/levels/bg_l{1..7}_*.png` | `267 s` | Seamless cosine wrap-blended gouache/watercolor vista |
-| **L2** | `0.06×` | `assets/layers/l{1..7}_L2_clouds.png` | `88.9 s` | Original per-level cloud graphics with sky keyed to alpha `0` |
-| **L3** | `0.12×` | `assets/layers/l{1..7}_L3_far.png` | `55.6 s` | Far mountains/mesas/skyline (`GaussianBlur 2.0`) |
-| **L4** | `0.22×` | `assets/layers/l{1..7}_L4_midfar.png` | `41.7 s` | Mid-far rolling hills/cliffs/rooftops (`GaussianBlur 1.0`) |
-| **L5** | `0.38×` | `assets/layers/l{1..7}_L5_mid.png` | `35.1 s` | Midground full-sized painted buildings & terrain |
-| **L6** | `0.56×` | `assets/layers/l{1..7}_L6_midnear.png` | `30.5 s` | Mid-near trees, porches, fences, gardens & bridges |
-| **L7** | `0.78×` | `assets/layers/l{1..7}_L7_near_{a,b}.png` | `32.0 s` | Near roadside grass, wildflowers & low walls |
-| **L8** | `1.00×` | `assets/layers/l{1..7}_L8_path_{a,b}.png` | `30.0 s` | Seamless painted road/dirt/cobble path under hooves (`y = 632..720`) |
-| **L9** | `0.96×` | `assets/props/*.png` (23 characters) + Go-rendered signs | `41.7 s` | Sticker-style people cutouts + tilted (`±7°`) multi-font wooden roadside signs |
+| **L1** | `0.02×` | `assets/levels/bg_l{1..7}_*.png` | `267 s` | Seamless cosine wrap-blended gouache/watercolor vista (L4 uses the true original 2015 `orig/map.png` hills + `RGB(201,212,210)` sky) |
+| **L2** | `0.06×` | `assets/layers/l{1..7}_L2_clouds.png` | `88.9 s` | 7 unique cloud sets (6 Nano Banana renders + L4 original 2015 cyan/white clouds), sky keyed to alpha `0`, drawn at `1.0` opacity |
+| **L3** | `0.12×` | `assets/layers/l{1..7}_L3_far.png` | `55.6 s` | Far mountains/mesas/skyline (RGB-only `GaussianBlur 2.0`, monotonic solid opacity below skyline) |
+| **L4** | `0.22×` | `assets/layers/l{1..7}_L4_midfar.png` | `41.7 s` | Mid-far rolling hills/cliffs/rooftops (RGB-only `GaussianBlur 1.0`, monotonic solid opacity below skyline) |
+| **L5** | `0.38×` | `assets/layers/l{1..7}_L5_mid.png` | `35.1 s` | Midground full-sized painted buildings & terrain (valley-cut solid stitch, zero ghosting) |
+| **L6** | `0.56×` | `assets/layers/l{1..7}_L6_midnear.png` | `30.5 s` | Mid-near trees, porches, fences, gardens & bridges (valley-cut solid stitch, zero ghosting) |
+| **L7** | `0.78×` | `assets/layers/l{1..7}_L7_near_{a,b}.png` | `32.0 s` | Near roadside grass, wildflowers & low walls (monotonic solid opacity below skyline) |
+| **L8** | `1.00×` | `assets/layers/l{1..7}_L8_path_{a,b}.png` | `30.0 s` | Flat overhead gouache road + undulating turf verges (`y = 632..720`, top `10 px` feathered) |
+| **L9** | `0.96×` | `assets/props/*.png` (196 unique stickers) + Go-rendered signs | `41.7 s` | **Zero repeats per level:** 28 unique foreground stickers + 12 unique tilted (`±7°`) multi-font wooden signs (`40` items/level, lazy-loaded per level) |
 | **L10** | gameplay | `render.go` | — | Donkey, goat, rooster + scoreboard, clock dial & countdown |
 
-Layers L1 and L3–L8 are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`, natural gouache/watercolor prompts with no dark ink outlines), top-sky flood-fill extraction with edge color decontamination, premultiplied-alpha optical blur on far layers, and `128 px` cosine overlap crossfades. Every GPU texture stays `<= 4096 px` wide; per-level layers load lazily on demand via `gameAssets.levelLayers()`.
+Layers L3–L8 and the 173 new Layer 9 stickers are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`), while L2's 6 new cloud sets (L1, L2, L3, L5, L6, L7) are rendered via Antigravity **`image-generator`** (**Nano Banana**). L3–L7 enforce monotonic solid opacity below each column's skyline (`0%` interior holes, `0%` bottom gaps, `<= 3.5%` semi-transparent edge anti-aliasing), verified by `TestTenLayerAssetsDecodeAndSizes`. Every GPU texture stays `<= 4096 px` wide; per-level layers and stickers load lazily on demand via `gameAssets.levelLayers()`.
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
