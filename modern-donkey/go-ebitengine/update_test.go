@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func newPlayingGame() *game {
 	g := newGame()
@@ -403,6 +406,48 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 	g.updateCoin()
 	if g.classicFlip || g.goatScale <= 1.0 {
 		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}
+
+func TestFinalLevelRoosterVariesAndStaysVisibleInCatchZone(t *testing.T) {
+	// Fly several full L7 passes; the rooster must never be invisible inside the catch zone.
+	paths := make([][]float64, 0, 4)
+	for pass := 0; pass < 4; pass++ {
+		g := newPlayingGame()
+		g.level = 7
+		g.respawnCoin(0)
+		ys := []float64{}
+		for i := 0; i < 600 && g.coin.x > -300; i++ {
+			g.frames++
+			g.updateCoin()
+			if g.coinCaught {
+				break
+			}
+			if inCatchZone(g.coin.x) && g.coinAlpha < 0.35 && g.coin.x < pinkieBaseX+300 {
+				t.Fatalf("pass %d: rooster invisible (alpha=%.2f) in catch zone at x=%.1f", pass, g.coinAlpha, g.coin.x)
+			}
+			if i%10 == 0 {
+				ys = append(ys, g.coin.y)
+			}
+		}
+		paths = append(paths, ys)
+	}
+	// At least two passes must differ meaningfully in their vertical trajectory.
+	differs := false
+	for p := 1; p < len(paths) && !differs; p++ {
+		n := len(paths[0])
+		if len(paths[p]) < n {
+			n = len(paths[p])
+		}
+		for i := 0; i < n; i++ {
+			if math.Abs(paths[0][i]-paths[p][i]) > 25 {
+				differs = true
+				break
+			}
+		}
+	}
+	if !differs {
+		t.Fatalf("expected randomized L7 rooster paths across passes, all were identical")
 	}
 }
 

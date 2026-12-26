@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -457,6 +458,27 @@ func (g *game) respawnCoin(points int) {
 	g.coinCaught = false
 	g.coinWarpTicks = 0
 	g.coinTrail = [4][2]float64{}
+	g.rollCoinVariant()
+}
+
+// rollCoinVariant randomizes per-pass flight parameters so each rooster pass flies a different path.
+func (g *game) rollCoinVariant() {
+	g.coinVariant = [6]float64{
+		rand.Float64() * 2 * math.Pi, // [0] phase offset
+		0.80 + rand.Float64()*0.45,   // [1] frequency multiplier
+		0.75 + rand.Float64()*0.55,   // [2] amplitude multiplier
+		rand.Float64() * 1.8,         // [3] warp phase offset (s)
+		float64(rand.Intn(4)),        // [4] L7 shape: loop / figure-8 / zigzag / spiral
+		250 + rand.Float64()*200,     // [5] starting vertical lane
+	}
+	if g.isFinalLevel() {
+		g.coinBaseY = g.coinVariant[5]
+	}
+}
+
+// inCatchZone reports whether x is near the donkey, where the rooster must stay visible and catchable.
+func inCatchZone(x float64) bool {
+	return x > pinkieBaseX-140 && x < pinkieBaseX+360
 }
 
 func (g *game) updateCoin() {
@@ -509,13 +531,41 @@ func (g *game) updateCoin() {
 			speedMul = 1.0 + 0.42*math.Sin(4.2*t)
 			dx = 88.0 * math.Cos(4.6*t)
 			dy = 106.0*math.Sin(4.6*t) + 28.0*math.Sin(9.2*t)
-		default: // L7 Original: psychedelic loop + periodic vanish/reappear flourish
-			speedMul = 1.0 + 0.32*math.Sin(3.4*t)
-			dx = 68.0 * math.Cos(4.0*t)
-			dy = 108.0 * math.Sin(4.0*t)
+		default: // L7 Original: randomized psychedelic path + periodic vanish/reappear flourish
+			v := g.coinVariant
+			ph0, fm, am := v[0], v[1], v[2]
+			w := 4.0 * fm
+			speedMul = 1.0 + 0.32*math.Sin(3.4*fm*t+ph0)
+			switch int(v[4]) {
+			case 0: // loop-de-loop
+				dx = 68.0 * am * math.Cos(w*t+ph0)
+				dy = 108.0 * am * math.Sin(w*t+ph0)
+			case 1: // figure-8
+				dx = 80.0 * am * math.Cos(w*0.85*t+ph0)
+				dy = 112.0 * am * math.Sin(w*1.7*t+ph0)
+			case 2: // sharp zigzag swoops
+				dy = 118.0 * am * (2.0/math.Pi) * math.Asin(math.Sin(w*0.9*t+ph0))
+				dx = 30.0 * am * math.Sin(w*1.8*t+ph0)
+			default: // breathing spiral
+				r := 0.55 + 0.45*math.Sin(1.3*t+ph0)
+				dx = 84.0 * am * r * math.Cos(w*1.1*t+ph0)
+				dy = 118.0 * am * r * math.Sin(w*1.1*t+ph0)
+			}
 			const warpPeriod = 1.80
-			ph := math.Mod(t, warpPeriod)
+			ph := math.Mod(t+v[3], warpPeriod)
+			if inCatchZone(g.coinBaseX + dx) {
+				// Never vanish in the catch zone: hold full visibility (ramping back in if mid-warp).
+				if prevAlpha <= 0.05 {
+					g.coinWarpTicks = 22
+					g.coinWarpX = g.coinBaseX + dx
+					g.coinWarpY = math.Max(195, math.Min(520, g.coinBaseY+dy))
+				}
+				ph = -1
+				alpha = float32(math.Min(1.0, float64(prevAlpha)+0.25))
+			}
 			switch {
+			case ph < 0:
+				// catch-zone override above
 			case ph < 1.10:
 				alpha = 1.0
 			case ph < 1.25:
@@ -530,13 +580,8 @@ func (g *game) updateCoin() {
 			default:
 				alpha = float32((ph - 1.65) / 0.15)
 				if prevAlpha <= 0.05 {
-					// Shift vertical anchor on reappear so the flourish pops in a fresh high/low lane.
-					cycle := int(t / warpPeriod)
-					if cycle%2 == 0 {
-						g.coinBaseY = 290
-					} else {
-						g.coinBaseY = 410
-					}
+					// Reappear in a random fresh lane so the flourish is not predictable.
+					g.coinBaseY = 260 + rand.Float64()*180
 					g.coinWarpTicks = 22
 					g.coinWarpX = g.coinBaseX + dx
 					g.coinWarpY = math.Max(195, math.Min(520, g.coinBaseY+dy))

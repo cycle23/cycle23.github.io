@@ -87,6 +87,7 @@ type game struct {
 	coinWarpX         float64
 	coinWarpY         float64
 	coinTrail         [4][2]float64
+	coinVariant       [6]float64 // per-pass randomized flight params (phase, freq, amp, warp offset, shape, lane)
 	goatMode          goatBehavior
 	goatTimer         int
 	goatTriggered     bool
@@ -178,6 +179,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.coinCaught = false
 	g.coinWarpTicks = 0
 	g.coinTrail = [4][2]float64{}
+	g.rollCoinVariant()
 	g.factor = 0
 	g.points = 0
 	g.frames = 0
