@@ -1,6 +1,14 @@
 use crate::constants::{HIT_DIST, PINKIE_BASE_X, PINKIE_BASE_Y, STARTING_LIVES};
 
 #[derive(Clone, Copy)]
+pub enum GameEvent {
+    Jump,
+    Coin,
+    Hit,
+    LevelClear,
+}
+
+#[derive(Clone, Copy)]
 pub enum Phase {
     Title,
     Playing,
@@ -32,6 +40,7 @@ pub struct Game {
     pub high_score: i32,
     pub ground_offset: f32,
     pub jump_queued: bool,
+    pub events: Vec<GameEvent>,
 }
 
 impl Game {
@@ -69,6 +78,7 @@ impl Game {
             high_score: 0,
             ground_offset: 0.0,
             jump_queued: false,
+            events: Vec::new(),
         }
     }
 

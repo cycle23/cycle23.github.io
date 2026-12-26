@@ -1,8 +1,9 @@
 use crate::constants::{GRAVITY, JUMP_VY, LEVEL_SECONDS, STEP_SEC, TRANSITION_SEC};
-use crate::state::{intersects, Game, Phase};
+use crate::state::{intersects, Game, GameEvent, Phase};
 
 impl Game {
     pub fn step(&mut self) {
+        self.events.clear();
         match self.phase {
             Phase::Title | Phase::GameOver => {
                 self.ground_offset = (self.ground_offset + 4.0) % 80.0;
@@ -65,6 +66,7 @@ impl Game {
         }
         self.pinkie.vy = JUMP_VY;
         self.phase = Phase::LevelClear { timer: TRANSITION_SEC };
+        self.events.push(GameEvent::LevelClear);
         true
     }
 
@@ -77,6 +79,7 @@ impl Game {
         }
         if self.jump_queued && self.pinkie.y == 0.0 {
             self.pinkie.vy = JUMP_VY;
+            self.events.push(GameEvent::Jump);
         }
         self.jump_queued = false;
     }
@@ -105,6 +108,7 @@ impl Game {
             self.factor = self.points;
             self.score = self.points;
             self.high_score = self.high_score.max(self.score);
+            self.events.push(GameEvent::Coin);
         }
 
         if self.coin.x < -300.0 {
@@ -124,6 +128,7 @@ impl Game {
         self.lives -= 1;
         self.pinkie.vy = -20.0;
         self.phase = Phase::Hit { timer: TRANSITION_SEC };
+        self.events.push(GameEvent::Hit);
     }
 }
 

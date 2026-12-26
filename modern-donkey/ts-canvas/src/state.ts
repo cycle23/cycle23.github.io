@@ -29,6 +29,7 @@ export function createRound(
     highScore,
     groundOffset: 0,
     jumpQueued: false,
+    events: [],
   };
 }
 

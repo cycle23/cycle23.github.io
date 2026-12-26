@@ -1,3 +1,5 @@
+mod assets;
+mod audio;
 mod constants;
 mod render;
 mod state;
@@ -5,6 +7,8 @@ mod update;
 
 use macroquad::prelude::*;
 
+use assets::load_assets;
+use audio::GameAudio;
 use constants::{STEP_SEC, WORLD_H, WORLD_W};
 use state::{Game, Phase};
 
@@ -19,6 +23,8 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    let assets = load_assets().await;
+    let mut audio = GameAudio::load().await;
     let mut game = Game::new();
     let mut accumulator = 0.0_f32;
 
@@ -30,7 +36,10 @@ async fn main() {
 
         if action {
             match game.phase {
-                Phase::Title | Phase::GameOver => game.reset_round(true),
+                Phase::Title | Phase::GameOver => {
+                    game.reset_round(true);
+                    audio.play_music();
+                }
                 Phase::Playing => game.jump_queued = true,
                 _ => {}
             }
@@ -39,10 +48,14 @@ async fn main() {
         accumulator += get_frame_time().min(0.1);
         while accumulator >= STEP_SEC {
             game.step();
+            audio.play_events(&game.events);
+            if matches!(game.phase, Phase::GameOver) {
+                audio.stop_music();
+            }
             accumulator -= STEP_SEC;
         }
 
-        game.draw();
+        game.draw(&assets, get_time());
         next_frame().await;
     }
 }

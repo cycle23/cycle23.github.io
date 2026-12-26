@@ -1,3 +1,5 @@
+import { loadAssets } from "./assets.js";
+import { GameAudio } from "./audio.js";
 import { STARTING_LIVES, STEP_SEC } from "./constants.js";
 import { draw } from "./render.js";
 import { createRound } from "./state.js";
@@ -9,6 +11,9 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("2D canvas context unavailable");
 
+const assets = loadAssets();
+const audio = new GameAudio();
+
 let state: GameState = {
   ...createRound(STARTING_LIVES, 1, 0, loadHighScore()),
   phase: { kind: "title" },
@@ -17,6 +22,7 @@ let state: GameState = {
 function handleAction(): void {
   if (state.phase.kind === "title" || state.phase.kind === "game_over") {
     state = createRound(STARTING_LIVES, 1, 0, state.highScore);
+    audio.playMusic();
   } else if (state.phase.kind === "playing") {
     state.jumpQueued = true;
   }
@@ -40,10 +46,12 @@ function loop(now: number): void {
 
   while (accumulator >= STEP_SEC) {
     state = step(state);
+    audio.playEvents(state.events);
+    if (state.phase.kind === "game_over") audio.stopMusic();
     accumulator -= STEP_SEC;
   }
 
-  draw(ctx!, state);
+  draw(ctx!, state, assets);
   requestAnimationFrame(loop);
 }
 
