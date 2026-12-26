@@ -86,6 +86,7 @@ func loadAudio() *gameAudio {
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
 			{label: "Folk", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "GoldRush", path: "assets/audio/music_goldrush.ogg", player: newLoopPlayer(ctx, "assets/audio/music_goldrush.ogg")},
+			{label: "Original", path: "assets/audio/orig_coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/orig_coldwet.ogg")},
 		},
 		sfx: []sfxSet{
 			{
@@ -101,6 +102,12 @@ func loadAudio() *gameAudio {
 				coin:     loadVorbisBytes("assets/audio/ag_coin.ogg"),
 				jump:     loadVorbisBytes("assets/audio/ag_jump.ogg"),
 				gameover: loadVorbisBytes("assets/audio/ag_gameover.ogg"),
+			},
+			{
+				label:    "Original",
+				coin:     loadVorbisBytes("assets/audio/orig_coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/orig_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/orig_gameover.ogg"),
 			},
 		},
 		voices: []voiceSet{

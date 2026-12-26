@@ -7,6 +7,7 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/coldwet.ogg",
 		"assets/audio/music_folk.ogg",
 		"assets/audio/music_goldrush.ogg",
+		"assets/audio/orig_coldwet.ogg",
 		"assets/audio/hoof.ogg",
 		"assets/audio/coin.ogg",
 		"assets/audio/jump.ogg",
@@ -15,6 +16,9 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/ag_coin.ogg",
 		"assets/audio/ag_jump.ogg",
 		"assets/audio/ag_gameover.ogg",
+		"assets/audio/orig_coin.ogg",
+		"assets/audio/orig_jump.ogg",
+		"assets/audio/orig_gameover.ogg",
 		"assets/audio/miner_custom_coin.ogg",
 		"assets/audio/miner_custom_jump.ogg",
 		"assets/audio/miner_custom_gameover.ogg",
@@ -68,5 +72,37 @@ func TestAudioBankCycling(t *testing.T) {
 	ga.cycleVoice()
 	if ga.voiceLabel() != "Off" {
 		t.Fatalf("expected voice wrap to Off, got %s", ga.voiceLabel())
+	}
+}
+
+func TestArtPacksDecodeAndCycle(t *testing.T) {
+	paths := []string{
+		"assets/orig/clouds.png",
+		"assets/orig/map.png",
+		"assets/orig/logo.png",
+		"assets/orig/rooster.png",
+		"assets/orig/goat.png",
+		"assets/orig/donkey-dash.png",
+		"assets/orig/donkey-jump.png",
+		"assets/orig/donkey-oops.png",
+	}
+	for _, p := range paths {
+		if img := loadEmbeddedPNG(p); img == nil {
+			t.Fatalf("expected decoded image for %s", p)
+		}
+	}
+
+	ga := &gameAssets{packs: []artPack{{label: "Sticker"}, {label: "Original"}}}
+	ga.applyPack()
+	if ga.artLabel() != "Sticker" {
+		t.Fatalf("expected Sticker, got %s", ga.artLabel())
+	}
+	ga.cycleArt()
+	if ga.artLabel() != "Original" {
+		t.Fatalf("expected Original, got %s", ga.artLabel())
+	}
+	ga.cycleArt()
+	if ga.artLabel() != "Sticker" {
+		t.Fatalf("expected wrap to Sticker, got %s", ga.artLabel())
 	}
 }

@@ -14,9 +14,10 @@ go build .        # produce standalone executable
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
-* `B` — Cycle music bank live (`Synth` → `Folk` → `GoldRush`)
-* `S` — Cycle SFX bank live (`Synth` → `AudioGen`)
+* `B` — Cycle music bank live (`Synth` → `Folk` → `GoldRush` → `Original`)
+* `S` — Cycle SFX bank live (`Synth` → `AudioGen` → `Original`)
 * `V` — Cycle old-timey gold miner voice overlay live (`Off` → `Miner` → `Algenib`)
+* `G` — Cycle graphics pack live (`Sticker` → `Original`, keeping `scoreboard.png`)
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
@@ -44,6 +45,8 @@ No generative model or external API is called by the game itself. At **developme
 | **Audio — MusicGen bank (`music_folk.ogg`, `music_goldrush.ogg`)** | Locally generated 24 s stereo folk/gold-rush loops on RTX 5080 (`sm_120`), 1.5 s crossfade-looped & normalized | **`facebook/musicgen-stereo-medium`** (`audiocraft 1.3.0`, PyTorch `2.11.0+cu128`, CC-BY-NC 4.0 weights) + **`ffmpeg`** |
 | **Audio — AudioGen SFX bank (`ag_*.ogg`)** | Locally generated farm foley & animal SFX on RTX 5080, trimmed, layered (`bonk` + `goat` + `donkey`), & normalized | **`facebook/audiogen-medium`** (`audiocraft 1.3.0`, PyTorch `2.11.0+cu128`, CC-BY-NC 4.0 weights) + **`ffmpeg`** |
 | **Audio — Gold Miner voice banks (`miner_custom_*.ogg`, `miner_algenib_*.ogg`)** | Free-tier TTS voiceovers (`Off` by default; toggle with `[V]`), silence-trimmed & normalized | **Gemini API `gemini-3.8-flash-tts`** via `gemini-api` CLI (`voice_jx40eepb0h42` custom prompt + prebuilt `Algenib`) + **`ffmpeg`** |
+| **Audio — Original bank (`orig_coldwet.ogg`, `orig_coin.ogg`, `orig_jump.ogg`, `orig_gameover.ogg`)** | Original 2015 `media/` music and coin/jump SFX (copyrighted original `gameover` line excluded; paired with safe synthesized 8-bit collision SFX) | Re-encoded & normalized locally via **`ffmpeg`** (`libvorbis`, `loudnorm`) |
+| **Visual art — Original pack (`assets/orig/*.png`)** | Optimized copies of the original 2015 photos/backgrounds (from `ts-canvas/public/assets/`), toggleable live with `[G]` | Local Lanczos PNG optimization from PR #7 |
 | **Fonts** | Standard bundled Go fonts (no AI generation) | `golang.org/x/image/font/gofont/{goregular,gobold}` |
 
 ## Visual Asset Pipeline

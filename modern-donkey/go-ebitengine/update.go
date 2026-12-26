@@ -24,6 +24,9 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
 		g.sound.cycleVoice()
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
+		g.assets.cycleArt()
+	}
 
 	if g.shakeTicks > 0 {
 		g.shakeTicks--
