@@ -55,9 +55,13 @@ type gameAudio struct {
 	jumpVariety       [][]byte
 	coinVariety       [][]byte
 	hitVariety        [][]byte
-	levelVO           [7]levelVoiceBank
-	countdown         [5][]byte // index 0 = "5" .. index 4 = "1" (rising pitch)
-	jumpPlayer        *audio.Player
+	levelVO             [7]levelVoiceBank
+	countdown           [5][]byte // index 0 = "5" .. index 4 = "1" (rising pitch)
+	goatWindupSFX       []byte
+	goatChargeSFX       []byte
+	goatHopSFX          []byte
+	classicMode         bool
+	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
 	roosterCrowPlayer *audio.Player
 	coinVOPlayer      *audio.Player
@@ -183,6 +187,54 @@ func buildCountdownBank() [5][]byte {
 	return bank
 }
 
+func buildGoatWindupSFX() []byte {
+	// Short double-scrape / low snort telegraph (~0.24s) so player hears the incoming charge.
+	n := int(float64(sampleRate) * 0.24)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Sin(math.Pi*t/0.24) * (0.65 + 0.35*math.Sin(2*math.Pi*22*t))
+		f := 165.0 + 180.0*t/0.24
+		s := 0.55*math.Sin(2*math.Pi*f*t) + 0.30*math.Sin(2*math.Pi*f*2.03*t) + 0.15*math.Sin(2*math.Pi*f*3.1*t)
+		v := int16(math.Max(-1, math.Min(1, s*env*0.75)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+func buildGoatChargeSFX() []byte {
+	// Punchy downward-to-upward snort-rush (~0.32s) when the goat launches into a charge.
+	n := int(float64(sampleRate) * 0.32)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Min(1.0, t/0.015) * math.Exp(-t*5.5)
+		f := 210.0 + 340.0*(t/0.32)
+		s := 0.5*math.Sin(2*math.Pi*f*t) + 0.35*math.Sin(2*math.Pi*f*1.5*t) + 0.15*math.Sin(2*math.Pi*95*t)
+		v := int16(math.Max(-1, math.Min(1, s*env*0.85)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+func buildGoatHopSFX() []byte {
+	// Quick springy boing (~0.18s) when the goat hops.
+	n := int(float64(sampleRate) * 0.18)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Min(1.0, t/0.01) * math.Exp(-t*9.0)
+		f := 240.0 + 280.0*(t/0.18)
+		s := 0.7*math.Sin(2*math.Pi*f*t) + 0.3*math.Sin(2*math.Pi*f*2.0*t)
+		v := int16(math.Max(-1, math.Min(1, s*env*0.75)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	var lvlVO [7]levelVoiceBank
@@ -190,18 +242,21 @@ func loadAudio() *gameAudio {
 		lvlVO[lv-1] = loadLevelVO(lv)
 	}
 	return &gameAudio{
-		ctx:          ctx,
-		voiceIdx:     5, // Default to Fenrir fallback.
-		volume:       1.0,
-		volumeInit:   true,
-		roosterCrow:  loadVorbisBytes("assets/audio/rooster_crow.ogg"),
-		introVO:      loadVorbisBytes("assets/audio/f_intro.ogg"),
-		levelClearVO: loadVorbisBytes("assets/audio/f_level_clear.ogg"),
-		jumpVariety:  loadVO45("jump"),
-		coinVariety:  loadVO45("coin"),
-		hitVariety:   loadVO45("hit"),
-		levelVO:      lvlVO,
-		countdown:    buildCountdownBank(),
+		ctx:           ctx,
+		voiceIdx:      5, // Default to Fenrir fallback.
+		volume:        1.0,
+		volumeInit:    true,
+		roosterCrow:   loadVorbisBytes("assets/audio/rooster_crow.ogg"),
+		introVO:       loadVorbisBytes("assets/audio/f_intro.ogg"),
+		levelClearVO:  loadVorbisBytes("assets/audio/f_level_clear.ogg"),
+		jumpVariety:   loadVO45("jump"),
+		coinVariety:   loadVO45("coin"),
+		hitVariety:    loadVO45("hit"),
+		levelVO:       lvlVO,
+		countdown:     buildCountdownBank(),
+		goatWindupSFX: buildGoatWindupSFX(),
+		goatChargeSFX: buildGoatChargeSFX(),
+		goatHopSFX:    buildGoatHopSFX(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -531,6 +586,20 @@ func (a *gameAudio) cycleVoice(delta int) {
 	a.voiceIdx = wrapIdx(a.voiceIdx, delta, len(a.voices))
 }
 
+func (a *gameAudio) setClassicMode(on bool) {
+	if a == nil || a.classicMode == on {
+		return
+	}
+	a.classicMode = on
+	if amb := a.activeAmbience(); amb != nil {
+		if on || a.muted {
+			amb.SetVolume(0)
+		} else {
+			amb.SetVolume(0.14 * a.masterVolume())
+		}
+	}
+}
+
 func (a *gameAudio) playMusic() {
 	if p := a.activeMusic(); p != nil {
 		if a.muted {
@@ -543,7 +612,7 @@ func (a *gameAudio) playMusic() {
 		}
 	}
 	if amb := a.activeAmbience(); amb != nil {
-		if a.muted {
+		if a.muted || a.classicMode {
 			amb.SetVolume(0)
 		} else {
 			amb.SetVolume(0.14 * a.masterVolume())
@@ -588,6 +657,14 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		return
 	}
 	sfx := a.sfx[a.sfxIdx%len(a.sfx)]
+	if a.classicMode {
+		for _, s := range a.sfx {
+			if s.label == "Original" {
+				sfx = s
+				break
+			}
+		}
+	}
 	var vo voiceSet
 	if len(a.voices) > 0 {
 		vo = a.voices[a.voiceIdx%len(a.voices)]
@@ -616,15 +693,23 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				vol := 0.55 + 0.08*float64(idx)
 				a.playOneShot(a.countdown[idx], vol)
 			}
+		case "goat_windup":
+			a.playOneShot(a.goatWindupSFX, 0.72)
+		case "goat_charge":
+			a.playOneShot(a.goatChargeSFX, 0.80)
+		case "goat_hop":
+			a.playOneShot(a.goatHopSFX, 0.68)
 		case "hoof":
-			a.playOneShot(sfx.hoof, 0.28)
+			if !a.classicMode {
+				a.playOneShot(sfx.hoof, 0.28)
+			}
 		case "intro":
 			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
 		case "jump":
 			// Only restart the jump SFX; let every voice-over clip finish playing naturally.
 			stopPlayer(&a.jumpPlayer)
 			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
-			if rand.Float64() < 0.50 {
+			if !a.classicMode && rand.Float64() < 0.50 {
 				clip := pickNonEmpty(lvBank.jump)
 				if len(clip) == 0 {
 					clip = vo.jump
@@ -653,6 +738,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "coin":
 			// Let any currently playing voice finish naturally; queue coin VO until crow finishes.
 			stopPlayer(&a.jumpPlayer)
+			if a.classicMode {
+				a.playOneShot(sfx.coin, 0.85)
+				continue
+			}
 			a.roosterCrowPlayer = a.playOneShot(a.roosterCrow, 0.96)
 			a.playOneShot(sfx.coin, 0.42)
 			clip := pickNonEmpty(lvBank.coin)
@@ -670,6 +759,9 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "hit":
 			stopPlayer(&a.jumpPlayer)
 			a.playOneShot(sfx.gameover, 0.95)
+			if a.classicMode {
+				continue
+			}
 			clip := pickNonEmpty(lvBank.hit)
 			if len(clip) == 0 && len(vo.gameover) > 0 {
 				clip = vo.gameover

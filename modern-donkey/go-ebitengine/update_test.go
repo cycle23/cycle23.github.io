@@ -219,3 +219,61 @@ func TestCountdownEventsFireLastFiveSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
+	// L2 triggers windup -> charge with audio cues.
+	g := newPlayingGame()
+	g.level = 2
+	g.goatPassCount = 1 // next pass (2) triggers windup -> charge
+	g.hater.x = 900
+	sawWindup, sawCharge := false, false
+	for i := 0; i < 60; i++ {
+		g.events = g.events[:0]
+		g.updateHater()
+		for _, ev := range g.events {
+			if ev == "goat_windup" {
+				sawWindup = true
+			}
+			if ev == "goat_charge" {
+				sawCharge = true
+			}
+		}
+	}
+	if !sawWindup || !sawCharge {
+		t.Fatalf("expected goat windup and charge on L2, got windup=%v charge=%v", sawWindup, sawCharge)
+	}
+
+	// L4 triggers goat hop.
+	g = newPlayingGame()
+	g.level = 4
+	g.goatPassCount = 2 // next pass (3 % 3 == 0) triggers hop
+	g.hater.x = 900
+	g.updateHater()
+	if g.goatMode != goatHop || g.hater.vy >= 0 {
+		t.Fatalf("expected L4 goat hop, got mode=%v vy=%v", g.goatMode, g.hater.vy)
+	}
+
+	// Final Level 7: 90s duration, rooster hit toggles classicFlip and grows goat on return to modern.
+	g = newPlayingGame()
+	g.level = 7
+	if g.levelDuration() != 90 {
+		t.Fatalf("expected final level 7 duration 90s, got %d", g.levelDuration())
+	}
+	// First rooster hit -> classicFlip = true, goatScale unchanged (1.0).
+	g.coin.x = pinkieBaseX
+	g.coin.y = pinkieBaseY
+	g.coin.vx = 0
+	g.updateCoin()
+	if !g.classicFlip || g.goatScale != 1.0 {
+		t.Fatalf("expected classicFlip=true goatScale=1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+	// Second rooster hit -> returns to modern psychedelic (classicFlip = false) & goat grows!
+	g.respawnCoin(g.points)
+	g.coin.x = pinkieBaseX
+	g.coin.y = pinkieBaseY
+	g.coin.vx = 0
+	g.updateCoin()
+	if g.classicFlip || g.goatScale <= 1.0 {
+		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}

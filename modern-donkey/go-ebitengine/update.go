@@ -13,10 +13,6 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
-	stepDir := 1
-	if ebiten.IsKeyPressed(ebiten.KeyShift) {
-		stepDir = -1
-	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
@@ -26,11 +22,11 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyPeriod) {
 		g.sound.adjustVolume(0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyG) {
-		g.assets.cycleArt(stepDir)
-	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyN) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
+		g.classicFlip = false
+		g.goatScale = 1
+		g.syncClassicMode()
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
@@ -48,6 +44,7 @@ func (g *game) Update() error {
 		g.groundOffset += ambientSpeed * stepSec
 		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
+			g.syncClassicMode()
 			g.assets.setLevelTheme(g.level)
 			g.sound.setMusicForLevel(g.level)
 			g.phase = phaseIntro
@@ -109,9 +106,26 @@ func (g *game) updateLevelClear() {
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
 		g.level++
+		g.classicFlip = false
+		g.goatScale = 1
+		g.syncClassicMode()
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
+	}
+}
+
+func (g *game) syncClassicMode() {
+	if g.assets != nil {
+		if g.classicFlip {
+			g.assets.packIdx = 1 // Original 2015 3-layer look
+		} else {
+			g.assets.packIdx = 2 // Smooth 10-layer look
+		}
+		g.assets.applyPack()
+	}
+	if g.sound != nil {
+		g.sound.setClassicMode(g.classicFlip)
 	}
 }
 
@@ -157,10 +171,11 @@ func (g *game) advanceClock() bool {
 		return false
 	}
 	g.seconds++
-	if rem := levelSeconds - g.seconds; rem >= 1 && rem <= 5 {
+	dur := g.levelDuration()
+	if rem := dur - g.seconds; rem >= 1 && rem <= 5 {
 		g.events = append(g.events, fmt.Sprintf("countdown_%d", rem))
 	}
-	if g.seconds < levelSeconds {
+	if g.seconds < dur {
 		return false
 	}
 	g.pinkie.vy = jumpVY
@@ -208,11 +223,121 @@ func (g *game) updatePinkie() {
 }
 
 func (g *game) updateHater() {
-	g.hater.vx = haterBaseVX + float64(g.factor)*haterFactorVX
+	baseVX := haterBaseVX + float64(g.factor)*haterFactorVX
+	lv := ((g.level - 1) % 7) + 1
+
+	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980].
+	if !g.goatTriggered && g.goatMode == goatNormal && g.hater.x <= 960 && g.hater.x >= 680 {
+		g.goatTriggered = true
+		g.goatPassCount++
+		switch {
+		case lv == 1:
+			if g.goatPassCount%3 == 0 {
+				g.goatMode = goatBrake
+				g.goatTimer = 38
+			}
+		case lv == 2:
+			if g.goatPassCount%2 == 0 {
+				g.goatMode = goatWindup
+				g.goatTimer = 26
+				g.events = append(g.events, "goat_windup")
+			} else {
+				g.goatMode = goatBrake
+				g.goatTimer = 40
+			}
+		case lv == 3:
+			if g.goatPassCount%3 == 1 {
+				g.goatMode = goatBrake
+				g.goatTimer = 36
+			} else {
+				g.goatMode = goatWindup
+				g.goatTimer = 24
+				g.events = append(g.events, "goat_windup")
+			}
+		case lv == 4 || lv == 5:
+			switch g.goatPassCount % 3 {
+			case 0:
+				g.goatMode = goatHop
+				g.hater.vy = -440
+				g.events = append(g.events, "goat_hop")
+			case 1:
+				g.goatMode = goatWindup
+				g.goatTimer = 22
+				g.events = append(g.events, "goat_windup")
+			default:
+				g.goatMode = goatBrake
+				g.goatTimer = 34
+			}
+		default: // L6 & L7: aggressive charge + hop mix
+			if g.goatPassCount%2 == 0 {
+				g.goatMode = goatWindup
+				g.goatTimer = 20
+				g.events = append(g.events, "goat_windup")
+			} else {
+				g.goatMode = goatHop
+				g.hater.vy = -460
+				g.events = append(g.events, "goat_hop")
+			}
+		}
+	}
+
+	switch g.goatMode {
+	case goatBrake:
+		g.goatTimer--
+		// Smoothly brake to a near-stop, hold briefly, then accelerate back.
+		if g.goatTimer > 16 {
+			g.hater.vx = baseVX * 0.12
+		} else {
+			g.hater.vx = baseVX * 0.55
+		}
+		if g.goatTimer <= 0 {
+			g.goatMode = goatNormal
+		}
+	case goatWindup:
+		g.goatTimer--
+		g.hater.vx = baseVX * 0.10 // plants hooves before launching
+		if g.goatTimer <= 0 {
+			g.goatMode = goatCharge
+			g.goatTimer = 42
+			g.events = append(g.events, "goat_charge")
+			// On L6-L7, sometimes add a surprise hop during charge!
+			if lv >= 6 && g.goatPassCount%4 == 0 {
+				g.hater.vy = -420
+				g.events = append(g.events, "goat_hop")
+			}
+		}
+	case goatCharge:
+		g.goatTimer--
+		g.hater.vx = baseVX * 1.95
+		if g.goatTimer <= 0 {
+			g.goatMode = goatNormal
+		}
+	case goatHop:
+		g.hater.vx = baseVX * 1.15
+	default:
+		g.hater.vx = baseVX
+	}
+
+	// Vertical hop physics for goatHop or charging hop.
+	if g.hater.y < 637 || g.hater.vy < 0 {
+		g.hater.y += g.hater.vy * stepSec
+		g.hater.vy += 1100.0 * stepSec
+		if g.hater.y >= 637 {
+			g.hater.y = 637
+			g.hater.vy = 0
+			if g.goatMode == goatHop {
+				g.goatMode = goatNormal
+			}
+		}
+	}
+
 	g.hater.x += g.hater.vx * stepSec
 	if g.hater.x < -300 {
 		g.factor++
 		g.hater = newHater(g.factor)
+		g.goatMode = goatNormal
+		g.goatTimer = 0
+		g.goatTriggered = false
 	}
 }
 
@@ -343,6 +468,14 @@ func (g *game) updateCoin() {
 		g.factor = g.points
 		g.score += earned
 		g.events = append(g.events, "coin")
+		if g.isFinalLevel() {
+			g.classicFlip = !g.classicFlip
+			if !g.classicFlip {
+				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat!
+				g.goatScale = math.Min(1.85, g.goatScale+0.16)
+			}
+			g.syncClassicMode()
+		}
 		if g.score > g.highScore {
 			g.highScore = g.score
 			saveHighScore(g.highScore)
@@ -360,7 +493,14 @@ func (g *game) updateCoin() {
 
 func (g *game) checkHaterCollision() {
 	px, py := g.pinkiePos()
-	if !intersectsAABB(g.hater.x, g.hater.y, goatBox, px, py, donkeyBox) {
+	sc := g.goatScale
+	if sc <= 0 {
+		sc = 1
+	}
+	hb := hitbox{w: goatBox.w * sc, h: goatBox.h * sc}
+	// Goat scales upward from its hooves at y+36, so its center rises slightly when larger.
+	hy := g.hater.y - 36*(sc-1)
+	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
 		return
 	}
 	g.lives--
