@@ -1,11 +1,86 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"strings"
+	"testing"
+)
+
+func TestPingScaleBankTunedAndQuiet(t *testing.T) {
+	if letterScaleDegree('A') != 0 || letterScaleDegree('K') != 0 || letterScaleDegree('J') != 9 || letterScaleDegree('Z') != 5 {
+		t.Fatalf("unexpected letter->degree mapping")
+	}
+	bank := buildPingBank()
+	for tb := 0; tb < 3; tb++ {
+		for d := 0; d < 10; d++ {
+			pcm := bank[tb][d]
+			if len(pcm) == 0 {
+				t.Fatalf("empty tone timbre=%d degree=%d", tb, d)
+			}
+			peak := 0
+			for i := 0; i+1 < len(pcm); i += 2 {
+				v := int(int16(uint16(pcm[i]) | uint16(pcm[i+1])<<8))
+				if v < 0 {
+					v = -v
+				}
+				if v > peak {
+					peak = v
+				}
+			}
+			// Headroom: peak below ~0.72 FS so stacking with music/VO does not clip.
+			if peak > 23600 {
+				t.Fatalf("tone timbre=%d degree=%d too hot: peak=%d", tb, d, peak)
+			}
+			// Click-free tail: final sample near silence.
+			last := int(int16(uint16(pcm[len(pcm)-4]) | uint16(pcm[len(pcm)-3])<<8))
+			if last > 300 || last < -300 {
+				t.Fatalf("tone timbre=%d degree=%d ends with click: last=%d", tb, d, last)
+			}
+		}
+	}
+}
 
 func newPlayingGame() *game {
 	g := newGame()
 	g.resetRound(true)
 	return g
+}
+
+// unhideAll makes every sticker eligible so tests that teleport the scroll offset are deterministic.
+func unhideAll(g *game) {
+	for i := range g.stickers {
+		g.stickers[i].hidden = false
+	}
+}
+
+func TestRoundStartHidesOnScreenStickers(t *testing.T) {
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	hiddenN := 0
+	for i, p := range props {
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if sx < worldW+80 {
+			if !g.stickers[i].hidden {
+				t.Fatalf("sticker %d on screen at start (sx=%.0f) should be hidden", i, sx)
+			}
+			hiddenN++
+		} else if g.stickers[i].hidden {
+			t.Fatalf("sticker %d offscreen right (sx=%.0f) should not be hidden", i, sx)
+		}
+	}
+	if hiddenN == 0 {
+		t.Fatalf("expected some on-screen stickers hidden at round start")
+	}
+	// Hidden stickers never flip even as they cross the trigger zone.
+	for f := 0; f < 120; f++ {
+		g.groundOffset += 4
+		g.updateStickers()
+	}
+	for i := range props {
+		if g.stickers[i].hidden && g.stickers[i].flipped {
+			t.Fatalf("hidden sticker %d flipped", i)
+		}
+	}
 }
 
 func TestJumpBufferFiresOnLanding(t *testing.T) {
@@ -25,7 +100,7 @@ func TestHaterFactorEscalatesOffScreen(t *testing.T) {
 	g.hater.x = -301
 	g.updateHater()
 	wantVX := haterBaseVX + haterFactorVX
-	if g.factor != 1 || g.hater.x != 1600 || g.hater.vx != wantVX {
+	if g.factor != 1 || g.hater.x < 1600 || g.hater.vx != wantVX {
 		t.Fatalf("unexpected hater reset: factor=%d x=%v vx=%v (want %v)", g.factor, g.hater.x, g.hater.vx, wantVX)
 	}
 }
@@ -33,27 +108,29 @@ func TestHaterFactorEscalatesOffScreen(t *testing.T) {
 func TestCoinHitMissAndRespawn(t *testing.T) {
 	g := newPlayingGame()
 	g.factor = 2
+	g.streak = 2 // two catches already in a row -> this one is worth 3x
 	g.coin.x = pinkieBaseX
 	g.coin.y = pinkieBaseY
 	g.coin.vx = 0
 	g.updateCoin()
-	if g.points != 3 || g.score != 3 || g.highScore != 3 || g.factor != 3 || g.coin.vy != roosterRiseVY {
-		t.Fatalf("unexpected coin hit state: points=%d score=%d high=%d factor=%d vy=%v",
-			g.points, g.score, g.highScore, g.factor, g.coin.vy)
+	wantScore := 3 * roosterScoreMult
+	if g.points != 3 || g.score != wantScore || g.highScore != wantScore || g.factor != 3 || g.coin.vy != roosterRiseVY || g.roundRoosterCount != 1 {
+		t.Fatalf("unexpected coin hit state: points=%d score=%d high=%d factor=%d vy=%v count=%d",
+			g.points, g.score, g.highScore, g.factor, g.coin.vy, g.roundRoosterCount)
 	}
 
 	g.coin = newCoin(3)
 	g.coin.y = -1001
 	g.coin.vy = -60
 	g.updateCoin()
-	if g.points != 3 || g.coin.x != 1600 || g.coin.vx != roosterBaseVX*2 {
+	if g.points != 3 || g.coin.x < 1600 || g.coin.vx != roosterBaseVX*2 {
 		t.Fatalf("unexpected top respawn: points=%d x=%v vx=%v", g.points, g.coin.x, g.coin.vx)
 	}
 
 	g.factor = 4
 	g.coin.x = -301
 	g.updateCoin()
-	if g.points != 0 || g.factor != 0 || g.score != 3 || g.coin.x != 1600 {
+	if g.points != 0 || g.factor != 0 || g.score != wantScore || g.coin.x < 1600 {
 		t.Fatalf("unexpected miss reset: points=%d factor=%d score=%d x=%v", g.points, g.factor, g.score, g.coin.x)
 	}
 
@@ -62,8 +139,9 @@ func TestCoinHitMissAndRespawn(t *testing.T) {
 	g.coin.y = pinkieBaseY
 	g.coin.vx = 0
 	g.updateCoin()
-	if g.score != 4 || g.points != 1 {
-		t.Fatalf("expected monotonic score=4 with streak points=1, got score=%d points=%d", g.score, g.points)
+	wantScore2 := wantScore + roosterScoreMult
+	if g.score != wantScore2 || g.points != 1 || g.roundRoosterCount != 2 {
+		t.Fatalf("expected monotonic score=%d with streak points=1, got score=%d points=%d count=%d", wantScore2, g.score, g.points, g.roundRoosterCount)
 	}
 }
 
@@ -96,6 +174,256 @@ func TestHitToGameOver(t *testing.T) {
 	}
 }
 
+func TestStickerWrapRepeatCountsSeenAndPiles(t *testing.T) {
+	g := newPlayingGame()
+	unhideAll(g)
+	props := worldParallax.props[0]
+	idx := -1
+	for i, p := range props {
+		if p.kind == propSign {
+			idx = i
+			break
+		}
+	}
+	place := func(sx float64) {
+		g.groundOffset = (props[idx].x - (sx + 180)) / layer9PropSpeed
+		g.updateStickers()
+	}
+	shoot := func() {
+		// Teleporting flips unrelated stickers that may share the letter; isolate the target.
+		for j := range g.stickers {
+			if j != idx {
+				g.stickers[j].flipped = false
+			}
+		}
+		if !g.tryShootSticker(g.stickers[idx].combo[0]) {
+			t.Fatalf("expected to shoot sign")
+		}
+	}
+	// First pass: appear on the right, flip in the trigger zone, get caught.
+	place(1200)
+	place(g.stickers[idx].flipTriggerX - 5)
+	shoot()
+	seenAfterFirst := g.roundSeenSigns
+	// Scroll it off to the left, then wrap it back in on the right as a fresh repeat.
+	place(-150)
+	place(-150 + parallaxSpan - 400) // wraps: sx jumps by most of the span
+	if g.stickers[idx].knocked || g.stickers[idx].flipped {
+		t.Fatalf("expected wrapped sticker to be fresh, got knocked=%v flipped=%v", g.stickers[idx].knocked, g.stickers[idx].flipped)
+	}
+	place(g.stickers[idx].flipTriggerX - 5)
+	// (Teleporting the scroll offset flips other signs too, so only require an increase.)
+	if !g.stickers[idx].flipped || g.roundSeenSigns <= seenAfterFirst {
+		t.Fatalf("expected repeat flip to count as seen again: %d -> %d", seenAfterFirst, g.roundSeenSigns)
+	}
+	shoot()
+	if g.roundSigns != 2 {
+		t.Fatalf("expected 2 signs caught, got %d", g.roundSigns)
+	}
+	// Both captures are the same sign: they share a pile key.
+	if k0, k1 := g.tallyStickerKey(0, 0), g.tallyStickerKey(0, 1); k0 == "" || k0 != k1 {
+		t.Fatalf("expected matching pile keys, got %q vs %q", k0, k1)
+	}
+}
+
+func TestRoosterSeenCountsOncePerPass(t *testing.T) {
+	g := newPlayingGame()
+	for i := 0; i < 120; i++ {
+		g.frames++
+		g.updateCoin()
+	}
+	if g.roundRoosterSeen != 1 {
+		t.Fatalf("expected 1 rooster seen after it flies on screen, got %d", g.roundRoosterSeen)
+	}
+	g.respawnCoin(0)
+	// Respawn now includes a random pause (up to ~2.6s at L1), so allow time for it to arrive.
+	for i := 0; i < 300; i++ {
+		g.frames++
+		g.updateCoin()
+	}
+	if g.roundRoosterSeen != 2 {
+		t.Fatalf("expected 2 roosters seen after second pass, got %d", g.roundRoosterSeen)
+	}
+}
+
+func TestExtraSpawnsRampAndStayFair(t *testing.T) {
+	if pg, pr, n := extraSpawnChance(1); pg != 0 || pr != 0 || n != 0 {
+		t.Fatalf("L1 should have no extras, got %v %v %d", pg, pr, n)
+	}
+	prev := 0.0
+	for lv := 2; lv <= 7; lv++ {
+		pg, _, _ := extraSpawnChance(lv)
+		if pg <= prev {
+			t.Fatalf("goat chance should rise each level: L%d %v <= %v", lv, pg, prev)
+		}
+		prev = pg
+	}
+
+	// Simulate L7 goats only (donkey ignored) with forced extra spawns; gaps must never sit in the
+	// unjumpable band (wider than a pair, tighter than safe) once goats are on screen.
+	g := newPlayingGame()
+	g.level = 7
+	safe := g.safeGoatGap()
+	for f := 0; f < 60*60; f++ {
+		g.frames++
+		g.updateHater()
+		g.updateExtras()
+		if f%90 == 0 && len(g.extraGoats) < 2 {
+			g.spawnExtraGoat()
+		}
+		xs := g.goatXs(-2)
+		for a := 0; a < len(xs); a++ {
+			for b := a + 1; b < len(xs); b++ {
+				if xs[a] > worldW || xs[b] > worldW || xs[a] < 0 || xs[b] < 0 {
+					continue
+				}
+				d := math.Abs(xs[a] - xs[b])
+				if d > goatPairMax+40 && d < safe*0.8 {
+					t.Fatalf("frame %d: unjumpable goat gap %.0f (pair<=%.0f, safe>=%.0f)", f, d, goatPairMax, safe)
+				}
+			}
+		}
+	}
+}
+
+func TestRoosterValueOnlyRisesWithStreak(t *testing.T) {
+	g := newPlayingGame()
+	v0 := g.roosterValue()
+	// Goats passing (factor rising) must not change the displayed rooster prize.
+	g.hater.x = -301
+	g.updateHater()
+	g.hater.x = -301
+	g.updateHater()
+	if g.factor != 2 || g.roosterValue() != v0 {
+		t.Fatalf("rooster value changed without a catch: factor=%d value=%d (was %d)", g.factor, g.roosterValue(), v0)
+	}
+	// A catch raises it; a miss resets it.
+	g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+	g.updateCoin()
+	if g.roosterValue() != v0+roosterScoreMult {
+		t.Fatalf("expected value %d after catch, got %d", v0+roosterScoreMult, g.roosterValue())
+	}
+	g.respawnCoin(0)
+	g.coin.x, g.coinBaseX = -301, -301
+	g.updateCoin()
+	if g.roosterValue() != v0 {
+		t.Fatalf("expected value reset to %d after miss, got %d", v0, g.roosterValue())
+	}
+	// Two more catches after the miss form a second run; the tally bundles by run.
+	for i := 0; i < 2; i++ {
+		g.respawnCoin(0)
+		g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+		g.updateCoin()
+	}
+	if k0, k1, k2 := g.tallyStickerKey(4, 0), g.tallyStickerKey(4, 1), g.tallyStickerKey(4, 2); k0 == k1 || k1 != k2 {
+		t.Fatalf("expected runs [A][B B], got keys %q %q %q", k0, k1, k2)
+	}
+}
+
+func TestPileShapesArePyramids(t *testing.T) {
+	cases := []struct{ n, r, rows int }{{1, 1, 1}, {2, 2, 1}, {3, 2, 2}, {4, 3, 2}, {6, 3, 3}, {7, 4, 2}}
+	for _, c := range cases {
+		r, rows, sc := pileShape(c.n)
+		if r != c.r || rows != c.rows {
+			t.Fatalf("pileShape(%d) = r%d rows%d, want r%d rows%d", c.n, r, rows, c.r, c.rows)
+		}
+		if c.n > 1 && sc >= 1 {
+			t.Fatalf("pileShape(%d) should shrink items, sc=%v", c.n, sc)
+		}
+	}
+	// Every item in a pile gets a distinct position, and the top sits above the bottom.
+	for n := 2; n <= 10; n++ {
+		seen := map[[2]int]bool{}
+		_, yBottom, _ := pileOffset(n, 0)
+		_, yTop, _ := pileOffset(n, n-1)
+		for j := 0; j < n; j++ {
+			dx, dy, _ := pileOffset(n, j)
+			key := [2]int{int(math.Round(dx * 10)), int(math.Round(dy * 10))}
+			if seen[key] {
+				t.Fatalf("pile n=%d item %d overlaps exactly at %v", n, j, key)
+			}
+			seen[key] = true
+		}
+		if n >= 3 && yTop >= yBottom {
+			t.Fatalf("pile n=%d top (y=%.1f) should be above bottom (y=%.1f)", n, yTop, yBottom)
+		}
+	}
+}
+
+func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		g := newPlayingGame()
+		if g.life.spawnAt < 12 || g.life.spawnAt > 25 {
+			t.Fatalf("life token spawn second %d outside [12,25]", g.life.spawnAt)
+		}
+	}
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt - 1
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("life token should not appear before its second")
+	}
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	if !g.life.active {
+		t.Fatalf("life token should appear at second %d", g.life.spawnAt)
+	}
+	// Still offscreen right: letters are not accepted yet.
+	if g.tryShootLifeToken(g.life.combo[0]) {
+		t.Fatalf("offscreen life token should not accept letters")
+	}
+	g.life.x = 640
+	c := g.life.combo
+	// Out-of-order letter does nothing.
+	if g.tryShootLifeToken(c[1]) {
+		t.Fatalf("second letter first should not register")
+	}
+	lives := g.lives
+	for i := 0; i < 3; i++ {
+		if !g.tryShootLifeToken(c[i]) {
+			t.Fatalf("expected letter %d (%q) to register", i, c[i])
+		}
+	}
+	if g.lives != lives+1 || g.life.active || !g.life.done {
+		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v", g.lives, g.life.active, g.life.done)
+	}
+	// Only once per level.
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("life token must not reappear in the same level")
+	}
+	if len(buildOneUpSFX()) == 0 {
+		t.Fatalf("one-up SFX empty")
+	}
+}
+
+func TestHitResumesLevelClock(t *testing.T) {
+	g := newPlayingGame()
+	g.lives = 3
+	g.seconds = 17
+	g.frames = 17*60 + 23
+	g.roundSigns = 2
+	g.hater = newHater(0)
+	g.hater.x = pinkieBaseX
+	g.hater.y = pinkieBaseY
+	g.checkHaterCollision()
+	if g.phase != phaseHit {
+		t.Fatalf("expected phaseHit, got %v", g.phase)
+	}
+	for i := 0; i < transitionTick+5 && g.phase == phaseHit; i++ {
+		g.updateHit()
+	}
+	if g.phase != phasePlaying || g.lives != 2 {
+		t.Fatalf("expected playing with 2 lives, got phase=%v lives=%d", g.phase, g.lives)
+	}
+	if g.seconds != 17 || g.frames != 17*60+23 || g.roundSigns != 2 {
+		t.Fatalf("expected clock & round progress preserved, got seconds=%d frames=%d signs=%d", g.seconds, g.frames, g.roundSigns)
+	}
+	if g.hater.x < 1600 {
+		t.Fatalf("expected goat respawned offscreen, got x=%v", g.hater.x)
+	}
+}
+
 func TestLevelClearAdvancesLevel(t *testing.T) {
 	g := newPlayingGame()
 	for i := 0; i < levelSeconds*60; i++ {
@@ -110,8 +438,139 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 	for i := 0; i < levelClearTicks+5 && g.phase == phaseLevelClear; i++ {
 		g.updateLevelClear()
 	}
+	if g.phase != phaseLevelTally {
+		t.Fatalf("expected phaseLevelTally after level clear, got phase=%v level=%d", g.phase, g.level)
+	}
+	// Tally waits at least 12 ticks before accepting Space/Click/Enter;
+	// first press skips straight to summary (row 5), second advances to next level.
+	for i := 0; i < 12; i++ {
+		g.updateLevelTally(false)
+	}
+	g.updateLevelTally(true)
+	if g.phase != phaseLevelTally || g.tallyRow != 5 {
+		t.Fatalf("expected skip to tally summary (row 5), got phase=%v row=%d", g.phase, g.tallyRow)
+	}
+	g.updateLevelTally(true)
 	if g.phase != phasePlaying || g.level != 2 {
-		t.Fatalf("expected level 2 playing, got phase=%v level=%d", g.phase, g.level)
+		t.Fatalf("expected level 2 playing after tally confirm, got phase=%v level=%d", g.phase, g.level)
+	}
+}
+
+func TestStickerShootingGoldenComboAndTally(t *testing.T) {
+	// Triangular scoring: 0, 1, 3, 6, 10
+	wants := []int{0, 1, 3, 6, 10}
+	for n, want := range wants {
+		if got := collectionPoints(n); got != want {
+			t.Fatalf("collectionPoints(%d) = %d, want %d", n, got, want)
+		}
+	}
+
+	g := newPlayingGame()
+	unhideAll(g)
+	props := worldParallax.props[0]
+	// Verify visually-checked character/face sticker (l1_fg_03) is classified as NATURE (propPerson), not propObject.
+	foundFace := false
+	for _, p := range props {
+		if p.spriteName == "l1_fg_03" {
+			foundFace = true
+			if p.kind != propPerson {
+				t.Fatalf("expected l1_fg_03 (kid face) to be classified as propPerson (NATURE), got %v", p.kind)
+			}
+		}
+	}
+	if !foundFace {
+		t.Fatalf("expected l1_fg_03 in L1 props")
+	}
+
+	// Golden 2-key objects start disabled until a rooster is hit.
+	for i := range g.stickers {
+		if g.stickers[i].isGolden {
+			t.Fatalf("expected no golden objects enabled before first rooster hit (idx=%d)", i)
+		}
+	}
+	if !g.enableNextGoldenSticker() {
+		t.Fatalf("expected enableNextGoldenSticker to unlock a golden object")
+	}
+
+	// Find one normal sign and the newly unlocked golden 2-letter object.
+	signIdx, goldIdx := -1, -1
+	for i, p := range props {
+		if p.kind == propSign && signIdx < 0 {
+			signIdx = i
+		}
+		if g.stickers[i].isGolden {
+			goldIdx = i
+		}
+	}
+	if signIdx < 0 || goldIdx < 0 {
+		t.Fatalf("expected both sign (%d) and golden object (%d) in L1", signIdx, goldIdx)
+	}
+
+	// Move sign into [worldW/3, 2*worldW/3] trigger zone and verify flip-up.
+	targetSX := g.stickers[signIdx].flipTriggerX - 10
+	g.groundOffset = (props[signIdx].x - (targetSX + 180)) / layer9PropSpeed
+	g.updateStickers()
+	if !g.stickers[signIdx].flipped {
+		t.Fatalf("expected sign sticker to flip up at sx=%.1f (trigger=%.1f)", targetSX, g.stickers[signIdx].flipTriggerX)
+	}
+	// Tally "SEEN" counts only stickers that actually flipped up on screen (not the whole level deck).
+	if s, n, o := g.seenCategoryCounts(); s < 1 || s+n+o > 6 {
+		t.Fatalf("expected seen counts limited to on-screen flips, got signs=%d nature=%d objects=%d", s, n, o)
+	}
+
+	// Shoot the sign with its assigned letter -> knocks down with spin, increments roundSigns, emits "ping".
+	g.events = g.events[:0]
+	signKey := g.stickers[signIdx].combo[0]
+	if !g.tryShootSticker(signKey) {
+		t.Fatalf("expected tryShootSticker(%q) to hit sign", signKey)
+	}
+	if !g.stickers[signIdx].knocked || g.roundSigns != 1 || len(g.roundSignProps) != 1 {
+		t.Fatalf("expected knocked=true roundSigns=1 len=1, got knocked=%v signs=%d props=%d", g.stickers[signIdx].knocked, g.roundSigns, len(g.roundSignProps))
+	}
+	if len(g.events) == 0 || g.events[0] != "ping_0_"+string(byte('0'+letterScaleDegree(signKey))) {
+		t.Fatalf("expected sign scale-tone ping event, got %v", g.events)
+	}
+
+	// Move golden object into view and flip it up; require BOTH letters in order.
+	g.stickers[goldIdx].flipped = true
+	g.stickers[goldIdx].knocked = false
+	g.stickers[goldIdx].comboHit = 0
+	g.groundOffset = (props[goldIdx].x - (600 + 180)) / layer9PropSpeed
+	c1, c2 := g.stickers[goldIdx].combo[0], g.stickers[goldIdx].combo[1]
+
+	// First wrong order should not complete it.
+	g.events = g.events[:0]
+	if g.tryShootSticker(c2) && g.stickers[goldIdx].knocked {
+		t.Fatalf("golden object should not knock down on second letter alone")
+	}
+	// First correct letter advances comboHit to 1 and emits "ping".
+	g.events = g.events[:0]
+	if !g.tryShootSticker(c1) {
+		t.Fatalf("expected golden first letter %q to register", c1)
+	}
+	if g.stickers[goldIdx].comboHit != 1 || g.stickers[goldIdx].knocked {
+		t.Fatalf("expected comboHit=1 knocked=false, got hit=%d knocked=%v", g.stickers[goldIdx].comboHit, g.stickers[goldIdx].knocked)
+	}
+	// Second correct letter completes combo, knocks down, sets roundGolden, emits "ping_gold".
+	g.events = g.events[:0]
+	if !g.tryShootSticker(c2) {
+		t.Fatalf("expected golden second letter %q to complete combo", c2)
+	}
+	if !g.stickers[goldIdx].knocked || !g.roundGolden || g.roundGoldenCount != 1 || len(g.roundGoldenProps) != 1 {
+		t.Fatalf("expected golden knocked=true count=1 len=1, got knocked=%v count=%d len=%d", g.stickers[goldIdx].knocked, g.roundGoldenCount, len(g.roundGoldenProps))
+	}
+	if len(g.events) == 0 || !strings.HasPrefix(g.events[0], "ping_gold_") {
+		t.Fatalf("expected ping_gold_<d1>_<d2> event, got %v", g.events)
+	}
+
+	// Verify tally scoring & idempotency: 1 sign (1) + 0 nature (0) + 0 objects (0) + 1 golden (5) = 6.
+	bonus := g.applyRoundStickerScore()
+	if bonus != 6 || g.score != 6 {
+		t.Fatalf("expected bonus=6 score=6, got bonus=%d score=%d", bonus, g.score)
+	}
+	g.applyRoundStickerScore()
+	if g.score != 6 {
+		t.Fatalf("expected idempotent applyRoundStickerScore(), got score=%d", g.score)
 	}
 }
 
@@ -275,6 +734,48 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 	g.updateCoin()
 	if g.classicFlip || g.goatScale <= 1.0 {
 		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}
+
+func TestFinalLevelRoosterVariesAndStaysVisibleInCatchZone(t *testing.T) {
+	// Fly several full L7 passes; the rooster must never be invisible inside the catch zone.
+	paths := make([][]float64, 0, 4)
+	for pass := 0; pass < 4; pass++ {
+		g := newPlayingGame()
+		g.level = 7
+		g.respawnCoin(0)
+		ys := []float64{}
+		for i := 0; i < 600 && g.coin.x > -300; i++ {
+			g.frames++
+			g.updateCoin()
+			if g.coinCaught {
+				break
+			}
+			if inCatchZone(g.coin.x) && g.coinAlpha < 0.35 && g.coin.x < pinkieBaseX+300 {
+				t.Fatalf("pass %d: rooster invisible (alpha=%.2f) in catch zone at x=%.1f", pass, g.coinAlpha, g.coin.x)
+			}
+			if i%10 == 0 {
+				ys = append(ys, g.coin.y)
+			}
+		}
+		paths = append(paths, ys)
+	}
+	// At least two passes must differ meaningfully in their vertical trajectory.
+	differs := false
+	for p := 1; p < len(paths) && !differs; p++ {
+		n := len(paths[0])
+		if len(paths[p]) < n {
+			n = len(paths[p])
+		}
+		for i := 0; i < n; i++ {
+			if math.Abs(paths[0][i]-paths[p][i]) > 25 {
+				differs = true
+				break
+			}
+		}
+	}
+	if !differs {
+		t.Fatalf("expected randomized L7 rooster paths across passes, all were identical")
 	}
 }
 

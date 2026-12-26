@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"math/rand"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -41,6 +42,7 @@ type propKind int
 const (
 	propSign propKind = iota
 	propPerson
+	propObject
 )
 
 type sceneProp struct {
@@ -209,6 +211,63 @@ type parallaxWorld struct {
 	props [7][]sceneProp
 }
 
+// _fg_ sprites verified visually to depict people, characters, faces, or animals (classified under NATURE).
+var natureFGSet = map[string]bool{
+	// L1 Folk
+	"l1_fg_01": true, "l1_fg_02": true, "l1_fg_03": true, "l1_fg_04": true,
+	"l1_fg_05": true, "l1_fg_06": true, "l1_fg_07": true, "l1_fg_08": true,
+	"l1_fg_09": true, "l1_fg_10": true, "l1_fg_11": true, "l1_fg_12": true,
+	"l1_fg_13": true, "l1_fg_14": true,
+	// L2 Synth
+	"l2_fg_01": true, "l2_fg_02": true, "l2_fg_03": true, "l2_fg_04": true,
+	"l2_fg_05": true, "l2_fg_06": true, "l2_fg_07": true, "l2_fg_08": true,
+	"l2_fg_20": true, "l2_fg_21": true,
+	// L3 GoldRush
+	"l3_fg_01": true, "l3_fg_02": true, "l3_fg_03": true, "l3_fg_04": true,
+	"l3_fg_05": true, "l3_fg_06": true, "l3_fg_07": true, "l3_fg_08": true,
+	"l3_fg_09": true,
+	// L4 Original / Psychedelic
+	"l4_fg_01": true, "l4_fg_02": true, "l4_fg_03": true, "l4_fg_04": true,
+	"l4_fg_05": true, "l4_fg_06": true, "l4_fg_07": true, "l4_fg_08": true,
+	"l4_fg_25": true,
+	// L5 Ragtime
+	"l5_fg_01": true, "l5_fg_02": true, "l5_fg_03": true, "l5_fg_04": true,
+	"l5_fg_05": true, "l5_fg_06": true, "l5_fg_07": true, "l5_fg_08": true,
+	"l5_fg_09": true,
+	// L6 FiddleHyb / Forest
+	"l6_fg_01": true, "l6_fg_02": true, "l6_fg_03": true, "l6_fg_04": true,
+	"l6_fg_05": true, "l6_fg_06": true, "l6_fg_07": true, "l6_fg_08": true,
+	"l6_fg_09": true, "l6_fg_10": true, "l6_fg_11": true, "l6_fg_12": true,
+	"l6_fg_25": true,
+	// L7 Polka / Alpine
+	"l7_fg_01": true, "l7_fg_02": true, "l7_fg_03": true, "l7_fg_04": true,
+	"l7_fg_05": true, "l7_fg_06": true, "l7_fg_07": true, "l7_fg_08": true,
+	"l7_fg_09": true, "l7_fg_10": true, "l7_fg_11": true, "l7_fg_12": true,
+}
+
+func levelCategoryCounts(lv int) (signs, nature, objects int) {
+	if lv < 0 || lv >= len(worldParallax.props) {
+		return 0, 0, 0
+	}
+	for _, p := range worldParallax.props[lv] {
+		switch p.kind {
+		case propSign:
+			signs++
+		case propPerson:
+			nature++
+		default:
+			objects++
+		}
+	}
+	return signs, nature, objects
+}
+
+// seenCategoryCounts returns how many stickers flipped up on screen this round, per category
+// (each flip counts, so stickers that come around again after the scene wraps count again).
+func (g *game) seenCategoryCounts() (signs, nature, objects int) {
+	return g.roundSeenSigns, g.roundSeenNature, g.roundSeenObjects
+}
+
 func newParallaxWorld() *parallaxWorld {
 	pw := &parallaxWorld{}
 	for lv := 0; lv < 7; lv++ {
@@ -218,8 +277,12 @@ func newParallaxWorld() *parallaxWorld {
 
 		deck := make([]sceneProp, 0, len(stickers)+len(pal.signs))
 		for _, key := range stickers {
+			kind := propObject
+			if !strings.Contains(key, "_fg_") || natureFGSet[key] {
+				kind = propPerson // NATURE (people, faces, characters, animals)
+			}
 			deck = append(deck, sceneProp{
-				kind:       propPerson,
+				kind:       kind,
 				spriteName: key,
 				scale:      0.88 + rng.Float64()*0.18,
 			})
@@ -591,24 +654,367 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	}
 
 	// Layer 9 (0.96x): 28 unique foreground stickers + 12 unique tilted multi-font wooden signs (zero repeats).
-	for _, p := range props {
+	// Each sticker flips up between 1/3 and 2/3 across the screen with a shootable A-Z letter (or 2-letter golden combo).
+	for i, p := range props {
 		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180 + ox
-		if sx < -220 || sx > worldW+220 {
+		if sx < -240 || sx > worldW+240 {
 			continue
 		}
+		var st *stickerState
+		if i < len(g.stickers) {
+			st = &g.stickers[i]
+			if st.hidden {
+				continue
+			}
+		}
+		drawX := sx
+		drawY := layer9BaseY + oy
+		scaleY := 1.0
+		rot := 0.0
+		if st != nil {
+			if st.knocked {
+				drawX += st.knockX
+				drawY += st.knockY
+				rot = st.knockRot
+				if drawY > worldH+260 {
+					continue
+				}
+			} else if st.flipped {
+				// Elastic flip-up scale: 0.15 -> overshoot 1.12 -> settle 1.0
+				a := st.flipAnim
+				if a < 0.7 {
+					scaleY = 0.15 + (a/0.7)*0.97
+				} else {
+					scaleY = 1.12 - ((a-0.7)/0.3)*0.12
+				}
+			} else {
+				// Flat/unflipped sticker lying low before reaching its flip trigger
+				scaleY = 0.20
+			}
+		}
+
+		// Golden object glowing yellow aura (instead of white) when flipped up.
+		if st != nil && st.isGolden && st.flipped && !st.knocked {
+			pulse := float32(0.75 + 0.25*math.Sin(float64(g.frames)*0.22))
+			vector.DrawFilledCircle(screen, float32(drawX), float32(drawY-56), 62*pulse, color.RGBA{255, 224, 48, 75}, true)
+			vector.DrawFilledCircle(screen, float32(drawX), float32(drawY-56), 44*pulse, color.RGBA{255, 244, 110, 120}, true)
+		}
+
 		if p.kind == propSign {
-			drawWoodenSign(screen, g.signFace(p.fontIdx), p, sx, layer9BaseY+oy)
-			continue
+			drawWoodenSignTransformed(screen, g.signFace(p.fontIdx), p, drawX, drawY, scaleY, rot)
+		} else {
+			var img *ebiten.Image
+			if layers != nil && layers.props != nil {
+				img = layers.props[p.spriteName]
+			}
+			if img == nil && g.assets != nil && g.assets.props != nil {
+				img = g.assets.props[p.spriteName]
+			}
+			g.drawPropSpriteTransformed(screen, img, drawX, drawY, p.scale, scaleY, rot)
 		}
-		var img *ebiten.Image
-		if layers != nil && layers.props != nil {
-			img = layers.props[p.spriteName]
+
+		// Draw letter target badge above flipped-up, un-knocked stickers.
+		if st != nil && st.flipped && !st.knocked && st.flipAnim >= 0.35 {
+			g.drawStickerTargetBadge(screen, drawX, drawY-118, st)
 		}
-		if img == nil && g.assets != nil && g.assets.props != nil {
-			img = g.assets.props[p.spriteName]
-		}
-		g.drawPropSprite(screen, img, sx, layer9BaseY+oy, p.scale)
 	}
 	g.drawLevelAtmosphere(screen, lv, ox, oy)
 	// Layer 10 (drawn next by game.Draw): donkey, goat, rooster, HUD & countdown.
+}
+
+func (g *game) initLevelStickers() {
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	rng := rand.New(rand.NewSource(int64(7919 + g.level*313 + g.score*17)))
+	g.stickers = make([]stickerState, len(props))
+
+	for i := range props {
+		// Flip up between 1/3 (426) and 2/3 (853) of the way across the 1280px screen.
+		// Golden 2-key objects start disabled and unlock each time the player hits a rooster.
+		triggerX := float64(worldW)/3.0 + rng.Float64()*(float64(worldW)/3.0)
+		c1 := byte('A' + rng.Intn(26))
+		c2 := byte('A' + rng.Intn(26))
+		for c2 == c1 {
+			c2 = byte('A' + rng.Intn(26))
+		}
+		g.stickers[i] = stickerState{
+			flipTriggerX: triggerX,
+			combo:        [2]byte{c1, c2},
+		}
+		// Anything already on screen at round start is hidden, so every target scrolls in from the
+		// right edge and the player has time to settle in before the first flip.
+		sx := wrapPos(props[i].x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		g.stickers[i].lastSX = sx
+		g.stickers[i].seenOnce = true
+		g.stickers[i].hidden = sx < worldW+80
+	}
+}
+
+// enableNextGoldenSticker unlocks the next upcoming unflipped object as a glowing 2-letter golden key.
+func (g *game) enableNextGoldenSticker() bool {
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		return false
+	}
+	bestIdx := -1
+	bestX := math.MaxFloat64
+	fallbackIdx := -1
+	for i, p := range props {
+		st := &g.stickers[i]
+		if p.kind != propObject || st.isGolden || st.knocked || st.hidden {
+			continue
+		}
+		if fallbackIdx < 0 {
+			fallbackIdx = i
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if !st.flipped && sx > 260 && sx < bestX {
+			bestX = sx
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		bestIdx = fallbackIdx
+	}
+	if bestIdx < 0 {
+		return false
+	}
+	g.stickers[bestIdx].isGolden = true
+	g.stickers[bestIdx].comboHit = 0
+	g.roundGoldenUnlocked++
+	return true
+}
+
+func (g *game) updateStickers() {
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		g.initLevelStickers()
+	}
+	for i, p := range props {
+		st := &g.stickers[i]
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		// Scene wrapped: this sticker re-enters from the right as a fresh, catchable repeat.
+		if st.seenOnce && sx > st.lastSX+parallaxSpan/2 {
+			combo, trig := st.combo, st.flipTriggerX
+			golden := st.isGolden && !st.knocked // keep an uncaught unlocked gold key
+			*st = stickerState{flipTriggerX: trig, combo: combo, isGolden: golden}
+		}
+		st.lastSX = sx
+		st.seenOnce = true
+		if st.hidden {
+			continue
+		}
+		if st.knocked {
+			st.knockX += st.knockVX * stepSec
+			st.knockY += st.knockVY * stepSec
+			st.knockVY += 1450.0 * stepSec
+			st.knockRot += st.knockSpin * stepSec
+			continue
+		}
+		if !st.flipped && sx <= st.flipTriggerX && sx >= 80 {
+			st.flipped = true
+			st.flipAnim = 0
+			switch p.kind {
+			case propSign:
+				g.roundSeenSigns++
+			case propPerson:
+				g.roundSeenNature++
+			default:
+				g.roundSeenObjects++
+			}
+		}
+		if st.flipped && st.flipAnim < 1.0 {
+			st.flipAnim += stepSec * 5.5
+			if st.flipAnim > 1.0 {
+				st.flipAnim = 1.0
+			}
+		}
+	}
+}
+
+func (g *game) tryShootSticker(ch byte) bool {
+	if g.classicFlip {
+		return false
+	}
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		return false
+	}
+
+	bestIdx := -1
+	bestX := math.MaxFloat64
+	for i, p := range props {
+		st := &g.stickers[i]
+		if !st.flipped || st.knocked {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if sx < -20 || sx > worldW+20 {
+			continue
+		}
+		var target byte
+		if st.isGolden {
+			if st.comboHit >= 2 {
+				continue
+			}
+			target = st.combo[st.comboHit]
+		} else {
+			target = st.combo[0]
+		}
+		if target == ch && sx < bestX {
+			bestX = sx
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		return false
+	}
+
+	st := &g.stickers[bestIdx]
+	p := props[bestIdx]
+	deg := byte('0' + letterScaleDegree(ch))
+	if st.isGolden {
+		st.comboHit++
+		if st.comboHit < 2 {
+			g.events = append(g.events, "ping_1_"+string(deg))
+			return true
+		}
+		// Completed 2-letter golden combo!
+		st.knocked = true
+		st.knockVX = 110
+		st.knockVY = -520
+		st.knockSpin = 11.5
+		g.roundGolden = true
+		g.roundGoldenCount++
+		g.roundGoldenProps = append(g.roundGoldenProps, p)
+		d1 := byte('0' + letterScaleDegree(st.combo[0]))
+		g.events = append(g.events, "ping_gold_"+string(d1)+"_"+string(deg))
+		return true
+	}
+
+	// Normal 1-letter sticker shot: knock down with a spin + ping!
+	st.knocked = true
+	st.knockVX = 90
+	st.knockVY = -460
+	st.knockSpin = 9.5
+	if bestIdx%2 == 1 {
+		st.knockVX = -90
+		st.knockSpin = -9.5
+	}
+	timbre := byte('2')
+	switch p.kind {
+	case propSign:
+		g.roundSigns++
+		g.roundSignProps = append(g.roundSignProps, p)
+		timbre = '0'
+	case propPerson:
+		g.roundPeople++
+		g.roundPeopleProps = append(g.roundPeopleProps, p)
+		timbre = '1'
+	default:
+		g.roundObjects++
+		g.roundObjectProps = append(g.roundObjectProps, p)
+	}
+	g.events = append(g.events, "ping_"+string(timbre)+"_"+string(deg))
+	return true
+}
+
+func (g *game) drawStickerTargetBadge(screen *ebiten.Image, cx, cy float64, st *stickerState) {
+	face := g.labelFace()
+	if st.isGolden {
+		// Two-letter glowing yellow combo pill.
+		bw, bh := float32(68), float32(34)
+		x0, y0 := float32(cx)-bw/2, float32(cy)-bh/2
+		vector.DrawFilledRect(screen, x0-3, y0-3, bw+6, bh+6, color.RGBA{255, 224, 48, 220}, false)
+		vector.DrawFilledRect(screen, x0, y0, bw, bh, color.RGBA{36, 28, 12, 240}, false)
+		c1Clr := color.Color(color.RGBA{255, 232, 72, 255})
+		if st.comboHit >= 1 {
+			c1Clr = color.RGBA{112, 230, 128, 255}
+		}
+		drawCenteredText(screen, face, string(st.combo[0]), cx-15, cy, c1Clr)
+		drawCenteredText(screen, face, string(st.combo[1]), cx+15, cy, color.RGBA{255, 232, 72, 255})
+		return
+	}
+	r := float32(17)
+	vector.DrawFilledCircle(screen, float32(cx), float32(cy), r+3, inkColor, true)
+	vector.DrawFilledCircle(screen, float32(cx), float32(cy), r, color.White, true)
+	drawCenteredText(screen, face, string(st.combo[0]), cx, cy, inkColor)
+}
+
+func drawWoodenSignTransformed(screen *ebiten.Image, face *text.GoTextFace, p sceneProp, cx, baseY, scaleY, extraRot float64) {
+	sc := p.scale
+	postH := float32(62 * sc * scaleY)
+	vector.DrawFilledRect(screen, float32(cx)-4, float32(baseY)-postH, 8, postH, color.RGBA{96, 66, 42, 255}, false)
+	var w, h float64
+	if face != nil {
+		w, h = text.Measure(p.text, face, 0)
+	} else {
+		w, h = float64(len(p.text)*8), 14
+	}
+	bw := int(math.Max(72, w+26))
+	bh := int(h + 16)
+	st := signStyles[p.styleIdx%len(signStyles)]
+
+	board := ebiten.NewImage(bw+8, bh+8)
+	vector.DrawFilledRect(board, 1, 1, float32(bw+6), float32(bh+6), inkColor, false)
+	vector.DrawFilledRect(board, 4, 4, float32(bw), float32(bh), st.frame, false)
+	vector.DrawFilledRect(board, 7, 7, float32(bw-6), float32(bh-6), st.inner, false)
+	for _, nx := range [2]float32{10, float32(bw - 2)} {
+		for _, ny := range [2]float32{10, float32(bh - 2)} {
+			vector.DrawFilledCircle(board, nx, ny, 2, inkColor, true)
+		}
+	}
+	drawCenteredText(board, face, p.text, float64(bw+8)/2, float64(bh+8)/2, st.fg)
+
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-float64(bw+8)/2, -float64(bh+8)/2)
+	op.GeoM.Scale(1.0, scaleY)
+	op.GeoM.Rotate(p.angle + extraRot)
+	op.GeoM.Translate(cx, baseY-float64(postH))
+	screen.DrawImage(board, op)
+}
+
+func (g *game) drawPropSpriteTransformed(screen, img *ebiten.Image, sx, baseY, sc, scaleY, rot float64) bool {
+	if img == nil {
+		return false
+	}
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	sop := &ebiten.DrawImageOptions{}
+	sop.Filter = ebiten.FilterLinear
+	sop.ColorScale.Scale(0, 0, 0, 0.34)
+	sop.GeoM.Translate(-w/2, -h)
+	sop.GeoM.Scale(sc, sc*scaleY)
+	if rot != 0 {
+		sop.GeoM.Rotate(rot)
+	}
+	sop.GeoM.Translate(sx-6, baseY+5)
+	screen.DrawImage(img, sop)
+
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-w/2, -h)
+	op.GeoM.Scale(sc, sc*scaleY)
+	if rot != 0 {
+		op.GeoM.Rotate(rot)
+	}
+	op.GeoM.Translate(sx, baseY)
+	screen.DrawImage(img, op)
+	return true
 }

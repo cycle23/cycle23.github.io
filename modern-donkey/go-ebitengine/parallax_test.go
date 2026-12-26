@@ -24,7 +24,7 @@ func TestParallaxWorldCoverage(t *testing.T) {
 		seenSprites := make(map[string]bool)
 		seenSigns := make(map[string]bool)
 		for _, p := range worldParallax.props[lv] {
-			if p.kind == propPerson {
+			if p.kind == propPerson || p.kind == propObject {
 				if seenSprites[p.spriteName] {
 					t.Fatalf("level %d repeated Layer 9 sticker %q", lv+1, p.spriteName)
 				}

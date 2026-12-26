@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -13,16 +14,29 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
-	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+	// During active play, all alpha keys (A-Z) are reserved strictly for shooting flipped-up stickers.
+	if g.phase == phasePlaying {
+		for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
+			if inpututil.IsKeyJustPressed(k) {
+				ch := byte('A' + (k - ebiten.KeyA))
+				if !g.tryShootLifeToken(ch) {
+					g.tryShootSticker(ch)
+				}
+			}
+		}
+	}
+
+	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
+	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		g.sound.toggleMute()
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyComma) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyMinus) {
 		g.sound.adjustVolume(-0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyPeriod) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyN) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+	if inpututil.IsKeyJustPressed(ebiten.Key1) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -84,6 +98,8 @@ func (g *game) Update() error {
 	switch g.phase {
 	case phaseLevelClear:
 		g.updateLevelClear()
+	case phaseLevelTally:
+		g.updateLevelTally(jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter))
 	case phaseHit:
 		g.updateHit()
 	case phasePlaying:
@@ -110,11 +126,65 @@ func isJumpHeld() bool {
 		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 }
 
+func (g *game) applyRoundStickerScore() int {
+	bonus := collectionPoints(g.roundSigns) + collectionPoints(g.roundPeople) + collectionPoints(g.roundObjects) + g.roundGoldenCount*5
+	if !g.roundBonusApplied {
+		g.roundBonusApplied = true
+		g.score += bonus
+		if g.score > g.highScore {
+			g.highScore = g.score
+			saveHighScore(g.highScore)
+		}
+	}
+	return bonus
+}
+
 func (g *game) updateLevelClear() {
 	g.frames++
 	g.groundOffset += ambientSpeed * stepSec
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
+		g.applyRoundStickerScore()
+		g.phase = phaseLevelTally
+		g.tallyTicks = 0
+		g.tallyRow = 0
+		g.tallyRowTicks = 0
+		g.tallyStep = 0
+	}
+}
+
+func (g *game) tallyRowCount(row int) int {
+	switch row {
+	case 0:
+		return g.roundSigns
+	case 1:
+		return g.roundPeople
+	case 2:
+		return g.roundObjects
+	case 3:
+		return g.roundGoldenCount
+	case 4:
+		return g.roundRoosterCount
+	default:
+		return 0
+	}
+}
+
+func (g *game) updateLevelTally(advancePressed bool) {
+	g.frames++
+	g.tallyTicks++
+	g.tallyRowTicks++
+	g.groundOffset += ambientSpeed * stepSec
+
+	if advancePressed && g.tallyTicks >= 12 {
+		if g.tallyRow < 5 {
+			// First press skips straight to the finished tally summary.
+			g.tallyRow = 5
+			g.tallyRowTicks = 0
+			g.tallyStep = 0
+			g.events = append(g.events, "tally_done")
+			return
+		}
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -122,6 +192,34 @@ func (g *game) updateLevelClear() {
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
+		return
+	}
+
+	if g.tallyRow >= 5 {
+		return
+	}
+
+	rowCount := g.tallyRowCount(g.tallyRow)
+	const stepInterval = 9
+	const rowHold = 16
+	if g.tallyStep < rowCount && g.tallyRowTicks >= (g.tallyStep+1)*stepInterval {
+		g.tallyStep++
+		if g.tallyRow == 3 {
+			g.events = append(g.events, "ping_gold")
+		} else {
+			// Each popped sticker climbs one step up the pentatonic scale.
+			g.events = append(g.events, fmt.Sprintf("tally_pop_%d", (g.tallyStep-1)%10))
+		}
+	}
+	if g.tallyStep >= rowCount && g.tallyRowTicks >= rowCount*stepInterval+rowHold {
+		g.tallyRow++
+		g.tallyRowTicks = 0
+		g.tallyStep = 0
+		if g.tallyRow >= 5 {
+			g.events = append(g.events, "tally_done")
+		} else {
+			g.events = append(g.events, "tally_row")
+		}
 	}
 }
 
@@ -156,7 +254,7 @@ func (g *game) updateHit() {
 		return
 	}
 
-	g.resetRound(false)
+	g.respawnAfterHit()
 }
 
 func (g *game) updatePlaying() {
@@ -170,10 +268,17 @@ func (g *game) updatePlaying() {
 	if g.advanceClock() {
 		return
 	}
+	g.updateStickers()
 	g.updatePinkie()
 	g.updateHater()
 	g.updateCoin()
+	g.updateExtras()
+	g.updateLifeToken()
+	if g.frames%60 == 30 {
+		g.rollExtraSpawns()
+	}
 	g.checkHaterCollision()
+	g.checkExtraGoatCollision()
 }
 
 func (g *game) advanceClock() bool {
@@ -238,8 +343,9 @@ func (g *game) updateHater() {
 	baseVX := haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX
 	lv := ((g.level - 1) % 7) + 1
 
-	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980].
-	if !g.goatTriggered && g.goatMode == goatNormal && g.hater.x <= 960 && g.hater.x >= 680 {
+	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980],
+	// unless extra goats are close enough that a brake/charge/hop could make the gap unjumpable.
+	if !g.goatTriggered && g.goatMode == goatNormal && g.hater.x <= 960 && g.hater.x >= 680 && g.goatsNear(g.hater.x, g.safeGoatGap()*1.2, -1) == 0 {
 		g.goatTriggered = true
 		g.goatPassCount++
 		switch {
@@ -347,6 +453,8 @@ func (g *game) updateHater() {
 	if g.hater.x < -300 {
 		g.factor++
 		g.hater = newHater(g.factor)
+		// Random pause before the next goat (it starts further offscreen), kept fair vs. extra goats.
+		g.hater.x = g.fairGoatX(1600+g.goatSpeed()*g.respawnDelaySec(), -1)
 		g.goatMode = goatNormal
 		g.goatTimer = 0
 		g.goatTriggered = false
@@ -355,6 +463,8 @@ func (g *game) updateHater() {
 
 func (g *game) respawnCoin(points int) {
 	g.coin = newCoin(points)
+	// Random pause before the next rooster appears (starts further offscreen).
+	g.coin.x += math.Abs(g.coin.vx) * g.levelSpeedScale() * g.respawnDelaySec()
 	g.coinBaseX = g.coin.x
 	g.coinBaseY = 360
 	g.coinAge = 0
@@ -362,16 +472,62 @@ func (g *game) respawnCoin(points int) {
 	g.coinCaught = false
 	g.coinWarpTicks = 0
 	g.coinTrail = [4][2]float64{}
+	g.coinEntered = false
+	g.rollCoinVariant()
+}
+
+// rollCoinVariant randomizes per-pass flight parameters so each rooster pass flies a different path.
+func (g *game) rollCoinVariant() {
+	g.coinVariant = [6]float64{
+		rand.Float64() * 2 * math.Pi, // [0] phase offset
+		0.80 + rand.Float64()*0.45,   // [1] frequency multiplier
+		0.75 + rand.Float64()*0.55,   // [2] amplitude multiplier
+		rand.Float64() * 1.8,         // [3] warp phase offset (s)
+		float64(rand.Intn(4)),        // [4] L7 shape: loop / figure-8 / zigzag / spiral
+		250 + rand.Float64()*200,     // [5] starting vertical lane
+	}
+	if g.isFinalLevel() {
+		g.coinBaseY = g.coinVariant[5]
+	}
+}
+
+// inCatchZone reports whether x is near the donkey, where the rooster must stay visible and catchable.
+func inCatchZone(x float64) bool {
+	return x > pinkieBaseX-140 && x < pinkieBaseX+360
+}
+
+// recordRoosterRun tags a catch with its run so the tally can bundle consecutive catches.
+// Call before incrementing the streak.
+func (g *game) recordRoosterRun() {
+	run := 0
+	if n := len(g.roundRoosterRunOf); n > 0 {
+		run = g.roundRoosterRunOf[n-1]
+		if g.streak == 0 {
+			run++
+		}
+	}
+	g.roundRoosterRunOf = append(g.roundRoosterRunOf, run)
+}
+
+// roosterValue is the prize for the next rooster: 5 for the first, +5 per consecutive catch.
+func (g *game) roosterValue() int {
+	return (g.streak + 1) * roosterScoreMult
 }
 
 func (g *game) updateCoin() {
 	if g.coinWarpTicks > 0 {
 		g.coinWarpTicks--
 	}
+	// Count each rooster pass once, the first time it flies onto the screen.
+	if !g.coinEntered && g.coin.x < worldW-30 {
+		g.coinEntered = true
+		g.roundRoosterSeen++
+	}
 
 	if g.coin.x < -300 {
 		g.factor = 0
 		g.points = 0
+		g.streak = 0
 		g.respawnCoin(0)
 		return
 	}
@@ -414,13 +570,41 @@ func (g *game) updateCoin() {
 			speedMul = 1.0 + 0.42*math.Sin(4.2*t)
 			dx = 88.0 * math.Cos(4.6*t)
 			dy = 106.0*math.Sin(4.6*t) + 28.0*math.Sin(9.2*t)
-		default: // L7 Original: psychedelic loop + periodic vanish/reappear flourish
-			speedMul = 1.0 + 0.32*math.Sin(3.4*t)
-			dx = 68.0 * math.Cos(4.0*t)
-			dy = 108.0 * math.Sin(4.0*t)
+		default: // L7 Original: randomized psychedelic path + periodic vanish/reappear flourish
+			v := g.coinVariant
+			ph0, fm, am := v[0], v[1], v[2]
+			w := 4.0 * fm
+			speedMul = 1.0 + 0.32*math.Sin(3.4*fm*t+ph0)
+			switch int(v[4]) {
+			case 0: // loop-de-loop
+				dx = 68.0 * am * math.Cos(w*t+ph0)
+				dy = 108.0 * am * math.Sin(w*t+ph0)
+			case 1: // figure-8
+				dx = 80.0 * am * math.Cos(w*0.85*t+ph0)
+				dy = 112.0 * am * math.Sin(w*1.7*t+ph0)
+			case 2: // sharp zigzag swoops
+				dy = 118.0 * am * (2.0/math.Pi) * math.Asin(math.Sin(w*0.9*t+ph0))
+				dx = 30.0 * am * math.Sin(w*1.8*t+ph0)
+			default: // breathing spiral
+				r := 0.55 + 0.45*math.Sin(1.3*t+ph0)
+				dx = 84.0 * am * r * math.Cos(w*1.1*t+ph0)
+				dy = 118.0 * am * r * math.Sin(w*1.1*t+ph0)
+			}
 			const warpPeriod = 1.80
-			ph := math.Mod(t, warpPeriod)
+			ph := math.Mod(t+v[3], warpPeriod)
+			if inCatchZone(g.coinBaseX + dx) {
+				// Never vanish in the catch zone: hold full visibility (ramping back in if mid-warp).
+				if prevAlpha <= 0.05 {
+					g.coinWarpTicks = 22
+					g.coinWarpX = g.coinBaseX + dx
+					g.coinWarpY = math.Max(195, math.Min(520, g.coinBaseY+dy))
+				}
+				ph = -1
+				alpha = float32(math.Min(1.0, float64(prevAlpha)+0.25))
+			}
 			switch {
+			case ph < 0:
+				// catch-zone override above
 			case ph < 1.10:
 				alpha = 1.0
 			case ph < 1.25:
@@ -435,13 +619,8 @@ func (g *game) updateCoin() {
 			default:
 				alpha = float32((ph - 1.65) / 0.15)
 				if prevAlpha <= 0.05 {
-					// Shift vertical anchor on reappear so the flourish pops in a fresh high/low lane.
-					cycle := int(t / warpPeriod)
-					if cycle%2 == 0 {
-						g.coinBaseY = 290
-					} else {
-						g.coinBaseY = 410
-					}
+					// Reappear in a random fresh lane so the flourish is not predictable.
+					g.coinBaseY = 260 + rand.Float64()*180
 					g.coinWarpTicks = 22
 					g.coinWarpX = g.coinBaseX + dx
 					g.coinWarpY = math.Max(195, math.Min(520, g.coinBaseY+dy))
@@ -475,10 +654,17 @@ func (g *game) updateCoin() {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
 		g.roosterFlashTicks = 24
-		earned := g.factor + 1
-		g.points += earned
+		streak := g.factor + 1
+		g.points += streak
 		g.factor = g.points
+		// Prize depends only on consecutive catches (not on how many goats have passed).
+		earned := g.roosterValue()
+		g.recordRoosterRun()
+		g.streak++
 		g.score += earned
+		g.roundRoosterPts += earned
+		g.roundRoosterCount++
+		g.enableNextGoldenSticker()
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip
@@ -497,6 +683,7 @@ func (g *game) updateCoin() {
 	if g.coin.x < -300 && g.coinBaseX < -220 {
 		g.factor = 0
 		g.points = 0
+		g.streak = 0
 		g.respawnCoin(0)
 	} else if g.coin.y < -1000 {
 		g.respawnCoin(g.points)
@@ -515,6 +702,10 @@ func (g *game) checkHaterCollision() {
 	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
 		return
 	}
+	g.takeHit()
+}
+
+func (g *game) takeHit() {
 	g.lives--
 	g.pinkie.vy = hitVY
 	g.phase = phaseHit

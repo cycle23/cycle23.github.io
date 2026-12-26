@@ -1,6 +1,10 @@
 package main
 
-import "math"
+import (
+	"math"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
 
 type phase int
 
@@ -9,6 +13,7 @@ const (
 	phaseIntro
 	phasePlaying
 	phaseLevelClear
+	phaseLevelTally
 	phaseHit
 	phaseGameOver
 )
@@ -24,14 +29,41 @@ const (
 )
 
 const (
-	introTicks      = 210 // ~3.5s opening donkey intro (matches full VO line)
-	levelClearTicks = 230 // ~3.8s level-clear celebration (matches full VO line)
-	finalLevelSecs  = 90  // Final Level 7 lasts 90s
+	introTicks       = 210 // ~3.5s opening donkey intro (matches full VO line)
+	levelClearTicks  = 230 // ~3.8s level-clear celebration (matches full VO line)
+	finalLevelSecs   = 90  // Final Level 7 lasts 90s
+	roosterScoreMult = 5   // Score multiplier per rooster grab (keeps difficulty factor unchanged)
 )
 
 type entity struct {
 	x, y   float64
 	vx, vy float64
+}
+
+type stickerState struct {
+	flipTriggerX float64
+	flipped      bool
+	flipAnim     float64
+	isGolden     bool
+	combo        [2]byte
+	comboHit     int
+	knocked      bool
+	knockY       float64
+	knockVY      float64
+	knockVX      float64
+	knockX       float64
+	knockRot     float64
+	knockSpin    float64
+	lastSX       float64
+	seenOnce     bool
+	hidden       bool // on screen when the round started: stays invisible until it scrolls round again
+}
+
+func collectionPoints(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return n * (n + 1) / 2
 }
 
 type game struct {
@@ -62,6 +94,7 @@ type game struct {
 	coinWarpX         float64
 	coinWarpY         float64
 	coinTrail         [4][2]float64
+	coinVariant       [6]float64 // per-pass randomized flight params (phase, freq, amp, warp offset, shape, lane)
 	goatMode          goatBehavior
 	goatTimer         int
 	goatTriggered     bool
@@ -70,8 +103,37 @@ type game struct {
 	classicFlip       bool
 	jumpsUsed         int
 	jumpBuffer        float64
-	jumpHeld     bool
-	events       []string
+	jumpHeld          bool
+	stickers          []stickerState
+	roundSigns        int
+	roundPeople       int
+	roundObjects      int
+	roundGolden         bool
+	roundGoldenCount    int
+	roundGoldenUnlocked int
+	roundSeenSigns      int
+	roundSeenNature     int
+	roundSeenObjects    int
+	roundSignProps      []sceneProp
+	roundPeopleProps    []sceneProp
+	roundObjectProps    []sceneProp
+	roundGoldenProps    []sceneProp
+	roundRoosterPts     int
+	roundRoosterCount int
+	roundRoosterSeen  int
+	streak            int // consecutive rooster catches; sets the rooster prize value
+	roundRoosterRunOf []int // run index of each rooster caught this round (same index = same streak)
+	coinEntered       bool
+	extraGoats        []entity
+	extraRoosters     []extraRooster
+	life              lifeTokenState
+	signBoardCache    map[string]*ebiten.Image
+	roundBonusApplied bool
+	tallyTicks        int
+	tallyRow          int
+	tallyRowTicks     int
+	tallyStep         int
+	events            []string
 	assets       *gameAssets
 	sound        *gameAudio
 	fonts        *gameFonts
@@ -135,12 +197,60 @@ func (g *game) resetRound(resetRun bool) {
 	g.coinCaught = false
 	g.coinWarpTicks = 0
 	g.coinTrail = [4][2]float64{}
+	g.rollCoinVariant()
 	g.factor = 0
 	g.points = 0
 	g.frames = 0
 	g.seconds = 0
 	g.jumpsUsed = 0
 	g.jumpBuffer = 0
+	g.roundSigns = 0
+	g.roundPeople = 0
+	g.roundObjects = 0
+	g.roundGolden = false
+	g.roundGoldenCount = 0
+	g.roundGoldenUnlocked = 0
+	g.roundSeenSigns = 0
+	g.roundSeenNature = 0
+	g.roundSeenObjects = 0
+	g.roundSignProps = g.roundSignProps[:0]
+	g.roundPeopleProps = g.roundPeopleProps[:0]
+	g.roundObjectProps = g.roundObjectProps[:0]
+	g.roundGoldenProps = g.roundGoldenProps[:0]
+	g.roundRoosterPts = 0
+	g.roundRoosterCount = 0
+	g.roundRoosterSeen = 0
+	g.streak = 0
+	g.roundRoosterRunOf = g.roundRoosterRunOf[:0]
+	g.coinEntered = false
+	g.roundBonusApplied = false
+	g.tallyTicks = 0
+	g.tallyRow = 0
+	g.tallyRowTicks = 0
+	g.tallyStep = 0
+	g.initLevelStickers()
+	g.clearExtras()
+	g.resetLifeToken()
+	g.phase = phasePlaying
+}
+
+// respawnAfterHit resets only the actors after a goat hit; the level clock, stickers, and
+// round collection progress carry over so play resumes exactly where it left off.
+func (g *game) respawnAfterHit() {
+	g.pinkie = entity{}
+	g.scaleX = 1
+	g.scaleY = 1
+	g.hater = newHater(0)
+	g.goatMode = goatNormal
+	g.goatTimer = 0
+	g.goatTriggered = false
+	g.respawnCoin(0)
+	g.factor = 0
+	g.points = 0
+	g.streak = 0
+	g.jumpsUsed = 0
+	g.jumpBuffer = 0
+	g.clearExtras()
 	g.phase = phasePlaying
 }
 

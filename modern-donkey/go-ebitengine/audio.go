@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -61,6 +62,13 @@ type gameAudio struct {
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
 	doubleJumpSFX       []byte
+	pingSFX             []byte
+	pingGoldSFX         []byte
+	pingBank            [3][10][]byte // [timbre: sign/nature/object][pentatonic scale degree]
+	tallyPopSFX         []byte
+	tallyRowSFX         []byte
+	tallyDoneSFX        []byte
+	oneUpSFX            []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -290,6 +298,13 @@ func loadAudio() *gameAudio {
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
+		pingSFX:       buildPingSFX(),
+		pingGoldSFX:   buildPingGoldSFX(),
+		pingBank:      buildPingBank(),
+		tallyPopSFX:   buildTallyPopSFX(),
+		tallyRowSFX:   buildTallyRowSFX(),
+		tallyDoneSFX:  buildTallyDoneSFX(),
+		oneUpSFX:      buildOneUpSFX(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -718,6 +733,26 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		return nil
 	}
 	for _, ev := range events {
+		// Scale-tone sticker pings: "ping_<timbre>_<degree>" and "ping_gold_<d1>_<d2>".
+		// Played as quiet, independent one-shots at low gain so they never mask or interrupt music/VO.
+		if strings.HasPrefix(ev, "ping_gold") {
+			a.playOneShot(a.pingGoldSFX, 0.34)
+			if len(ev) == len("ping_gold_0_0") {
+				d1, d2 := int(ev[10]-'0'), int(ev[12]-'0')
+				a.playOneShot(a.pingBank[1][d1%10], 0.30)
+				a.playOneShot(a.pingBank[1][d2%10], 0.30)
+			}
+			continue
+		}
+		if strings.HasPrefix(ev, "ping_") && len(ev) == len("ping_0_0") {
+			timbre, deg := int(ev[5]-'0'), int(ev[7]-'0')
+			a.playOneShot(a.pingBank[timbre%3][deg%10], 0.40)
+			continue
+		}
+		if strings.HasPrefix(ev, "tally_pop_") && len(ev) == len("tally_pop_0") {
+			a.playOneShot(a.pingBank[0][int(ev[10]-'0')%10], 0.38)
+			continue
+		}
 		switch ev {
 		case "countdown_5", "countdown_4", "countdown_3", "countdown_2", "countdown_1":
 			rem := int(ev[len(ev)-1] - '0')
@@ -738,6 +773,18 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		case "intro":
 			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
+		case "ping":
+			a.playOneShot(a.pingSFX, 0.40)
+		case "tally_pop":
+			a.playOneShot(a.tallyPopSFX, 0.40)
+		case "one_up":
+			a.playOneShot(a.oneUpSFX, 0.60)
+		case "life_appear":
+			a.playOneShot(a.pingGoldSFX, 0.30)
+		case "tally_row":
+			a.playOneShot(a.tallyRowSFX, 0.40)
+		case "tally_done":
+			a.playOneShot(a.tallyDoneSFX, 0.50)
 		case "double_jump":
 			stopPlayer(&a.jumpPlayer)
 			clip := a.doubleJumpSFX
@@ -816,4 +863,201 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		}
 	}
+}
+
+// Two-octave C-major pentatonic (C5..A6): any random letters always sound consonant together.
+var pentatonicHz = [10]float64{523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98, 1760.00}
+
+// letterScaleDegree maps a letter A-Z onto a pentatonic scale degree 0..9.
+func letterScaleDegree(ch byte) int {
+	if ch < 'A' || ch > 'Z' {
+		return 0
+	}
+	return int(ch-'A') % len(pentatonicHz)
+}
+
+// buildScaleTone synthesizes a soft tuned blip with a 5 ms attack and click-free tail.
+// timbre 0 = wooden marimba (signs), 1 = glassy bell (nature), 2 = plucked string (objects).
+func buildScaleTone(freq float64, timbre int) []byte {
+	durSec := [3]float64{0.22, 0.34, 0.20}[timbre%3]
+	n := int(sampleRate * durSec)
+	attack := sampleRate * 5 / 1000
+	release := sampleRate * 15 / 1000
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var sig, env float64
+		switch timbre % 3 {
+		case 0: // marimba: fundamental + fast-decaying 4th partial
+			env = math.Exp(-t * 16)
+			sig = 0.80*math.Sin(2*math.Pi*freq*t) + 0.20*math.Exp(-t*40)*math.Sin(2*math.Pi*freq*4*t)
+		case 1: // bell: fundamental + inharmonic 2.76x partial
+			env = math.Exp(-t * 9)
+			sig = 0.70*math.Sin(2*math.Pi*freq*t) + 0.30*math.Exp(-t*14)*math.Sin(2*math.Pi*freq*2.76*t)
+		default: // pluck: fundamental + 2nd/3rd harmonics decaying quickly
+			env = math.Exp(-t * 18)
+			sig = 0.65*math.Sin(2*math.Pi*freq*t) + 0.25*math.Exp(-t*30)*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Exp(-t*45)*math.Sin(2*math.Pi*freq*3*t)
+		}
+		if i < attack {
+			env *= float64(i) / float64(attack)
+		}
+		if i > n-release {
+			env *= float64(n-i) / float64(release)
+		}
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.70)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildPingBank() [3][10][]byte {
+	var bank [3][10][]byte
+	for tb := 0; tb < 3; tb++ {
+		for d, f := range pentatonicHz {
+			bank[tb][d] = buildScaleTone(f, tb)
+		}
+	}
+	return bank
+}
+
+func buildPingSFX() []byte {
+	const durSec = 0.18
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Exp(-t * 22.0)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.65*math.Sin(2*math.Pi*1174.66*t) + 0.35*math.Sin(2*math.Pi*2349.32*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.85)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildPingGoldSFX() []byte {
+	const durSec = 0.30
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 1318.51
+		if t >= 0.09 {
+			freq = 1760.0
+		}
+		env := math.Exp(-t * 11.0)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.30*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Sin(2*math.Pi*freq*3*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.90)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+// buildOneUpSFX: bright rising arpeggio C5-E5-G5-C6-E6 with a held top note (extra life).
+func buildOneUpSFX() []byte {
+	notes := []float64{523.25, 659.25, 783.99, 1046.50, 1318.51}
+	const noteDur = 0.075
+	const tail = 0.30
+	total := noteDur*float64(len(notes)) + tail
+	n := int(sampleRate * total)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		idx := int(t / noteDur)
+		if idx >= len(notes) {
+			idx = len(notes) - 1
+		}
+		lt := t - float64(idx)*noteDur
+		f := notes[idx]
+		env := math.Min(1, lt/0.004) * math.Exp(-lt*7)
+		if t > total-0.02 {
+			env *= (total - t) / 0.02
+		}
+		sig := 0.55*math.Sin(2*math.Pi*f*t) + 0.25*math.Sin(2*math.Pi*f*2*t) + 0.12*math.Sin(2*math.Pi*f*3*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.70)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyPopSFX() []byte {
+	const durSec = 0.09
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 740.0 + 480.0*(t/durSec)
+		env := math.Exp(-t * 32.0)
+		if i < 48 {
+			env *= float64(i) / 48.0
+		}
+		sig := 0.72*math.Sin(2*math.Pi*freq*t) + 0.28*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.80)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyRowSFX() []byte {
+	const durSec = 0.10
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 523.25
+		if t >= 0.04 {
+			freq = 783.99
+		}
+		env := math.Exp(-t * 28.0)
+		if i < 48 {
+			env *= float64(i) / 48.0
+		}
+		sig := 0.65*math.Sin(2*math.Pi*freq*t) + 0.35*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.75)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTallyDoneSFX() []byte {
+	const durSec = 0.32
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 523.25
+		if t >= 0.08 {
+			freq = 659.25
+		}
+		if t >= 0.16 {
+			freq = 1046.50
+		}
+		env := math.Exp(-t * 8.5)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.25*math.Sin(2*math.Pi*freq*1.5*t) + 0.15*math.Sin(2*math.Pi*freq*2*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.88)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
 }
