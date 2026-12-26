@@ -61,6 +61,8 @@ type gameAudio struct {
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
 	doubleJumpSFX       []byte
+	pingSFX             []byte
+	pingGoldSFX         []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -290,6 +292,8 @@ func loadAudio() *gameAudio {
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
+		pingSFX:       buildPingSFX(),
+		pingGoldSFX:   buildPingGoldSFX(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -738,6 +742,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		case "intro":
 			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
+		case "ping":
+			a.playOneShot(a.pingSFX, 0.86)
+		case "ping_gold":
+			a.playOneShot(a.pingGoldSFX, 0.94)
 		case "double_jump":
 			stopPlayer(&a.jumpPlayer)
 			clip := a.doubleJumpSFX
@@ -816,4 +824,46 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		}
 	}
+}
+
+func buildPingSFX() []byte {
+	const durSec = 0.18
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Exp(-t * 22.0)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.65*math.Sin(2*math.Pi*1174.66*t) + 0.35*math.Sin(2*math.Pi*2349.32*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.85)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildPingGoldSFX() []byte {
+	const durSec = 0.30
+	n := int(sampleRate * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		freq := 1318.51
+		if t >= 0.09 {
+			freq = 1760.0
+		}
+		env := math.Exp(-t * 11.0)
+		if i < 64 {
+			env *= float64(i) / 64.0
+		}
+		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.30*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Sin(2*math.Pi*freq*3*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.90)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
 }

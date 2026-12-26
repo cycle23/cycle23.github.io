@@ -342,11 +342,11 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	}
 
 	volPct := int(math.Round(g.sound.masterVolume() * 100))
-	audioText := fmt.Sprintf("VOL %d%% [,/./M]", volPct)
+	audioText := fmt.Sprintf("VOL %d%% [-/=/0]", volPct)
 	audioBg := creamColor
 	var audioFg color.Color = inkColor
 	if g.sound.isMuted() || volPct == 0 {
-		audioText = "MUTED [M]"
+		audioText = "MUTED [0]"
 		audioBg = terracottaColor
 		audioFg = color.White
 	}
@@ -354,8 +354,13 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	if g.fonts != nil {
 		badgeFace = g.fonts.hudLabel
 	}
-	drawPillBadge(screen, badgeFace, audioText, worldW-104, 30, audioBg, audioFg)
-	drawPillBadge(screen, badgeFace, "[N] SKIP LVL", 94, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, audioText, worldW-108, 30, audioBg, audioFg)
+	drawPillBadge(screen, badgeFace, "[1] SKIP LVL", 94, worldH-24, creamColor, inkColor)
+
+	// Top-left sticker collection card by type (+ dedicated golden object row).
+	if !g.classicFlip && (g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear) {
+		g.drawCollectionHud(screen, badgeFace)
+	}
 
 	// Exaggerated arcade countdown during the final 5 seconds of a level.
 	if g.phase == phasePlaying {
@@ -547,7 +552,328 @@ func (g *game) drawBigDonkeyCutscene(screen *ebiten.Image) {
 	screen.DrawImage(frame, op)
 }
 
+func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
+	const x0, y0, w, h float32 = 12, 10, 178, 92
+	vector.DrawFilledRect(screen, x0-2, y0-2, w+4, h+4, inkColor, false)
+	vector.DrawFilledRect(screen, x0, y0, w, h, color.RGBA{26, 32, 30, 215}, false)
+
+	rows := [3]struct {
+		label string
+		count int
+		clr   color.Color
+	}{
+		{"SIGNS", g.roundSigns, creamColor},
+		{"PEOPLE", g.roundPeople, creamColor},
+		{"OBJECTS", g.roundObjects, creamColor},
+	}
+	for i, r := range rows {
+		ry := float64(y0) + 14 + float64(i)*19
+		msg := fmt.Sprintf("%-7s %2d (+%d)", r.label, r.count, collectionPoints(r.count))
+		drawCenteredText(screen, face, msg, float64(x0+w/2), ry, r.clr)
+	}
+	// Dedicated golden 2-letter object row.
+	gy := float64(y0) + 74
+	goldStr := "GOLD 2-KEY: 0/1"
+	goldClr := color.Color(color.RGBA{235, 200, 80, 220})
+	if g.roundGolden {
+		goldStr = "★ GOLD: 1/1 (+5)"
+		goldClr = color.RGBA{255, 238, 88, 255}
+		vector.DrawFilledRect(screen, x0+4, y0+63, w-8, 22, color.RGBA{92, 72, 14, 190}, false)
+	}
+	drawCenteredText(screen, face, goldStr, float64(x0+w/2), gy, goldClr)
+}
+
+func drawTallyIcon(screen *ebiten.Image, g *game, kind string, cx, cy float64) {
+	cxF, cyF := float32(cx), float32(cy)
+	// Cartoony sticker medallion backing.
+	medBg := creamColor
+	ringClr := inkColor
+	switch kind {
+	case "sign":
+		medBg = color.RGBA{242, 224, 186, 255}
+	case "person":
+		medBg = color.RGBA{204, 232, 246, 255}
+	case "object":
+		medBg = color.RGBA{222, 238, 198, 255}
+	case "gold":
+		medBg = color.RGBA{255, 234, 96, 255}
+		ringClr = color.RGBA{186, 128, 16, 255}
+	case "rooster":
+		medBg = color.RGBA{255, 224, 198, 255}
+	}
+	vector.DrawFilledCircle(screen, cxF, cyF, 24, ringClr, true)
+	vector.DrawFilledCircle(screen, cxF, cyF, 21, medBg, true)
+
+	switch kind {
+	case "sign":
+		// Wooden post + slightly tilted cream placard with corner nails.
+		vector.DrawFilledRect(screen, cxF-3, cyF+2, 6, 14, color.RGBA{116, 76, 44, 255}, false)
+		vector.DrawFilledRect(screen, cxF-14, cyF-12, 28, 17, inkColor, false)
+		vector.DrawFilledRect(screen, cxF-12, cyF-10, 24, 13, color.RGBA{176, 126, 76, 255}, false)
+		vector.DrawFilledRect(screen, cxF-9, cyF-7, 18, 7, creamColor, false)
+		vector.DrawFilledCircle(screen, cxF-10, cyF-8, 1.4, inkColor, true)
+		vector.DrawFilledCircle(screen, cxF+10, cyF-8, 1.4, inkColor, true)
+		vector.StrokeLine(screen, cxF-6, cyF-3.5, cxF+6, cyF-3.5, 1.8, inkColor, true)
+	case "person":
+		// Cartoony smiling villager bust with brimmed hat.
+		vector.DrawFilledCircle(screen, cxF, cyF+12, 11, color.RGBA{86, 142, 196, 255}, true)
+		vector.StrokeCircle(screen, cxF, cyF+12, 11, 2, inkColor, true)
+		vector.DrawFilledCircle(screen, cxF, cyF-1, 8.5, color.RGBA{252, 214, 176, 255}, true)
+		vector.StrokeCircle(screen, cxF, cyF-1, 8.5, 2, inkColor, true)
+		// Hat
+		vector.DrawFilledRect(screen, cxF-11, cyF-9, 22, 4, color.RGBA{138, 78, 46, 255}, false)
+		vector.DrawFilledRect(screen, cxF-7, cyF-14, 14, 6, color.RGBA{164, 98, 56, 255}, false)
+		// Eyes + rosy cheeks + smile
+		vector.DrawFilledCircle(screen, cxF-3, cyF-1.5, 1.4, inkColor, true)
+		vector.DrawFilledCircle(screen, cxF+3, cyF-1.5, 1.4, inkColor, true)
+		vector.DrawFilledCircle(screen, cxF-5, cyF+1.5, 1.8, color.RGBA{238, 134, 126, 190}, true)
+		vector.DrawFilledCircle(screen, cxF+5, cyF+1.5, 1.8, color.RGBA{238, 134, 126, 190}, true)
+		vector.StrokeLine(screen, cxF-2.5, cyF+3.5, cxF+2.5, cyF+3.5, 1.6, inkColor, true)
+	case "object":
+		// Cartoony wooden crate with diagonal cross brace.
+		vector.DrawFilledRect(screen, cxF-13, cyF-12, 26, 24, inkColor, false)
+		vector.DrawFilledRect(screen, cxF-11, cyF-10, 22, 20, color.RGBA{196, 142, 74, 255}, false)
+		vector.DrawFilledRect(screen, cxF-8, cyF-7, 16, 14, color.RGBA{228, 182, 114, 255}, false)
+		vector.StrokeLine(screen, cxF-8, cyF-7, cxF+8, cyF+7, 2.2, color.RGBA{148, 96, 46, 255}, true)
+		vector.StrokeLine(screen, cxF+8, cyF-7, cxF-8, cyF+7, 2.2, color.RGBA{148, 96, 46, 255}, true)
+	case "gold":
+		// Glowing 5-point golden star.
+		pulse := float32(0.82 + 0.18*math.Sin(float64(g.frames)*0.2))
+		vector.DrawFilledCircle(screen, cxF, cyF, 26*pulse, color.RGBA{255, 228, 64, 90}, true)
+		var path vector.Path
+		for i := 0; i < 10; i++ {
+			r := float32(14.5)
+			if i%2 == 1 {
+				r = 6.5
+			}
+			ang := -math.Pi/2 + float64(i)*math.Pi/5
+			px := cxF + float32(math.Cos(ang))*r
+			py := cyF + float32(math.Sin(ang))*r
+			if i == 0 {
+				path.MoveTo(px, py)
+			} else {
+				path.LineTo(px, py)
+			}
+		}
+		path.Close()
+		vs, is := path.AppendVerticesAndIndicesForFilling(nil, nil)
+		for i := range vs {
+			vs[i].ColorR = 1.0
+			vs[i].ColorG = 0.84
+			vs[i].ColorB = 0.12
+			vs[i].ColorA = 1.0
+		}
+		op := &ebiten.DrawTrianglesOptions{AntiAlias: true}
+		screen.DrawTriangles(vs, is, whitePixel, op)
+		vector.StrokeLine(screen, cxF-3, cyF-6, cxF-1, cyF-10, 1.5, color.White, true)
+	case "rooster":
+		if g.assets != nil && g.assets.coin != nil {
+			frame := g.assets.coinFrame(g.frames)
+			if frame != nil {
+				b := frame.Bounds()
+				op := &ebiten.DrawImageOptions{}
+				op.Filter = ebiten.FilterLinear
+				sc := 34.0 / math.Max(float64(b.Dx()), float64(b.Dy()))
+				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+				op.GeoM.Scale(sc, sc)
+				op.GeoM.Translate(cx, cy)
+				screen.DrawImage(frame, op)
+				return
+			}
+		}
+		vector.DrawFilledCircle(screen, cxF, cyF, 12, roosterYellow, true)
+		vector.StrokeCircle(screen, cxF, cyF, 12, 2, inkColor, true)
+	}
+}
+
+var whitePixel = func() *ebiten.Image {
+	img := ebiten.NewImage(1, 1)
+	img.Fill(color.White)
+	return img
+}()
+
+// drawFlipTile renders a single mechanical split-flap tile with hinge line, rivets, and optional flip squish.
+func drawFlipTile(screen *ebiten.Image, face *text.GoTextFace, ch string, cx, cy, w, h float64, topBg, botBg, fg color.Color, flipping bool) {
+	x0 := float32(cx - w/2)
+	y0 := float32(cy - h/2)
+	wF, hF := float32(w), float32(h)
+	halfH := hF / 2
+
+	// Outer bezel + drop shadow
+	vector.DrawFilledRect(screen, x0-2, y0-1, wF+4, hF+5, color.RGBA{12, 16, 14, 210}, false)
+	vector.DrawFilledRect(screen, x0-2, y0-2, wF+4, hF+4, inkColor, false)
+
+	// Top & bottom flaps (slightly different shade gives 3D split-flap depth)
+	vector.DrawFilledRect(screen, x0, y0, wF, halfH-0.5, topBg, false)
+	vector.DrawFilledRect(screen, x0, y0+halfH+0.5, wF, halfH-0.5, botBg, false)
+
+	// Animated mid-flip horizontal shutter highlight while clacking
+	if flipping {
+		vector.DrawFilledRect(screen, x0+1, y0+halfH-4, wF-2, 8, color.RGBA{255, 255, 255, 70}, false)
+	}
+
+	// Digit text
+	drawCenteredText(screen, face, ch, cx, cy-1, fg)
+
+	// Split-flap center seam & tiny side hinge rivets
+	vector.DrawFilledRect(screen, x0, y0+halfH-1, wF, 2, color.RGBA{16, 20, 18, 220}, false)
+	vector.DrawFilledCircle(screen, x0+2.5, y0+halfH, 1.5, color.RGBA{176, 180, 174, 200}, true)
+	vector.DrawFilledCircle(screen, x0+wF-2.5, y0+halfH, 1.5, color.RGBA{176, 180, 174, 200}, true)
+}
+
+func drawFlipBoardNumber(screen *ebiten.Image, face *text.GoTextFace, val, digits int, plusPrefix bool, cx, cy, tileW, tileH float64, topBg, botBg, fg color.Color, tallyTicks, startTick int) {
+	// Roll through animated values for 22 ticks per row before clacking onto final val.
+	shown := val
+	flipping := false
+	local := tallyTicks - startTick
+	if local < 0 {
+		shown = 0
+	} else if local < 22 {
+		flipping = local%4 < 2
+		if val > 0 {
+			// Cycle upward with rapid spin before landing on val.
+			progress := float64(local) / 22.0
+			shown = int(math.Round(float64(val)*progress)) + (local % 3)
+			if shown > val && local > 15 {
+				shown = val
+			}
+		} else {
+			shown = 0
+		}
+	}
+
+	s := fmt.Sprintf("%0*d", digits, shown)
+	if len(s) > digits {
+		s = s[len(s)-digits:]
+	}
+	if plusPrefix {
+		s = "+" + s
+	}
+
+	gap := 4.0
+	totalW := float64(len(s))*tileW + float64(len(s)-1)*gap
+	startX := cx - totalW/2 + tileW/2
+	for i := 0; i < len(s); i++ {
+		tx := startX + float64(i)*(tileW+gap)
+		drawFlipTile(screen, face, s[i:i+1], tx, cy, tileW, tileH, topBg, botBg, fg, flipping && i == len(s)-1)
+	}
+}
+
+func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{18, 24, 22, 212}, false)
+	const cx = float64(worldW) / 2
+	const cardW, cardH float32 = 720, 506
+	const x0 = float32(cx) - cardW/2
+	const y0 float32 = 96
+
+	// Outer cartoony arcade frame with chunky ink border & gold trim.
+	vector.DrawFilledRect(screen, x0-8, y0-8, cardW+16, cardH+16, inkColor, false)
+	vector.DrawFilledRect(screen, x0-4, y0-4, cardW+8, cardH+8, roosterYellow, false)
+	vector.DrawFilledRect(screen, x0, y0, cardW, cardH, color.RGBA{34, 44, 40, 248}, false)
+
+	// Decorative header ribbon.
+	vector.DrawFilledRect(screen, x0+16, y0+14, cardW-32, 62, terracottaColor, false)
+	vector.StrokeRect(screen, x0+16, y0+14, cardW-32, 62, 3, inkColor, false)
+
+	var titleFace, subFace, lblFace, valFace *text.GoTextFace
+	if g.fonts != nil {
+		titleFace = g.fonts.title
+		subFace = g.fonts.subtitle
+		lblFace = g.fonts.label
+		valFace = g.fonts.hudValue
+	}
+	if valFace == nil {
+		valFace = subFace
+	}
+
+	drawCenteredText(screen, titleFace, fmt.Sprintf("LEVEL %d TALLY", g.level), cx, float64(y0)+45, creamColor)
+
+	// Column mini-headers
+	drawCenteredText(screen, lblFace, "ITEM", float64(x0)+182, float64(y0)+96, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "QTY", float64(x0)+420, float64(y0)+96, color.RGBA{214, 206, 182, 220})
+	drawCenteredText(screen, lblFace, "POINTS", float64(x0)+588, float64(y0)+96, color.RGBA{214, 206, 182, 220})
+
+	signPts := collectionPoints(g.roundSigns)
+	peoplePts := collectionPoints(g.roundPeople)
+	objPts := collectionPoints(g.roundObjects)
+	goldQty := 0
+	goldPts := 0
+	if g.roundGolden {
+		goldQty = 1
+		goldPts = 5
+	}
+	roundTotal := g.roundRoosterPts + signPts + peoplePts + objPts + goldPts
+
+	type tallyRow struct {
+		icon   string
+		label  string
+		sub    string
+		qty    int
+		hasQty bool
+		pts    int
+		gold   bool
+		clr    color.Color
+	}
+	rows := []tallyRow{
+		{"sign", "SIGNS", "1 • 3 • 6 • 10...", g.roundSigns, true, signPts, false, creamColor},
+		{"person", "PEOPLE", "1 • 3 • 6 • 10...", g.roundPeople, true, peoplePts, false, creamColor},
+		{"object", "OBJECTS", "1 • 3 • 6 • 10...", g.roundObjects, true, objPts, false, creamColor},
+		{"gold", "GOLD 2-KEY", "BONUS +5", goldQty, true, goldPts, true, roosterYellow},
+		{"rooster", "ROOSTERS", "CAUGHT THIS ROUND", 0, false, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
+	}
+
+	darkTop := color.RGBA{46, 52, 50, 255}
+	darkBot := color.RGBA{30, 34, 32, 255}
+	goldTop := color.RGBA{128, 92, 18, 255}
+	goldBot := color.RGBA{88, 62, 10, 255}
+
+	for i, r := range rows {
+		ry := float64(y0) + 136 + float64(i)*58
+		rowBg := color.RGBA{44, 56, 52, 220}
+		if r.gold {
+			rowBg = color.RGBA{92, 70, 14, 210}
+		}
+		vector.DrawFilledRect(screen, x0+22, float32(ry)-24, cardW-44, 48, rowBg, false)
+		vector.StrokeRect(screen, x0+22, float32(ry)-24, cardW-44, 48, 2, inkColor, false)
+
+		drawTallyIcon(screen, g, r.icon, float64(x0)+62, ry)
+		drawCenteredText(screen, subFace, r.label, float64(x0)+198, ry-6, r.clr)
+		drawCenteredText(screen, lblFace, r.sub, float64(x0)+198, ry+14, color.RGBA{204, 198, 178, 200})
+
+		startTick := i * 8
+		topC, botC := darkTop, darkBot
+		numFg := color.Color(creamColor)
+		if r.gold {
+			topC, botC = goldTop, goldBot
+			numFg = roosterYellow
+		}
+		if r.hasQty {
+			drawFlipBoardNumber(screen, valFace, r.qty, 2, false, float64(x0)+420, ry, 28, 36, topC, botC, numFg, g.tallyTicks, startTick)
+		} else {
+			drawCenteredText(screen, lblFace, "—", float64(x0)+420, ry, color.RGBA{176, 176, 168, 160})
+		}
+		drawFlipBoardNumber(screen, valFace, r.pts, 3, true, float64(x0)+588, ry, 26, 36, topC, botC, numFg, g.tallyTicks, startTick+4)
+	}
+
+	// Bottom golden flip-board summary bar: ROUND + TOTAL
+	barY := float64(y0) + 422
+	vector.DrawFilledRect(screen, x0+22, float32(barY)-26, cardW-44, 52, color.RGBA{24, 30, 28, 240}, false)
+	vector.StrokeRect(screen, x0+22, float32(barY)-26, cardW-44, 52, 2.5, roosterYellow, false)
+
+	drawCenteredText(screen, lblFace, "ROUND", float64(x0)+96, barY, roosterYellow)
+	drawFlipBoardNumber(screen, valFace, roundTotal, 3, true, float64(x0)+218, barY, 26, 36, goldTop, goldBot, roosterYellow, g.tallyTicks, 36)
+
+	drawCenteredText(screen, lblFace, "TOTAL", float64(x0)+410, barY, creamColor)
+	drawFlipBoardNumber(screen, valFace, g.score, 4, false, float64(x0)+562, barY, 28, 36, darkTop, darkBot, color.RGBA{168, 244, 152, 255}, g.tallyTicks, 42)
+
+	drawCenteredText(screen, lblFace, "Press Space or Click to Continue", cx, float64(y0)+476, creamColor)
+}
+
 func (g *game) drawOverlay(screen *ebiten.Image) {
+	if g.phase == phaseLevelTally {
+		g.drawLevelTallyOverlay(screen)
+		return
+	}
 	title, subtitle := g.overlayMessage()
 	if title == "" {
 		return

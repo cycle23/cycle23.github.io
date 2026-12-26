@@ -13,16 +13,27 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
-	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+	// During active play, all alpha keys (A-Z) are reserved strictly for shooting flipped-up stickers.
+	if g.phase == phasePlaying {
+		for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
+			if inpututil.IsKeyJustPressed(k) {
+				ch := byte('A' + (k - ebiten.KeyA))
+				g.tryShootSticker(ch)
+			}
+		}
+	}
+
+	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
+	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		g.sound.toggleMute()
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyComma) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyMinus) {
 		g.sound.adjustVolume(-0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyPeriod) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyN) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+	if inpututil.IsKeyJustPressed(ebiten.Key1) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -84,6 +95,8 @@ func (g *game) Update() error {
 	switch g.phase {
 	case phaseLevelClear:
 		g.updateLevelClear()
+	case phaseLevelTally:
+		g.updateLevelTally(jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter))
 	case phaseHit:
 		g.updateHit()
 	case phasePlaying:
@@ -110,11 +123,38 @@ func isJumpHeld() bool {
 		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 }
 
+func (g *game) applyRoundStickerScore() int {
+	bonus := collectionPoints(g.roundSigns) + collectionPoints(g.roundPeople) + collectionPoints(g.roundObjects)
+	if g.roundGolden {
+		bonus += 5
+	}
+	if !g.roundBonusApplied {
+		g.roundBonusApplied = true
+		g.score += bonus
+		if g.score > g.highScore {
+			g.highScore = g.score
+			saveHighScore(g.highScore)
+		}
+	}
+	return bonus
+}
+
 func (g *game) updateLevelClear() {
 	g.frames++
 	g.groundOffset += ambientSpeed * stepSec
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
+		g.applyRoundStickerScore()
+		g.phase = phaseLevelTally
+		g.tallyTicks = 0
+	}
+}
+
+func (g *game) updateLevelTally(advancePressed bool) {
+	g.frames++
+	g.tallyTicks++
+	g.groundOffset += ambientSpeed * stepSec
+	if advancePressed && g.tallyTicks >= 12 {
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -170,6 +210,7 @@ func (g *game) updatePlaying() {
 	if g.advanceClock() {
 		return
 	}
+	g.updateStickers()
 	g.updatePinkie()
 	g.updateHater()
 	g.updateCoin()
@@ -479,6 +520,7 @@ func (g *game) updateCoin() {
 		g.points += earned
 		g.factor = g.points
 		g.score += earned
+		g.roundRoosterPts += earned
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip

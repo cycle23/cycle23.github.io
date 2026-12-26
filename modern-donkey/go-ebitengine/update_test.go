@@ -110,8 +110,105 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 	for i := 0; i < levelClearTicks+5 && g.phase == phaseLevelClear; i++ {
 		g.updateLevelClear()
 	}
+	if g.phase != phaseLevelTally {
+		t.Fatalf("expected phaseLevelTally after level clear, got phase=%v level=%d", g.phase, g.level)
+	}
+	// Tally waits at least 12 ticks before accepting Space/Click/Enter.
+	for i := 0; i < 12; i++ {
+		g.updateLevelTally(false)
+	}
+	g.updateLevelTally(true)
 	if g.phase != phasePlaying || g.level != 2 {
-		t.Fatalf("expected level 2 playing, got phase=%v level=%d", g.phase, g.level)
+		t.Fatalf("expected level 2 playing after tally confirm, got phase=%v level=%d", g.phase, g.level)
+	}
+}
+
+func TestStickerShootingGoldenComboAndTally(t *testing.T) {
+	// Triangular scoring: 0, 1, 3, 6, 10
+	wants := []int{0, 1, 3, 6, 10}
+	for n, want := range wants {
+		if got := collectionPoints(n); got != want {
+			t.Fatalf("collectionPoints(%d) = %d, want %d", n, got, want)
+		}
+	}
+
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	// Find one normal sign and the golden 2-letter object.
+	signIdx, goldIdx := -1, -1
+	for i, p := range props {
+		if p.kind == propSign && signIdx < 0 {
+			signIdx = i
+		}
+		if g.stickers[i].isGolden {
+			goldIdx = i
+		}
+	}
+	if signIdx < 0 || goldIdx < 0 {
+		t.Fatalf("expected both sign (%d) and golden object (%d) in L1", signIdx, goldIdx)
+	}
+
+	// Move sign into [worldW/3, 2*worldW/3] trigger zone and verify flip-up.
+	targetSX := g.stickers[signIdx].flipTriggerX - 10
+	g.groundOffset = (props[signIdx].x - (targetSX + 180)) / layer9PropSpeed
+	g.updateStickers()
+	if !g.stickers[signIdx].flipped {
+		t.Fatalf("expected sign sticker to flip up at sx=%.1f (trigger=%.1f)", targetSX, g.stickers[signIdx].flipTriggerX)
+	}
+
+	// Shoot the sign with its assigned letter -> knocks down with spin, increments roundSigns, emits "ping".
+	g.events = g.events[:0]
+	signKey := g.stickers[signIdx].combo[0]
+	if !g.tryShootSticker(signKey) {
+		t.Fatalf("expected tryShootSticker(%q) to hit sign", signKey)
+	}
+	if !g.stickers[signIdx].knocked || g.roundSigns != 1 {
+		t.Fatalf("expected knocked=true roundSigns=1, got knocked=%v signs=%d", g.stickers[signIdx].knocked, g.roundSigns)
+	}
+	if len(g.events) == 0 || g.events[0] != "ping" {
+		t.Fatalf("expected ping event, got %v", g.events)
+	}
+
+	// Move golden object into view and flip it up; require BOTH letters in order.
+	g.stickers[goldIdx].flipped = true
+	g.stickers[goldIdx].knocked = false
+	g.stickers[goldIdx].comboHit = 0
+	g.groundOffset = (props[goldIdx].x - (600 + 180)) / layer9PropSpeed
+	c1, c2 := g.stickers[goldIdx].combo[0], g.stickers[goldIdx].combo[1]
+
+	// First wrong order should not complete it.
+	g.events = g.events[:0]
+	if g.tryShootSticker(c2) && g.stickers[goldIdx].knocked {
+		t.Fatalf("golden object should not knock down on second letter alone")
+	}
+	// First correct letter advances comboHit to 1 and emits "ping".
+	g.events = g.events[:0]
+	if !g.tryShootSticker(c1) {
+		t.Fatalf("expected golden first letter %q to register", c1)
+	}
+	if g.stickers[goldIdx].comboHit != 1 || g.stickers[goldIdx].knocked {
+		t.Fatalf("expected comboHit=1 knocked=false, got hit=%d knocked=%v", g.stickers[goldIdx].comboHit, g.stickers[goldIdx].knocked)
+	}
+	// Second correct letter completes combo, knocks down, sets roundGolden, emits "ping_gold".
+	g.events = g.events[:0]
+	if !g.tryShootSticker(c2) {
+		t.Fatalf("expected golden second letter %q to complete combo", c2)
+	}
+	if !g.stickers[goldIdx].knocked || !g.roundGolden {
+		t.Fatalf("expected golden knocked=true roundGolden=true, got knocked=%v gold=%v", g.stickers[goldIdx].knocked, g.roundGolden)
+	}
+	if len(g.events) == 0 || g.events[0] != "ping_gold" {
+		t.Fatalf("expected ping_gold event, got %v", g.events)
+	}
+
+	// Verify tally scoring & idempotency: 1 sign (1) + 0 people (0) + 0 objects (0) + golden (5) = 6.
+	bonus := g.applyRoundStickerScore()
+	if bonus != 6 || g.score != 6 {
+		t.Fatalf("expected bonus=6 score=6, got bonus=%d score=%d", bonus, g.score)
+	}
+	g.applyRoundStickerScore()
+	if g.score != 6 {
+		t.Fatalf("expected idempotent applyRoundStickerScore(), got score=%d", g.score)
 	}
 }
 

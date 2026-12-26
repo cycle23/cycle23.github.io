@@ -9,6 +9,7 @@ const (
 	phaseIntro
 	phasePlaying
 	phaseLevelClear
+	phaseLevelTally
 	phaseHit
 	phaseGameOver
 )
@@ -32,6 +33,29 @@ const (
 type entity struct {
 	x, y   float64
 	vx, vy float64
+}
+
+type stickerState struct {
+	flipTriggerX float64
+	flipped      bool
+	flipAnim     float64
+	isGolden     bool
+	combo        [2]byte
+	comboHit     int
+	knocked      bool
+	knockY       float64
+	knockVY      float64
+	knockVX      float64
+	knockX       float64
+	knockRot     float64
+	knockSpin    float64
+}
+
+func collectionPoints(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return n * (n + 1) / 2
 }
 
 type game struct {
@@ -70,8 +94,16 @@ type game struct {
 	classicFlip       bool
 	jumpsUsed         int
 	jumpBuffer        float64
-	jumpHeld     bool
-	events       []string
+	jumpHeld          bool
+	stickers          []stickerState
+	roundSigns        int
+	roundPeople       int
+	roundObjects      int
+	roundGolden       bool
+	roundRoosterPts   int
+	roundBonusApplied bool
+	tallyTicks        int
+	events            []string
 	assets       *gameAssets
 	sound        *gameAudio
 	fonts        *gameFonts
@@ -141,6 +173,14 @@ func (g *game) resetRound(resetRun bool) {
 	g.seconds = 0
 	g.jumpsUsed = 0
 	g.jumpBuffer = 0
+	g.roundSigns = 0
+	g.roundPeople = 0
+	g.roundObjects = 0
+	g.roundGolden = false
+	g.roundRoosterPts = 0
+	g.roundBonusApplied = false
+	g.tallyTicks = 0
+	g.initLevelStickers()
 	g.phase = phasePlaying
 }
 
