@@ -10,8 +10,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg
 var embeddedAssets embed.FS
+
+// levelLayerFileID maps logical level index (0..6, with Original as final Level 7)
+// to on-disk asset file numbering (l1=Folk, l2=Synth, l3=GoldRush, l4=Original, l5=Ragtime, l6=FiddleHyb, l7=Polka).
+var levelLayerFileID = [7]int{1, 2, 3, 5, 6, 7, 4}
 
 const (
 	dashFrameW   = 106
@@ -79,7 +83,7 @@ func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
 	if a.layerCache[idx] != nil {
 		return a.layerCache[idx]
 	}
-	n := idx + 1
+	n := levelLayerFileID[idx]
 	props := make(map[string]*ebiten.Image, len(levelForegroundStickers[idx]))
 	for _, key := range levelForegroundStickers[idx] {
 		if img := loadEmbeddedPNG(fmt.Sprintf("assets/props/%s.png", key)); img != nil {
@@ -231,17 +235,17 @@ func loadAssets() *gameAssets {
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 
 	ga := &gameAssets{
-		packIdx: 2, // Default to Smooth (cartoon donkey + 10-layer scenes + smooth goat & rooster).
-		props:   nil, // Layer 9 foreground stickers load lazily per level inside levelLayers().
+		packIdx: 2, // Default to Smooth (interpolated original photo donkey + smooth goat & rooster + 10-layer scenes).
+		props:   nil,
 		themes: []levelTheme{
-			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},                                       // L1: Default (Folk)
+			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},                                       // L1: Folk
 			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
 			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
-			// L4 (Original): bg_l4_psyched.png is built from the true original 2015 background (assets/orig/map.png + RGB(201,212,210) sky).
+			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")},  // L4: Ragtime
+			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")},   // L5: FiddleHyb
+			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")},    // L6: Polka
+			// L7 (FINAL — Original): bg_l4_psyched.png is built from the true original 2015 background (assets/orig/map.png + RGB(201,212,210) sky).
 			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png"), mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},
-			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")}, // L5: Ragtime
-			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")},  // L6: FiddleHyb
-			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")},   // L7: Polka
 		},
 		packs: []artPack{
 			{
@@ -275,9 +279,9 @@ func loadAssets() *gameAssets {
 				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/smooth/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),
-				pinkieDash: stickerDash,
-				pinkieJump: stickerJump,
-				pinkieOops: stickerOops,
+				pinkieDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
+				pinkieJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
+				pinkieOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
 				scoreboard: scoreboard,
 			},
 		},

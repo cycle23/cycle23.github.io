@@ -96,6 +96,7 @@ func checkSolidLayerAlpha(t *testing.T, path string) {
 func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 	const maxTexW = 4096
 	for lv := 1; lv <= 7; lv++ {
+		n := levelLayerFileID[lv-1]
 		singles := []struct {
 			suffix     string
 			speedMul   float64
@@ -109,7 +110,7 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 			{"L6_midnear", layer6MidNearSpeed, true, true},
 		}
 		for _, s := range singles {
-			path := fmt.Sprintf("assets/layers/l%d_%s.png", lv, s.suffix)
+			path := fmt.Sprintf("assets/layers/l%d_%s.png", n, s.suffix)
 			img := loadEmbeddedPNG(path)
 			if img == nil {
 				t.Fatalf("failed to decode %s", path)
@@ -138,8 +139,8 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 			{"L8_path", layer8PathSpeed, false},
 		}
 		for _, p := range pairs {
-			pa := fmt.Sprintf("assets/layers/l%d_%s_a.png", lv, p.suffix)
-			pb := fmt.Sprintf("assets/layers/l%d_%s_b.png", lv, p.suffix)
+			pa := fmt.Sprintf("assets/layers/l%d_%s_a.png", n, p.suffix)
+			pb := fmt.Sprintf("assets/layers/l%d_%s_b.png", n, p.suffix)
 			ia := loadEmbeddedPNG(pa)
 			ib := loadEmbeddedPNG(pb)
 			if ia == nil || ib == nil {

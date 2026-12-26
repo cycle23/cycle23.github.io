@@ -23,9 +23,17 @@ const (
 	layer8PathSpeed    = 1.00
 	layer9PropSpeed    = 0.96
 
-	layer3FarY     = 400.0
-	layer4MidFarY  = 435.0
-	layer5MidY     = 440.0
+	// L5 (buildings, 4th layer from bottom counting trail=1) + L4 & L3 shifted up with gentle scaleY
+	// so buildings rise clearly above L6 while bases stay cleanly buried.
+	layer3FarY     = 315.0
+	layer3FarScale = 1.15
+
+	layer4MidFarY     = 355.0
+	layer4MidFarScale = 1.15
+
+	layer5MidY     = 385.0
+	layer5MidScale = 1.18
+
 	layer6MidNearY = 478.0
 	layer7NearY    = 556.0
 	layer8PathY    = 632.0
@@ -58,8 +66,9 @@ type levelPalette struct {
 	signs     []string
 }
 
+// Ordered to match gameplay progression L1..L7 (Original 2015 is the final Level 7).
 var levelPalettes = [7]levelPalette{
-	// L1: Default (Folk pasture)
+	// L1: Folk pasture
 	{
 		turf: color.RGBA{108, 146, 86, 255}, turfEdge: color.RGBA{74, 108, 60, 255},
 		path: color.RGBA{208, 166, 112, 255}, pathShade: color.RGBA{176, 134, 84, 255},
@@ -89,17 +98,7 @@ var levelPalettes = [7]levelPalette{
 			"MINE SHAFT ->", "WATCH FOR HORNS", "GOLDEN ROOSTER", "WILD WEST RUN",
 		},
 	},
-	// L4: Original -> Psychedelic (true 2015 background + original clouds)
-	{
-		turf: color.RGBA{128, 86, 168, 255}, turfEdge: color.RGBA{86, 192, 168, 255},
-		path: color.RGBA{222, 158, 198, 255}, pathShade: color.RGBA{176, 116, 168, 255},
-		signs: []string{
-			"FAR OUT!", "FREE ROOSTERS", "COSMIC GOAT?", "GROOVY!",
-			"PEACE & CLUCKS", "TRIPPY TRAIL", "2015 CLASSIC!", "MIND BENDER",
-			"RAINBOW ROAD", "GOOD VIBES ONLY", "DON'T HARSH MY HOP", "VINTAGE DONKEY",
-		},
-	},
-	// L5: Ragtime (1920s saloon dusk)
+	// L4: Ragtime (1920s town dusk)
 	{
 		turf: color.RGBA{168, 138, 96, 255}, turfEdge: color.RGBA{126, 98, 66, 255},
 		path: color.RGBA{204, 168, 124, 255}, pathShade: color.RGBA{168, 132, 92, 255},
@@ -109,7 +108,7 @@ var levelPalettes = [7]levelPalette{
 			"ROARING 20s", "DANDY DONKEY", "TICKLE THE IVORIES", "NO RAMMING!",
 		},
 	},
-	// L6: FiddleHyb (Appalachian misty pine)
+	// L5: FiddleHyb (Appalachian misty pine)
 	{
 		turf: color.RGBA{92, 132, 84, 255}, turfEdge: color.RGBA{62, 94, 58, 255},
 		path: color.RGBA{186, 148, 104, 255}, pathShade: color.RGBA{152, 116, 78, 255},
@@ -119,7 +118,7 @@ var levelPalettes = [7]levelPalette{
 			"MISTY PASS", "BEAR COUNTRY", "BLUEGRASS DASH", "HOLD YOUR HATS",
 		},
 	},
-	// L7: Polka (Alpine Bavarian festival)
+	// L6: Polka (Alpine Bavarian festival)
 	{
 		turf: color.RGBA{96, 158, 78, 255}, turfEdge: color.RGBA{64, 116, 54, 255},
 		path: color.RGBA{198, 174, 134, 255}, pathShade: color.RGBA{162, 138, 104, 255},
@@ -129,18 +128,28 @@ var levelPalettes = [7]levelPalette{
 			"SNOW LINE AHEAD", "FESTIVAL LANE", "LEDERHOSEN RUN", "BAVARIAN BOUNCE",
 		},
 	},
+	// L7: Original (FINAL — true 2015 background + original clouds + psychedelic foreground)
+	{
+		turf: color.RGBA{128, 86, 168, 255}, turfEdge: color.RGBA{86, 192, 168, 255},
+		path: color.RGBA{222, 158, 198, 255}, pathShade: color.RGBA{176, 116, 168, 255},
+		signs: []string{
+			"FAR OUT!", "FREE ROOSTERS", "COSMIC GOAT?", "GROOVY!",
+			"PEACE & CLUCKS", "TRIPPY TRAIL", "2015 CLASSIC!", "MIND BENDER",
+			"RAINBOW ROAD", "GOOD VIBES ONLY", "DON'T HARSH MY HOP", "VINTAGE DONKEY",
+		},
+	},
 }
 
 // 196 unique foreground stickers (28 unique per level, zero repeats per level across 9600 px).
 var levelForegroundStickers = [7][]string{
-	{ // L1 Folk (4 existing + 24 new)
+	{ // L1 Folk (fileID 1)
 		"grandma", "scarecrow", "l1_milkmaid", "l1_dog",
 		"l1_fg_01", "l1_fg_02", "l1_fg_03", "l1_fg_04", "l1_fg_05", "l1_fg_06",
 		"l1_fg_07", "l1_fg_08", "l1_fg_09", "l1_fg_10", "l1_fg_11", "l1_fg_12",
 		"l1_fg_13", "l1_fg_14", "l1_fg_15", "l1_fg_16", "l1_fg_17", "l1_fg_18",
 		"l1_fg_19", "l1_fg_20", "l1_fg_21", "l1_fg_22", "l1_fg_23", "l1_fg_24",
 	},
-	{ // L2 Synth (3 existing + 25 new)
+	{ // L2 Synth (fileID 2)
 		"guitarist", "l2_banjo_man", "l2_fiddle_girl",
 		"l2_fg_01", "l2_fg_02", "l2_fg_03", "l2_fg_04", "l2_fg_05", "l2_fg_06",
 		"l2_fg_07", "l2_fg_08", "l2_fg_09", "l2_fg_10", "l2_fg_11", "l2_fg_12",
@@ -148,22 +157,14 @@ var levelForegroundStickers = [7][]string{
 		"l2_fg_19", "l2_fg_20", "l2_fg_21", "l2_fg_22", "l2_fg_23", "l2_fg_24",
 		"l2_fg_25",
 	},
-	{ // L3 GoldRush (4 existing + 24 new)
+	{ // L3 GoldRush (fileID 3)
 		"prospector", "sheriff", "l3_cowboy", "l3_burro",
 		"l3_fg_01", "l3_fg_02", "l3_fg_03", "l3_fg_04", "l3_fg_05", "l3_fg_06",
 		"l3_fg_07", "l3_fg_08", "l3_fg_09", "l3_fg_10", "l3_fg_11", "l3_fg_12",
 		"l3_fg_13", "l3_fg_14", "l3_fg_15", "l3_fg_16", "l3_fg_17", "l3_fg_18",
 		"l3_fg_19", "l3_fg_20", "l3_fg_21", "l3_fg_22", "l3_fg_23", "l3_fg_24",
 	},
-	{ // L4 Original/Psychedelic (3 existing + 25 new)
-		"wizard", "l4_flower_girl", "l4_hippie_dog",
-		"l4_fg_01", "l4_fg_02", "l4_fg_03", "l4_fg_04", "l4_fg_05", "l4_fg_06",
-		"l4_fg_07", "l4_fg_08", "l4_fg_09", "l4_fg_10", "l4_fg_11", "l4_fg_12",
-		"l4_fg_13", "l4_fg_14", "l4_fg_15", "l4_fg_16", "l4_fg_17", "l4_fg_18",
-		"l4_fg_19", "l4_fg_20", "l4_fg_21", "l4_fg_22", "l4_fg_23", "l4_fg_24",
-		"l4_fg_25",
-	},
-	{ // L5 Ragtime (3 existing + 25 new)
+	{ // L4 Ragtime (fileID 5)
 		"pianist", "l5_tuba_man", "l5_newsboy",
 		"l5_fg_01", "l5_fg_02", "l5_fg_03", "l5_fg_04", "l5_fg_05", "l5_fg_06",
 		"l5_fg_07", "l5_fg_08", "l5_fg_09", "l5_fg_10", "l5_fg_11", "l5_fg_12",
@@ -171,7 +172,7 @@ var levelForegroundStickers = [7][]string{
 		"l5_fg_19", "l5_fg_20", "l5_fg_21", "l5_fg_22", "l5_fg_23", "l5_fg_24",
 		"l5_fg_25",
 	},
-	{ // L6 FiddleHyb (3 existing + 25 new)
+	{ // L5 FiddleHyb (fileID 6)
 		"ranger", "l6_fiddler", "l6_bear_cub",
 		"l6_fg_01", "l6_fg_02", "l6_fg_03", "l6_fg_04", "l6_fg_05", "l6_fg_06",
 		"l6_fg_07", "l6_fg_08", "l6_fg_09", "l6_fg_10", "l6_fg_11", "l6_fg_12",
@@ -179,13 +180,21 @@ var levelForegroundStickers = [7][]string{
 		"l6_fg_19", "l6_fg_20", "l6_fg_21", "l6_fg_22", "l6_fg_23", "l6_fg_24",
 		"l6_fg_25",
 	},
-	{ // L7 Polka (3 existing + 25 new)
+	{ // L6 Polka (fileID 7)
 		"dancer", "l7_alphorn", "l7_dirndl_girl",
 		"l7_fg_01", "l7_fg_02", "l7_fg_03", "l7_fg_04", "l7_fg_05", "l7_fg_06",
 		"l7_fg_07", "l7_fg_08", "l7_fg_09", "l7_fg_10", "l7_fg_11", "l7_fg_12",
 		"l7_fg_13", "l7_fg_14", "l7_fg_15", "l7_fg_16", "l7_fg_17", "l7_fg_18",
 		"l7_fg_19", "l7_fg_20", "l7_fg_21", "l7_fg_22", "l7_fg_23", "l7_fg_24",
 		"l7_fg_25",
+	},
+	{ // L7 Original / FINAL (fileID 4)
+		"wizard", "l4_flower_girl", "l4_hippie_dog",
+		"l4_fg_01", "l4_fg_02", "l4_fg_03", "l4_fg_04", "l4_fg_05", "l4_fg_06",
+		"l4_fg_07", "l4_fg_08", "l4_fg_09", "l4_fg_10", "l4_fg_11", "l4_fg_12",
+		"l4_fg_13", "l4_fg_14", "l4_fg_15", "l4_fg_16", "l4_fg_17", "l4_fg_18",
+		"l4_fg_19", "l4_fg_20", "l4_fg_21", "l4_fg_22", "l4_fg_23", "l4_fg_24",
+		"l4_fg_25",
 	},
 }
 
@@ -211,7 +220,6 @@ func newParallaxWorld() *parallaxWorld {
 		stickers := levelForegroundStickers[lv]
 		rng := rand.New(rand.NewSource(int64(2026 + lv*97)))
 
-		// Build exact zero-repeat deck: 28 unique stickers + 12 unique signs = 40 items per level.
 		deck := make([]sceneProp, 0, len(stickers)+len(pal.signs))
 		for _, key := range stickers {
 			deck = append(deck, sceneProp{
@@ -231,14 +239,13 @@ func newParallaxWorld() *parallaxWorld {
 			})
 		}
 
-		// Shuffle order and spread across [100 .. 9480] with ~234 px spacing + gentle jitter.
 		const startX = 100.0
 		const slotSpacing = 234.0
 		order := rng.Perm(len(deck))
 		pw.props[lv] = make([]sceneProp, len(deck))
 		for i, srcIdx := range order {
 			p := deck[srcIdx]
-			jitter := (rng.Float64() - 0.5) * 64.0 // ±32 px
+			jitter := (rng.Float64() - 0.5) * 64.0
 			x := startX + float64(i)*slotSpacing + jitter
 			if x < 90 {
 				x = 90
@@ -259,7 +266,7 @@ func wrapPos(x, span float64) float64 {
 	return math.Mod(math.Mod(x, span)+span, span)
 }
 
-func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha float32) {
+func drawTiledScaled(screen, img *ebiten.Image, offset, y, scaleY, ox, oy float64, alpha float32) {
 	if img == nil {
 		return
 	}
@@ -274,9 +281,16 @@ func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha 
 		if alpha < 1 {
 			op.ColorScale.ScaleAlpha(alpha)
 		}
+		if scaleY != 1.0 {
+			op.GeoM.Scale(1.0, scaleY)
+		}
 		op.GeoM.Translate(x+ox, y+oy)
 		screen.DrawImage(img, op)
 	}
+}
+
+func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha float32) {
+	drawTiledScaled(screen, img, offset, y, 1.0, ox, oy, alpha)
 }
 
 // drawTiledPair scrolls two consecutive horizontal halves (a, b) as one seamless W_a + W_b strip.
@@ -369,6 +383,71 @@ func (g *game) drawPropSprite(screen, img *ebiten.Image, sx, baseY, sc float64) 
 	return true
 }
 
+// drawLevelAtmosphere renders lightweight deterministic per-level atmospheric particles.
+func (g *game) drawLevelAtmosphere(screen *ebiten.Image, lv int, ox, oy float64) {
+	t := float64(g.frames) * stepSec
+	switch lv {
+	case 0: // L1 Folk: sunlit cream dandelion fluff
+		for i := 0; i < 18; i++ {
+			px := wrapPos(float64(i*97)-t*(38+float64(i%5)*9)-g.groundOffset*0.25, worldW+40) - 20 + ox
+			py := 110 + math.Mod(float64(i*61)+math.Sin(t*1.4+float64(i))*22, 480) + oy
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.2, color.RGBA{252, 248, 224, 150}, true)
+		}
+	case 1: // L2 Synth: pulsing golden-amber fireflies
+		for i := 0; i < 22; i++ {
+			px := wrapPos(float64(i*83)+math.Sin(t*0.9+float64(i)*1.3)*28-g.groundOffset*0.18, worldW) + ox
+			py := 260 + math.Mod(float64(i*53), 370) + math.Cos(t*1.2+float64(i))*16 + oy
+			pulse := 0.45 + 0.55*math.Sin(t*4.0+float64(i)*1.7)
+			a := uint8(170 * pulse)
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 4.5, color.RGBA{255, 220, 90, a / 3}, true)
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.0, color.RGBA{255, 244, 148, a}, true)
+		}
+	case 2: // L3 GoldRush: blowing desert dust motes
+		for i := 0; i < 24; i++ {
+			px := wrapPos(float64(i*71)-t*(110+float64(i%4)*25)-g.groundOffset*0.35, worldW+40) - 20 + ox
+			py := 310 + math.Mod(float64(i*43), 320) + math.Sin(t*2.1+float64(i))*10 + oy
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.0+float32(i%2), color.RGBA{232, 192, 134, 105}, true)
+		}
+	case 3: // L4 Ragtime: warm dusk amber sparks
+		for i := 0; i < 16; i++ {
+			px := wrapPos(float64(i*109)-t*26-g.groundOffset*0.20, worldW) + ox
+			py := 180 + math.Mod(float64(i*67)-t*18, 430) + oy
+			pulse := 0.5 + 0.5*math.Sin(t*3.2+float64(i))
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.5, color.RGBA{255, 206, 118, uint8(130 * pulse)}, true)
+		}
+	case 4: // L5 FiddleHyb: drifting russet autumn leaves & mist specks
+		for i := 0; i < 20; i++ {
+			px := wrapPos(float64(i*89)-t*(44+float64(i%4)*10)-g.groundOffset*0.28, worldW+40) - 20 + ox
+			py := wrapPos(float64(i*59)+t*(24+float64(i%3)*8), 640) + oy
+			clr := color.RGBA{196, 88, 48, 175}
+			if i%3 == 0 {
+				clr = color.RGBA{228, 162, 58, 170}
+			}
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 3.2, clr, true)
+		}
+	case 5: // L6 Polka: gentle white Alpine snow flurries
+		for i := 0; i < 32; i++ {
+			px := wrapPos(float64(i*53)-t*(22+float64(i%5)*7)+math.Sin(t*1.6+float64(i))*14-g.groundOffset*0.22, worldW+20) - 10 + ox
+			py := wrapPos(float64(i*47)+t*(38+float64(i%4)*12), 680) + oy
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 1.8+float32(i%3)*0.7, color.RGBA{248, 252, 255, 195}, true)
+		}
+	case 6: // L7 Original: retro cyan/magenta/gold sparkles
+		colors := [3]color.RGBA{
+			{0, 232, 232, 165},
+			{255, 118, 196, 160},
+			{255, 232, 72, 170},
+		}
+		for i := 0; i < 24; i++ {
+			px := wrapPos(float64(i*79)-t*32-g.groundOffset*0.24, worldW) + ox
+			py := 90 + math.Mod(float64(i*57)+math.Sin(t*2.4+float64(i))*20, 520) + oy
+			pulse := 0.45 + 0.55*math.Sin(t*5.0+float64(i)*1.3)
+			c := colors[i%3]
+			c.A = uint8(float64(c.A) * pulse)
+			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.8, c, true)
+		}
+	}
+}
+
 func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	lv := 0
 	var layers *levelLayerSet
@@ -379,7 +458,7 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	pal := levelPalettes[lv]
 	props := worldParallax.props[lv]
 
-	// Layer 1 (0.02x): Seamless hand-painted watercolor vista (or true original 2015 hills on Level 4).
+	// Layer 1 (0.02x): Seamless hand-painted watercolor vista (or true original 2015 hills on final Level 7).
 	screen.Fill(color.RGBA{200, 212, 209, 255})
 	if g.assets != nil && g.assets.clouds != nil {
 		drawTiled(screen, g.assets.clouds, g.groundOffset*layer1VistaSpeed, 0, ox, oy)
@@ -388,12 +467,12 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	if layers != nil {
 		// Layer 2 (0.06x): Unique transparent cloud graphic per level drifting over the sky at full opacity.
 		drawTiledAlpha(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, ox, oy, 1.0)
-		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (RGB-blurred, solid opacity).
-		drawTiledAlpha(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, ox, oy, 1.0)
-		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops (RGB-blurred, solid opacity).
-		drawTiledAlpha(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, ox, oy, 1.0)
-		// Layer 5 (0.38x): Midground full-sized painted buildings & terrain (solid opacity).
-		drawTiledAlpha(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, ox, oy, 1.0)
+		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (shifted up, RGB-blurred, solid opacity).
+		drawTiledScaled(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, layer3FarScale, ox, oy, 1.0)
+		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops (shifted up, RGB-blurred, solid opacity).
+		drawTiledScaled(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, layer4MidFarScale, ox, oy, 1.0)
+		// Layer 5 (0.38x): Midground full-sized painted buildings & terrain (shifted up, solid opacity).
+		drawTiledScaled(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, layer5MidScale, ox, oy, 1.0)
 		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches & gardens (solid opacity).
 		drawTiledAlpha(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, ox, oy, 1.0)
 		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers (solid opacity).
@@ -428,5 +507,6 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		}
 		g.drawPropSprite(screen, img, sx, layer9BaseY+oy, p.scale)
 	}
+	g.drawLevelAtmosphere(screen, lv, ox, oy)
 	// Layer 10 (drawn next by game.Draw): donkey, goat, rooster, HUD & countdown.
 }

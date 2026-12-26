@@ -76,6 +76,32 @@ func TestAudioFilesDecode(t *testing.T) {
 	}
 }
 
+func TestLevelVoicesDecode(t *testing.T) {
+	for lv := 1; lv <= 7; lv++ {
+		bank := loadLevelVO(lv)
+		if len(bank.clear) == 0 {
+			t.Fatalf("level %d clear voice clip missing/empty", lv)
+		}
+		for _, pair := range []struct {
+			name  string
+			clips [][]byte
+		}{
+			{"jump", bank.jump},
+			{"coin", bank.coin},
+			{"hit", bank.hit},
+		} {
+			if len(pair.clips) != 5 {
+				t.Fatalf("level %d %s expected 5 clips, got %d", lv, pair.name, len(pair.clips))
+			}
+			for i, d := range pair.clips {
+				if len(d) == 0 {
+					t.Fatalf("level %d %s_%02d.ogg missing/empty", lv, pair.name, i+1)
+				}
+			}
+		}
+	}
+}
+
 func TestVO45DecodeAndLevelPool(t *testing.T) {
 	for _, prefix := range []string{"jump", "coin", "hit"} {
 		clips := loadVO45(prefix)
