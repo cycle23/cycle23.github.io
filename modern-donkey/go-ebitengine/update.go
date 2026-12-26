@@ -92,7 +92,11 @@ func (g *game) updateHit() {
 
 func (g *game) updatePlaying() {
 	g.frames++
+	prevStride := int(g.groundOffset / dashStridePx)
 	g.groundOffset += (groundBaseSpeed + float64(g.factor)*groundFactorSpeed) * stepSec
+	if g.pinkie.y == 0 && int(g.groundOffset/dashStridePx) != prevStride {
+		g.events = append(g.events, "hoof")
+	}
 
 	if g.advanceClock() {
 		return

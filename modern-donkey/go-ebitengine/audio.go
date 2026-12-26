@@ -14,6 +14,7 @@ const sampleRate = 44100
 type gameAudio struct {
 	ctx      *audio.Context
 	music    *audio.Player
+	hoof     []byte
 	coin     []byte
 	jump     []byte
 	gameover []byte
@@ -44,6 +45,7 @@ func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	ga := &gameAudio{
 		ctx:      ctx,
+		hoof:     loadVorbisBytes("assets/audio/hoof.ogg"),
 		coin:     loadVorbisBytes("assets/audio/coin.ogg"),
 		jump:     loadVorbisBytes("assets/audio/jump.ogg"),
 		gameover: loadVorbisBytes("assets/audio/gameover.ogg"),
@@ -51,7 +53,7 @@ func loadAudio() *gameAudio {
 	if musicBytes := loadVorbisBytes("assets/audio/coldwet.ogg"); musicBytes != nil {
 		loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
 		if player, err := ctx.NewPlayer(loop); err == nil {
-			player.SetVolume(0.25)
+			player.SetVolume(0.28)
 			ga.music = player
 		} else {
 			log.Printf("audio: music player failed: %v", err)
@@ -73,7 +75,7 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			a.music.SetVolume(0)
 		} else {
-			a.music.SetVolume(0.25)
+			a.music.SetVolume(0.28)
 		}
 	}
 }
@@ -85,7 +87,7 @@ func (a *gameAudio) playMusic() {
 	if a.muted {
 		a.music.SetVolume(0)
 	} else {
-		a.music.SetVolume(0.25)
+		a.music.SetVolume(0.28)
 	}
 	if !a.music.IsPlaying() {
 		a.music.Play()
@@ -115,12 +117,14 @@ func (a *gameAudio) playEvents(events []string) {
 	}
 	for _, ev := range events {
 		switch ev {
+		case "hoof":
+			a.playOneShot(a.hoof, 0.30)
 		case "jump", "level_clear":
-			a.playOneShot(a.jump, 0.7)
+			a.playOneShot(a.jump, 0.72)
 		case "coin":
-			a.playOneShot(a.coin, 0.7)
+			a.playOneShot(a.coin, 0.75)
 		case "hit":
-			a.playOneShot(a.gameover, 0.8)
+			a.playOneShot(a.gameover, 0.85)
 		}
 	}
 }
