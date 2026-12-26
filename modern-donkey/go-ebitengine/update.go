@@ -15,6 +15,15 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyB) {
+		g.sound.cycleMusic()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+		g.sound.cycleSFX()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
+		g.sound.cycleVoice()
+	}
 
 	if g.shakeTicks > 0 {
 		g.shakeTicks--

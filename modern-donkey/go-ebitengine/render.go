@@ -219,6 +219,9 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		badgeFace = g.fonts.hudLabel
 	}
 	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[B] BGM: %s", g.sound.musicLabel()), 94, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[S] SFX: %s", g.sound.sfxLabel()), 264, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[V] VO: %s", g.sound.voiceLabel()), 428, worldH-24, creamColor, inkColor)
 }
 
 func (g *game) overlayMessage() (string, string) {

@@ -13,7 +13,10 @@ go build .        # produce standalone executable
 ### Controls
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
-* `M` — Toggle audio mute (music + SFX)
+* `M` — Toggle audio mute (music + SFX + voice)
+* `B` — Cycle music bank live (`Synth` → `Folk` → `GoldRush`)
+* `S` — Cycle SFX bank live (`Synth` → `AudioGen`)
+* `V` — Cycle old-timey gold miner voice overlay live (`Off` → `Miner` → `Algenib`)
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
@@ -37,7 +40,10 @@ No generative model or external API is called by the game itself. At **developme
 | :--- | :--- | :--- |
 | **Go code, refactors, tests & READMEs** | Iterative pair-programming inside Antigravity | **Gemini Neon** and **Gemini Helium** (with **Gemini Flash** for earlier browser checks) |
 | **Visual art (`assets/*.png`)** | Text-to-image generation of raw `.jpg` frames on `#FFFFFF` backgrounds, then processed locally into transparent game-ready PNGs | Antigravity **`image-generator`** subagent (powered by **Nano Banana**), followed by local **Go** stdlib scripts (`image/jpeg`, `image/png`) and **`ffmpeg`** |
-| **Audio (`assets/audio/*.ogg`)** | **100% programmatic DSP synthesis — no audio AI model or audio API was used.** Written as raw 44.1 kHz stereo PCM WAVs, then encoded and loudness-normalized locally | Local **Node.js** DSP script + local **`ffmpeg`** (`libvorbis`, `loudnorm`, `volumedetect`) |
+| **Audio — Synth bank (`coldwet.ogg`, `hoof.ogg`, `coin.ogg`, `jump.ogg`, `gameover.ogg`)** | Programmatic DSP synthesis written as raw 44.1 kHz stereo PCM WAVs, then encoded and loudness-normalized locally | Local **Node.js** DSP script + local **`ffmpeg`** (`libvorbis`, `loudnorm`) |
+| **Audio — MusicGen bank (`music_folk.ogg`, `music_goldrush.ogg`)** | Locally generated 24 s stereo folk/gold-rush loops on RTX 5080 (`sm_120`), 1.5 s crossfade-looped & normalized | **`facebook/musicgen-stereo-medium`** (`audiocraft 1.3.0`, PyTorch `2.11.0+cu128`, CC-BY-NC 4.0 weights) + **`ffmpeg`** |
+| **Audio — AudioGen SFX bank (`ag_*.ogg`)** | Locally generated farm foley & animal SFX on RTX 5080, trimmed, layered (`bonk` + `goat` + `donkey`), & normalized | **`facebook/audiogen-medium`** (`audiocraft 1.3.0`, PyTorch `2.11.0+cu128`, CC-BY-NC 4.0 weights) + **`ffmpeg`** |
+| **Audio — Gold Miner voice banks (`miner_custom_*.ogg`, `miner_algenib_*.ogg`)** | Free-tier TTS voiceovers (`Off` by default; toggle with `[V]`), silence-trimmed & normalized | **Gemini API `gemini-3.8-flash-tts`** via `gemini-api` CLI (`voice_jx40eepb0h42` custom prompt + prebuilt `Algenib`) + **`ffmpeg`** |
 | **Fonts** | Standard bundled Go fonts (no AI generation) | `golang.org/x/image/font/gofont/{goregular,gobold}` |
 
 ## Visual Asset Pipeline
