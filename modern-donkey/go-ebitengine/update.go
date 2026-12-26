@@ -43,6 +43,7 @@ func (g *game) Update() error {
 		g.groundOffset += ambientSpeed * stepSec
 		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
+			g.assets.setLevelTheme(g.level)
 			g.sound.setMusicForLevel(g.level)
 			g.phase = phaseIntro
 			g.phaseTimer = introTicks
@@ -103,6 +104,7 @@ func (g *game) updateLevelClear() {
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
 		g.level++
+		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
 	}

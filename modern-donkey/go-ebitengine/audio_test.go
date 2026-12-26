@@ -176,6 +176,18 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		"assets/smooth/donkey-oops.png",
 		"assets/smooth/goat.png",
 		"assets/smooth/rooster.png",
+		"assets/levels/l1_map.png",
+		"assets/levels/l2_sky.png",
+		"assets/levels/l2_map.png",
+		"assets/levels/l3_sky.png",
+		"assets/levels/l3_map.png",
+		"assets/levels/l4_map.png",
+		"assets/levels/l5_sky.png",
+		"assets/levels/l5_map.png",
+		"assets/levels/l6_sky.png",
+		"assets/levels/l6_map.png",
+		"assets/levels/l7_sky.png",
+		"assets/levels/l7_map.png",
 	}
 	for _, p := range paths {
 		if img := loadEmbeddedPNG(p); img == nil {

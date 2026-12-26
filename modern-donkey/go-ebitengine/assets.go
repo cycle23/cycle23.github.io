@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
 var embeddedAssets embed.FS
 
 const (
@@ -36,9 +36,16 @@ type artPack struct {
 	scoreboard *ebiten.Image
 }
 
+type levelTheme struct {
+	sky *ebiten.Image
+	mapImg *ebiten.Image
+}
+
 type gameAssets struct {
 	packs      []artPack
+	themes     []levelTheme
 	packIdx    int
+	levelIdx   int
 	clouds     *ebiten.Image
 	groundMap  *ebiten.Image
 	logo       *ebiten.Image
@@ -50,6 +57,14 @@ type gameAssets struct {
 	scoreboard *ebiten.Image
 }
 
+func (a *gameAssets) setLevelTheme(level int) {
+	if a == nil || len(a.themes) == 0 {
+		return
+	}
+	a.levelIdx = wrapIdx(level-1, 0, len(a.themes))
+	a.applyPack()
+}
+
 func (a *gameAssets) applyPack() {
 	if a == nil || len(a.packs) == 0 {
 		return
@@ -57,6 +72,15 @@ func (a *gameAssets) applyPack() {
 	p := a.packs[a.packIdx%len(a.packs)]
 	a.clouds = p.clouds
 	a.groundMap = p.groundMap
+	if p.label != "Original" && len(a.themes) > 0 {
+		th := a.themes[a.levelIdx%len(a.themes)]
+		if th.sky != nil {
+			a.clouds = th.sky
+		}
+		if th.mapImg != nil {
+			a.groundMap = th.mapImg
+		}
+	}
 	a.logo = p.logo
 	a.coin = p.coin
 	a.hater = p.hater
@@ -149,13 +173,24 @@ func loadEmbeddedPNG(path string) *ebiten.Image {
 func loadAssets() *gameAssets {
 	scoreboard := loadEmbeddedPNG("assets/scoreboard.png")
 	stickerClouds := loadEmbeddedPNG("assets/clouds.png")
-	stickerMap := loadEmbeddedPNG("assets/map.png")
+	stickerMap := loadEmbeddedPNG("assets/levels/l1_map.png")
+	origClouds := loadEmbeddedPNG("assets/orig/clouds.png")
+	origMap := loadEmbeddedPNG("assets/orig/map.png")
 	stickerLogo := loadEmbeddedPNG("assets/logo.png")
 	stickerDash := loadEmbeddedPNG("assets/donkey-dash.png")
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 	ga := &gameAssets{
 		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
+		themes: []levelTheme{
+			{sky: stickerClouds, mapImg: stickerMap},                                                                 // L1: Default (Folk)
+			{sky: loadEmbeddedPNG("assets/levels/l2_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")}, // L2: Synth
+			{sky: loadEmbeddedPNG("assets/levels/l3_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
+			{sky: origClouds, mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},                                   // L4: Original -> psychedelic
+			{sky: loadEmbeddedPNG("assets/levels/l5_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")}, // L5: Ragtime
+			{sky: loadEmbeddedPNG("assets/levels/l6_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")}, // L6: FiddleHyb
+			{sky: loadEmbeddedPNG("assets/levels/l7_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")}, // L7: Polka
+		},
 		packs: []artPack{
 			{
 				label:      "Sticker",
@@ -171,8 +206,8 @@ func loadAssets() *gameAssets {
 			},
 			{
 				label:      "Original",
-				clouds:     loadEmbeddedPNG("assets/orig/clouds.png"),
-				groundMap:  loadEmbeddedPNG("assets/orig/map.png"),
+				clouds:     origClouds,
+				groundMap:  origMap,
 				logo:       loadEmbeddedPNG("assets/orig/logo.png"),
 				coin:       loadEmbeddedPNG("assets/orig/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/orig/goat.png"),
