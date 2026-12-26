@@ -128,6 +128,18 @@ func TestAudioBankCycling(t *testing.T) {
 	if ga.musicLabel() != "GoldRush" {
 		t.Fatalf("expected negative wrap to GoldRush, got %s", ga.musicLabel())
 	}
+	ga.setMusicForLevel(1)
+	if ga.musicLabel() != "Synth" {
+		t.Fatalf("expected level 1 music Synth, got %s", ga.musicLabel())
+	}
+	ga.setMusicForLevel(2)
+	if ga.musicLabel() != "Folk" {
+		t.Fatalf("expected level 2 music Folk, got %s", ga.musicLabel())
+	}
+	ga.setMusicForLevel(4)
+	if ga.musicLabel() != "Synth" {
+		t.Fatalf("expected level 4 wrap to Synth, got %s", ga.musicLabel())
+	}
 
 	ga.cycleSFX(1)
 	if ga.sfxLabel() != "AudioGen" {

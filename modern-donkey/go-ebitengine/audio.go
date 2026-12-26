@@ -309,6 +309,26 @@ func wrapIdx(idx, delta, n int) int {
 	return ((idx+delta)%n + n) % n
 }
 
+func (a *gameAudio) setMusicForLevel(level int) {
+	if a == nil || len(a.music) == 0 {
+		return
+	}
+	next := wrapIdx(level-1, 0, len(a.music))
+	if next == a.musicIdx {
+		return
+	}
+	prev := a.activeMusic()
+	wasPlaying := prev != nil && prev.IsPlaying()
+	if prev != nil {
+		prev.Pause()
+		_ = prev.Rewind()
+	}
+	a.musicIdx = next
+	if wasPlaying {
+		a.playMusic()
+	}
+}
+
 func (a *gameAudio) cycleMusic(delta int) {
 	if a == nil || len(a.music) == 0 {
 		return
