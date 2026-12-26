@@ -407,12 +407,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "hoof":
 			a.playOneShot(sfx.hoof, 0.28)
 		case "intro":
-			a.stopJumpAudio()
-			a.stopAllVO()
 			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
 		case "jump":
-			// Do NOT interrupt rooster crow or coin celebration VO when jumping!
-			a.stopJumpAudio()
+			// Only restart the jump SFX; let every voice-over clip finish playing naturally.
+			stopPlayer(&a.jumpPlayer)
 			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
 			if len(vo.jump) > 0 && rand.Float64() < 0.50 {
 				clip := vo.jump
@@ -424,19 +422,14 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				a.jumpVOPlayer = a.playOneShot(clip, 0.82)
 			}
 		case "level_clear":
-			a.stopJumpAudio()
-			a.stopAllVO()
+			stopPlayer(&a.jumpPlayer)
 			a.playOneShot(sfx.jump, 0.80)
 			if len(a.levelClearVO) > 0 {
 				a.activeVOPlayer = a.playOneShot(a.levelClearVO, 0.90)
 			}
 		case "coin":
-			// Rooster hit interrupts any in-flight jump sound/voice and crows;
-			// coin voice line waits until the crow finishes, and persists across jumps.
-			a.stopJumpAudio()
-			stopPlayer(&a.activeVOPlayer)
-			stopPlayer(&a.coinVOPlayer)
-			stopPlayer(&a.roosterCrowPlayer)
+			// Let any currently playing voice finish naturally; queue coin VO until crow finishes.
+			stopPlayer(&a.jumpPlayer)
 			a.roosterCrowPlayer = a.playOneShot(a.roosterCrow, 0.96)
 			a.playOneShot(sfx.coin, 0.42)
 			if len(vo.coin) > 0 {
@@ -449,8 +442,7 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				a.pendingCoinVO = clip
 			}
 		case "hit":
-			a.stopJumpAudio()
-			a.stopAllVO()
+			stopPlayer(&a.jumpPlayer)
 			a.playOneShot(sfx.gameover, 0.95)
 			if len(vo.gameover) > 0 {
 				clip := vo.gameover
