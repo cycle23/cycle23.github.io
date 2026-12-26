@@ -56,7 +56,7 @@ export function draw(
 
 function shakeOffset(shakeTicks: number): Vec2 {
   if (shakeTicks <= 0) return { x: 0, y: 0 };
-  const mag = shakeTicks * 1.4;
+  const mag = shakeTicks * 0.7;
   return shakeTicks % 2 === 0 ? { x: mag, y: -mag * 0.5 } : { x: -mag, y: mag * 0.5 };
 }
 
@@ -144,17 +144,16 @@ function drawPinkie(
   assets: GameAssets,
   timeSec: number
 ): void {
+  ctx.save();
+  ctx.translate(px, py + 48);
+  ctx.scale(state.pinkie.scaleX, state.pinkie.scaleY);
+  ctx.translate(-px, -(py + 48));
+
   if (state.phase.kind === "hit" && isReady(assets.pinkieOops)) {
     ctx.drawImage(assets.pinkieOops, px - 53, py - 48);
-    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
-    return;
-  }
-  if (state.pinkie.y < 0 && isReady(assets.pinkieJump)) {
+  } else if (state.pinkie.y < 0 && isReady(assets.pinkieJump)) {
     ctx.drawImage(assets.pinkieJump, px - 53, py - 48);
-    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
-    return;
-  }
-  if (isReady(assets.pinkieDashSheet)) {
+  } else if (isReady(assets.pinkieDashSheet)) {
     const frame = Math.floor(timeSec / DASH_FRAME_SEC) % DASH_FRAMES;
     ctx.drawImage(
       assets.pinkieDashSheet,
@@ -167,12 +166,12 @@ function drawPinkie(
       DASH_FRAME_W,
       DASH_FRAME_H
     );
-    drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
-    return;
+  } else {
+    ctx.fillStyle = state.phase.kind === "hit" ? "#ff99aa" : "#ff66b3";
+    ctx.fillRect(px - 36, py - 36, 72, 72);
   }
-  ctx.fillStyle = state.phase.kind === "hit" ? "#ff99aa" : "#ff66b3";
-  ctx.fillRect(px - 36, py - 36, 72, 72);
-  drawLabel(ctx, String(state.seconds), px, py, "#1b1426", 20);
+  ctx.restore();
+  drawLabel(ctx, String(state.seconds), px, py - 58, "#f4f6fb", 18);
 }
 
 function drawHud(ctx: CanvasRenderingContext2D, state: GameState, muted: boolean): void {

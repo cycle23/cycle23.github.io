@@ -1,44 +1,39 @@
 package main
 
 import (
+	"math"
+
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 func (g *game) Update() error {
-	jump := jumpPressed()
+	jumpPressed := isJumpJustPressed()
+	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
 
+	if g.shakeTicks > 0 {
+		g.shakeTicks--
+	}
+
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
-		if jump || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		g.groundOffset += ambientSpeed * stepSec
+		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
 			g.sound.playMusic()
 		}
 		return nil
 	}
 
-	g.tickToggle = !g.tickToggle
-	if !g.tickToggle {
-		g.interpAlpha = 1.0
-		if jump && g.phase == phasePlaying && g.pinkie.y == 0 {
-			g.pinkie.vy = jumpVY
-			g.events = append(g.events, "jump")
-			g.sound.playEvents(g.events)
-		}
-		return nil
+	if jumpPressed && g.phase == phasePlaying {
+		g.jumpBuffer = jumpBufferSec
 	}
 
-	g.capturePrev()
-	g.interpAlpha = 0.5
 	g.animTick++
-
-	if g.shakeTicks > 0 {
-		g.shakeTicks--
-	}
 
 	switch g.phase {
 	case phaseLevelClear:
@@ -46,7 +41,7 @@ func (g *game) Update() error {
 	case phaseHit:
 		g.updateHit()
 	case phasePlaying:
-		g.updatePlaying(jump)
+		g.updatePlaying()
 	}
 
 	g.sound.playEvents(g.events)
@@ -56,10 +51,16 @@ func (g *game) Update() error {
 	return nil
 }
 
-func jumpPressed() bool {
+func isJumpJustPressed() bool {
 	return inpututil.IsKeyJustPressed(ebiten.KeySpace) ||
 		inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) ||
 		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+}
+
+func isJumpHeld() bool {
+	return ebiten.IsKeyPressed(ebiten.KeySpace) ||
+		ebiten.IsKeyPressed(ebiten.KeyArrowUp) ||
+		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 }
 
 func (g *game) updateLevelClear() {
@@ -71,8 +72,8 @@ func (g *game) updateLevelClear() {
 }
 
 func (g *game) updateHit() {
-	g.pinkie.y += g.pinkie.vy
-	g.pinkie.vy += 0.5
+	g.pinkie.y += g.pinkie.vy * stepSec
+	g.pinkie.vy += hitGravity * stepSec
 	g.phaseTimer--
 	if g.phaseTimer > 0 {
 		return
@@ -91,21 +92,21 @@ func (g *game) updateHit() {
 	g.resetRound(false)
 }
 
-func (g *game) updatePlaying(jump bool) {
+func (g *game) updatePlaying() {
 	g.frames++
-	g.groundOffset += 8 + float64(g.factor)
+	g.groundOffset += (groundBaseSpeed + float64(g.factor)*groundFactorSpeed) * stepSec
 
 	if g.advanceClock() {
 		return
 	}
-	g.updatePinkie(jump)
+	g.updatePinkie()
 	g.updateHater()
 	g.updateCoin()
 	g.checkHaterCollision()
 }
 
 func (g *game) advanceClock() bool {
-	if g.frames%30 != 0 {
+	if g.frames%60 != 0 {
 		return false
 	}
 	g.seconds++
@@ -119,22 +120,46 @@ func (g *game) advanceClock() bool {
 	return true
 }
 
-func (g *game) updatePinkie(jump bool) {
-	g.pinkie.y += g.pinkie.vy
-	g.pinkie.vy += gravity
+func (g *game) updatePinkie() {
+	wasAirborne := g.pinkie.y < 0
+
+	if g.jumpBuffer > 0 {
+		g.jumpBuffer = math.Max(0, g.jumpBuffer-stepSec)
+	}
+
+	g.pinkie.y += g.pinkie.vy * stepSec
+	g.pinkie.vy += gravity * stepSec
+
+	// Variable jump height: releasing jump early while ascending softens the arc.
+	if !g.jumpHeld && g.pinkie.vy < 0 {
+		g.pinkie.vy *= 1 - (1-jumpCutFactor)*6*stepSec
+	}
+
 	if g.pinkie.y >= 0 && g.pinkie.vy > 0 {
 		g.pinkie.y = 0
 		g.pinkie.vy = 0
+		if wasAirborne {
+			g.scaleX = 1.18
+			g.scaleY = 0.84
+		}
 	}
-	if jump && g.pinkie.y == 0 {
+
+	if g.jumpBuffer > 0 && g.pinkie.y == 0 {
 		g.pinkie.vy = jumpVY
+		g.jumpBuffer = 0
+		g.scaleX = 0.86
+		g.scaleY = 1.16
 		g.events = append(g.events, "jump")
 	}
+
+	relax := 1 - math.Exp(-12*stepSec)
+	g.scaleX += (1 - g.scaleX) * relax
+	g.scaleY += (1 - g.scaleY) * relax
 }
 
 func (g *game) updateHater() {
-	g.hater.vx = -12 - float64(g.factor*2)
-	g.hater.x += g.hater.vx
+	g.hater.vx = haterBaseVX + float64(g.factor)*haterFactorVX
+	g.hater.x += g.hater.vx * stepSec
 	if g.hater.x < -300 {
 		g.factor++
 		g.hater = newHater(g.factor)
@@ -142,16 +167,16 @@ func (g *game) updateHater() {
 }
 
 func (g *game) updateCoin() {
-	g.coin.x += g.coin.vx
-	g.coin.y += g.coin.vy
+	g.coin.x += g.coin.vx * stepSec
+	g.coin.y += g.coin.vy * stepSec
 	if g.coin.vy < 0 {
-		g.coin.vy *= 2
+		g.coin.vy *= 1 + 12*stepSec
 	}
 
 	px, py := g.pinkiePos()
-	if g.coin.vy == 0 && intersects(g.coin.x, g.coin.y, px, py) {
+	if g.coin.vy == 0 && intersectsAABB(g.coin.x, g.coin.y, roosterBox, px, py, donkeyBox) {
 		g.coin.vx = 0
-		g.coin.vy = -1
+		g.coin.vy = roosterRiseVY
 		g.points += g.factor + 1
 		g.factor = g.points
 		g.score = g.points
@@ -173,13 +198,13 @@ func (g *game) updateCoin() {
 
 func (g *game) checkHaterCollision() {
 	px, py := g.pinkiePos()
-	if !intersects(g.hater.x, g.hater.y, px, py) {
+	if !intersectsAABB(g.hater.x, g.hater.y, goatBox, px, py, donkeyBox) {
 		return
 	}
 	g.lives--
-	g.pinkie.vy = -20
+	g.pinkie.vy = hitVY
 	g.phase = phaseHit
 	g.phaseTimer = transitionTick
-	g.shakeTicks = 8
+	g.shakeTicks = 16
 	g.events = append(g.events, "hit")
 }

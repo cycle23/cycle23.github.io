@@ -16,7 +16,7 @@ const (
 	dashFrames    = 3
 	dashFrameW    = 106
 	dashFrameH    = 96
-	dashFrameTick = 4 // ~0.133s at 30 Hz (matches original 0.13s/frame)
+	dashFrameTick = 8 // ~0.133s at 60 Hz (matches original 0.13s/frame)
 )
 
 type gameAssets struct {

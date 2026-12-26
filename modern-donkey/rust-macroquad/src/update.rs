@@ -1,5 +1,9 @@
-use crate::constants::{GRAVITY, JUMP_VY, LEVEL_SECONDS, STEP_SEC, TRANSITION_SEC};
-use crate::state::{intersects, Game, GameEvent, Phase};
+use crate::constants::{
+    AMBIENT_SPEED, DONKEY_BOX, GOAT_BOX, GRAVITY, GROUND_BASE_SPEED, GROUND_FACTOR_SPEED,
+    HATER_BASE_VX, HATER_FACTOR_VX, HIT_GRAVITY, HIT_VY, JUMP_CUT_FACTOR, JUMP_VY, LEVEL_SECONDS,
+    ROOSTER_BOX, ROOSTER_RISE_VY, STEP_SEC, TRANSITION_SEC,
+};
+use crate::state::{intersects_aabb, Game, GameEvent, Phase};
 use crate::storage::save_high_score;
 
 impl Game {
@@ -7,7 +11,7 @@ impl Game {
         self.events.clear();
         match self.phase {
             Phase::Title | Phase::GameOver => {
-                self.ground_offset += 4.0;
+                self.ground_offset += AMBIENT_SPEED * STEP_SEC;
             }
             Phase::LevelClear { timer } => self.step_level_clear(timer),
             Phase::Hit { timer } => self.step_hit(timer),
@@ -26,8 +30,8 @@ impl Game {
     }
 
     fn step_hit(&mut self, timer: f32) {
-        self.pinkie.y += self.pinkie.vy;
-        self.pinkie.vy += 0.5;
+        self.pinkie.y += self.pinkie.vy * STEP_SEC;
+        self.pinkie.vy += HIT_GRAVITY * STEP_SEC;
 
         let next = timer - STEP_SEC;
         if next > 0.0 {
@@ -47,7 +51,8 @@ impl Game {
 
     fn step_playing(&mut self) {
         self.frames += 1;
-        self.ground_offset += 8.0 + self.factor as f32;
+        self.ground_offset +=
+            (GROUND_BASE_SPEED + self.factor as f32 * GROUND_FACTOR_SPEED) * STEP_SEC;
 
         if self.advance_clock() {
             return;
@@ -59,7 +64,7 @@ impl Game {
     }
 
     fn advance_clock(&mut self) -> bool {
-        if self.frames % 30 != 0 {
+        if self.frames % 60 != 0 {
             return false;
         }
         self.seconds += 1;
@@ -73,22 +78,44 @@ impl Game {
     }
 
     fn update_pinkie(&mut self) {
-        self.pinkie.y += self.pinkie.vy;
-        self.pinkie.vy += GRAVITY;
+        let was_airborne = self.pinkie.y < 0.0;
+
+        if self.jump_buffer > 0.0 {
+            self.jump_buffer = (self.jump_buffer - STEP_SEC).max(0.0);
+        }
+
+        self.pinkie.y += self.pinkie.vy * STEP_SEC;
+        self.pinkie.vy += GRAVITY * STEP_SEC;
+
+        if !self.jump_held && self.pinkie.vy < 0.0 {
+            self.pinkie.vy *= 1.0 - (1.0 - JUMP_CUT_FACTOR) * 6.0 * STEP_SEC;
+        }
+
         if self.pinkie.y >= 0.0 && self.pinkie.vy > 0.0 {
             self.pinkie.y = 0.0;
             self.pinkie.vy = 0.0;
+            if was_airborne {
+                self.scale_x = 1.18;
+                self.scale_y = 0.84;
+            }
         }
-        if self.jump_queued && self.pinkie.y == 0.0 {
+
+        if self.jump_buffer > 0.0 && self.pinkie.y == 0.0 {
             self.pinkie.vy = JUMP_VY;
+            self.jump_buffer = 0.0;
+            self.scale_x = 0.86;
+            self.scale_y = 1.16;
             self.events.push(GameEvent::Jump);
         }
-        self.jump_queued = false;
+
+        let relax = 1.0 - (-12.0 * STEP_SEC).exp();
+        self.scale_x += (1.0 - self.scale_x) * relax;
+        self.scale_y += (1.0 - self.scale_y) * relax;
     }
 
     fn update_hater(&mut self) {
-        self.hater.vx = -12.0 - (self.factor * 2) as f32;
-        self.hater.x += self.hater.vx;
+        self.hater.vx = HATER_BASE_VX + self.factor as f32 * HATER_FACTOR_VX;
+        self.hater.x += self.hater.vx * STEP_SEC;
         if self.hater.x < -300.0 {
             self.factor += 1;
             self.hater = Self::new_hater(self.factor);
@@ -96,16 +123,18 @@ impl Game {
     }
 
     fn update_coin(&mut self) {
-        self.coin.x += self.coin.vx;
-        self.coin.y += self.coin.vy;
+        self.coin.x += self.coin.vx * STEP_SEC;
+        self.coin.y += self.coin.vy * STEP_SEC;
         if self.coin.vy < 0.0 {
-            self.coin.vy *= 2.0;
+            self.coin.vy *= 1.0 + 12.0 * STEP_SEC;
         }
 
         let (px, py) = self.pinkie_pos();
-        if self.coin.vy == 0.0 && intersects(self.coin.x, self.coin.y, px, py) {
+        if self.coin.vy == 0.0
+            && intersects_aabb(self.coin.x, self.coin.y, ROOSTER_BOX, px, py, DONKEY_BOX)
+        {
             self.coin.vx = 0.0;
-            self.coin.vy = -1.0;
+            self.coin.vy = ROOSTER_RISE_VY;
             self.points += self.factor + 1;
             self.factor = self.points;
             self.score = self.points;
@@ -125,11 +154,11 @@ impl Game {
 
     fn check_hater_collision(&mut self) {
         let (px, py) = self.pinkie_pos();
-        if !intersects(self.hater.x, self.hater.y, px, py) {
+        if !intersects_aabb(self.hater.x, self.hater.y, GOAT_BOX, px, py, DONKEY_BOX) {
             return;
         }
         self.lives -= 1;
-        self.pinkie.vy = -20.0;
+        self.pinkie.vy = HIT_VY;
         self.phase = Phase::Hit { timer: TRANSITION_SEC };
         self.events.push(GameEvent::Hit);
     }
@@ -138,7 +167,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::constants::{PINKIE_BASE_X, PINKIE_BASE_Y};
+    use crate::constants::{JUMP_BUFFER_SEC, PINKIE_BASE_X, PINKIE_BASE_Y, ROOSTER_BASE_VX};
 
     fn playing_game() -> Game {
         let mut game = Game::new();
@@ -147,22 +176,16 @@ mod tests {
     }
 
     #[test]
-    fn jump_only_when_grounded_and_clamps() {
+    fn jump_buffer_fires_on_landing_and_clamps() {
         let mut game = playing_game();
-        game.jump_queued = true;
+        game.jump_held = true;
+        game.pinkie.y = -2.0;
+        game.pinkie.vy = 200.0;
+        game.jump_buffer = JUMP_BUFFER_SEC;
         game.step();
+        assert_eq!(game.pinkie.y, 0.0);
         assert_eq!(game.pinkie.vy, JUMP_VY);
-
-        game.pinkie.y = -20.0;
-        let vy_before = game.pinkie.vy;
-        game.jump_queued = true;
-        game.step();
-        assert!(game.pinkie.vy > vy_before);
-
-        game.pinkie.y = 5.0;
-        game.pinkie.vy = 10.0;
-        game.step();
-        assert_eq!((game.pinkie.y, game.pinkie.vy), (0.0, 0.0));
+        assert_eq!(game.jump_buffer, 0.0);
     }
 
     #[test]
@@ -170,7 +193,9 @@ mod tests {
         let mut game = playing_game();
         game.hater.x = -301.0;
         game.step();
-        assert_eq!((game.factor, game.hater.x, game.hater.vx), (1, 1600.0, -14.0));
+        assert_eq!(game.factor, 1);
+        assert_eq!(game.hater.x, 1600.0);
+        assert_eq!(game.hater.vx, HATER_BASE_VX + HATER_FACTOR_VX);
     }
 
     #[test]
@@ -182,18 +207,24 @@ mod tests {
         game.coin.vx = 0.0;
         game.update_coin();
         assert_eq!((game.points, game.score, game.high_score, game.factor), (3, 3, 3, 3));
-        assert_eq!(game.coin.vy, -1.0);
+        assert_eq!(game.coin.vy, ROOSTER_RISE_VY);
 
         game.coin = Game::new_coin(3);
         game.coin.y = -1001.0;
-        game.coin.vy = -10.0;
+        game.coin.vy = -60.0;
         game.update_coin();
-        assert_eq!((game.points, game.coin.x, game.coin.vx), (3, 1600.0, -16.0));
+        assert_eq!((game.points, game.coin.x, game.coin.vx), (3, 1600.0, ROOSTER_BASE_VX * 2.0));
 
         game.factor = 4;
         game.coin.x = -301.0;
         game.update_coin();
         assert_eq!((game.points, game.factor, game.coin.x), (0, 0, 1600.0));
+    }
+
+    #[test]
+    fn aabb_respects_sprite_silhouette() {
+        assert!(intersects_aabb(100.0, 100.0, DONKEY_BOX, 150.0, 100.0, GOAT_BOX));
+        assert!(!intersects_aabb(100.0, 100.0, DONKEY_BOX, 180.0, 100.0, GOAT_BOX));
     }
 
     #[test]
@@ -208,7 +239,7 @@ mod tests {
         assert!(matches!(game.phase, Phase::Hit { .. }));
         assert_eq!(game.lives, 0);
 
-        for _ in 0..60 {
+        for _ in 0..120 {
             if !matches!(game.phase, Phase::Hit { .. }) {
                 break;
             }
@@ -221,7 +252,7 @@ mod tests {
     #[test]
     fn level_clear_advances_level() {
         let mut game = playing_game();
-        for _ in 0..(LEVEL_SECONDS * 30) {
+        for _ in 0..(LEVEL_SECONDS * 60) {
             game.frames += 1;
             if game.advance_clock() {
                 break;
@@ -229,7 +260,7 @@ mod tests {
         }
         assert!(matches!(game.phase, Phase::LevelClear { .. }));
 
-        for _ in 0..60 {
+        for _ in 0..120 {
             if !matches!(game.phase, Phase::LevelClear { .. }) {
                 break;
             }

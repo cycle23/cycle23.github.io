@@ -58,20 +58,43 @@ impl Game {
     }
 
     fn draw_pinkie(&self, assets: &GameAssets, px: f32, py: f32, time_sec: f64) {
+        let draw_w = DASH_FRAME_W * self.scale_x;
+        let draw_h = DASH_FRAME_H * self.scale_y;
+        let draw_x = px - draw_w / 2.0;
+        let draw_y = py + 48.0 - draw_h;
+
         if matches!(self.phase, Phase::Hit { .. }) {
-            draw_texture(&assets.pinkie_oops, px - 53.0, py - 48.0, WHITE);
+            draw_texture_ex(
+                &assets.pinkie_oops,
+                draw_x,
+                draw_y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(draw_w, draw_h)),
+                    ..Default::default()
+                },
+            );
         } else if self.pinkie.y < 0.0 {
-            draw_texture(&assets.pinkie_jump, px - 53.0, py - 48.0, WHITE);
+            draw_texture_ex(
+                &assets.pinkie_jump,
+                draw_x,
+                draw_y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(draw_w, draw_h)),
+                    ..Default::default()
+                },
+            );
         } else {
             let frame = ((time_sec / DASH_FRAME_SEC) as usize % DASH_FRAMES) as f32;
             draw_texture_ex(
                 &assets.pinkie_dash,
-                px - 53.0,
-                py - 48.0,
+                draw_x,
+                draw_y,
                 WHITE,
                 DrawTextureParams {
                     source: Some(Rect::new(frame * DASH_FRAME_W, 0.0, DASH_FRAME_W, DASH_FRAME_H)),
-                    dest_size: Some(vec2(DASH_FRAME_W, DASH_FRAME_H)),
+                    dest_size: Some(vec2(draw_w, draw_h)),
                     ..Default::default()
                 },
             );

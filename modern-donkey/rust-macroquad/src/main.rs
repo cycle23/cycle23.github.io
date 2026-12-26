@@ -10,7 +10,7 @@ use macroquad::prelude::*;
 
 use assets::load_assets;
 use audio::GameAudio;
-use constants::{STEP_SEC, WORLD_H, WORLD_W};
+use constants::{JUMP_BUFFER_SEC, STEP_SEC, WORLD_H, WORLD_W};
 use state::{Game, Phase};
 
 fn window_conf() -> Conf {
@@ -46,10 +46,14 @@ async fn main() {
                     prev = game.snapshot();
                     audio.play_music();
                 }
-                Phase::Playing => game.jump_queued = true,
+                Phase::Playing => game.jump_buffer = JUMP_BUFFER_SEC,
                 _ => {}
             }
         }
+        game.jump_held = is_key_down(KeyCode::Space)
+            || is_key_down(KeyCode::Up)
+            || is_key_down(KeyCode::Enter)
+            || is_mouse_button_down(MouseButton::Left);
 
         accumulator += get_frame_time().min(0.1);
         while accumulator >= STEP_SEC {
