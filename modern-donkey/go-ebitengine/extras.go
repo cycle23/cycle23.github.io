@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"math/rand"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -207,7 +208,8 @@ func (g *game) updateExtras() {
 		if intersectsAABB(r.e.x, r.e.y, roosterBox, px, py, donkeyBox) {
 			r.caught = true
 			r.e.vy = roosterRiseVY
-			earned := (g.factor + 1) * roosterScoreMult
+			earned := g.roosterValue()
+			g.streak++
 			g.score += earned
 			g.roundRoosterPts += earned
 			g.roundRoosterCount++
@@ -267,6 +269,9 @@ func (g *game) drawExtras(screen *ebiten.Image, ox, oy float64) {
 			}
 			op.GeoM.Translate(x, y)
 			screen.DrawImage(g.assets.coinFrame(g.frames+5*(i+1)), op)
+			if !r.caught {
+				drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.roosterValue()), x, y+52, roosterYellow, inkColor)
+			}
 			continue
 		}
 		vector.DrawFilledCircle(screen, float32(x), float32(y), 28, color.RGBA{255, 230, 0, 255}, true)

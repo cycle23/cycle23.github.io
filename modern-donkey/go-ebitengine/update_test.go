@@ -108,6 +108,7 @@ func TestHaterFactorEscalatesOffScreen(t *testing.T) {
 func TestCoinHitMissAndRespawn(t *testing.T) {
 	g := newPlayingGame()
 	g.factor = 2
+	g.streak = 2 // two catches already in a row -> this one is worth 3x
 	g.coin.x = pinkieBaseX
 	g.coin.y = pinkieBaseY
 	g.coin.vx = 0
@@ -282,6 +283,31 @@ func TestExtraSpawnsRampAndStayFair(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestRoosterValueOnlyRisesWithStreak(t *testing.T) {
+	g := newPlayingGame()
+	v0 := g.roosterValue()
+	// Goats passing (factor rising) must not change the displayed rooster prize.
+	g.hater.x = -301
+	g.updateHater()
+	g.hater.x = -301
+	g.updateHater()
+	if g.factor != 2 || g.roosterValue() != v0 {
+		t.Fatalf("rooster value changed without a catch: factor=%d value=%d (was %d)", g.factor, g.roosterValue(), v0)
+	}
+	// A catch raises it; a miss resets it.
+	g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+	g.updateCoin()
+	if g.roosterValue() != v0+roosterScoreMult {
+		t.Fatalf("expected value %d after catch, got %d", v0+roosterScoreMult, g.roosterValue())
+	}
+	g.respawnCoin(0)
+	g.coin.x, g.coinBaseX = -301, -301
+	g.updateCoin()
+	if g.roosterValue() != v0 {
+		t.Fatalf("expected value reset to %d after miss, got %d", v0, g.roosterValue())
 	}
 }
 

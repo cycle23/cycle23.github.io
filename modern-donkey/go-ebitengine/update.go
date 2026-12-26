@@ -493,6 +493,11 @@ func inCatchZone(x float64) bool {
 	return x > pinkieBaseX-140 && x < pinkieBaseX+360
 }
 
+// roosterValue is the prize for the next rooster: 5 for the first, +5 per consecutive catch.
+func (g *game) roosterValue() int {
+	return (g.streak + 1) * roosterScoreMult
+}
+
 func (g *game) updateCoin() {
 	if g.coinWarpTicks > 0 {
 		g.coinWarpTicks--
@@ -506,6 +511,7 @@ func (g *game) updateCoin() {
 	if g.coin.x < -300 {
 		g.factor = 0
 		g.points = 0
+		g.streak = 0
 		g.respawnCoin(0)
 		return
 	}
@@ -635,7 +641,9 @@ func (g *game) updateCoin() {
 		streak := g.factor + 1
 		g.points += streak
 		g.factor = g.points
-		earned := streak * roosterScoreMult
+		// Prize depends only on consecutive catches (not on how many goats have passed).
+		earned := g.roosterValue()
+		g.streak++
 		g.score += earned
 		g.roundRoosterPts += earned
 		g.roundRoosterCount++
@@ -658,6 +666,7 @@ func (g *game) updateCoin() {
 	if g.coin.x < -300 && g.coinBaseX < -220 {
 		g.factor = 0
 		g.points = 0
+		g.streak = 0
 		g.respawnCoin(0)
 	} else if g.coin.y < -1000 {
 		g.respawnCoin(g.points)

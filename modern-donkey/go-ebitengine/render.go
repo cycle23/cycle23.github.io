@@ -173,12 +173,12 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 		}
 		screen.DrawImage(g.assets.coinFrame(g.frames), op)
 		if g.coinAlpha >= 0.5 {
-			drawPillBadge(screen, g.labelFace(), strconv.Itoa((g.factor+1)*roosterScoreMult), x, y+52, roosterYellow, inkColor)
+			drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.roosterValue()), x, y+52, roosterYellow, inkColor)
 		}
 		return
 	}
 	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, roosterYellow, true)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa((g.factor+1)*roosterScoreMult), x, y, inkColor)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.roosterValue()), x, y, inkColor)
 }
 
 func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {

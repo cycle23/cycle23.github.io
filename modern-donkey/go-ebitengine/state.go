@@ -121,6 +121,7 @@ type game struct {
 	roundRoosterPts     int
 	roundRoosterCount int
 	roundRoosterSeen  int
+	streak            int // consecutive rooster catches; sets the rooster prize value
 	coinEntered       bool
 	extraGoats        []entity
 	extraRoosters     []extraRooster
@@ -217,6 +218,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundRoosterPts = 0
 	g.roundRoosterCount = 0
 	g.roundRoosterSeen = 0
+	g.streak = 0
 	g.coinEntered = false
 	g.roundBonusApplied = false
 	g.tallyTicks = 0
@@ -241,6 +243,7 @@ func (g *game) respawnAfterHit() {
 	g.respawnCoin(0)
 	g.factor = 0
 	g.points = 0
+	g.streak = 0
 	g.jumpsUsed = 0
 	g.jumpBuffer = 0
 	g.clearExtras()
