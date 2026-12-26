@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -54,15 +56,19 @@ type gameAudio struct {
 	coinVariety       [][]byte
 	hitVariety        [][]byte
 	levelVO           [7]levelVoiceBank
+	countdown         [5][]byte // index 0 = "5" .. index 4 = "1" (rising pitch)
 	jumpPlayer        *audio.Player
 	jumpVOPlayer      *audio.Player
 	roosterCrowPlayer *audio.Player
 	coinVOPlayer      *audio.Player
-	activeVOPlayer    *audio.Player
-	pendingCoinVO     []byte
-	musicIdx          int
+	activeVOPlayer      *audio.Player
+	pendingCoinVO       []byte
+	pendingLevelClearVO []byte
+	musicIdx            int
 	sfxIdx            int
 	voiceIdx          int
+	volume            float64
+	volumeInit        bool
 	muted             bool
 }
 
@@ -137,6 +143,46 @@ func loadLevelVO(lv int) levelVoiceBank {
 	}
 }
 
+// buildCountdownTone synthesizes a crisp 44.1 kHz stereo 16-bit PCM marimba/bell pulse.
+func buildCountdownTone(freq, durSec float64, final bool) []byte {
+	n := int(float64(sampleRate) * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Min(1.0, t/0.008) * math.Exp(-t*(11.0-3.0*boolFloat(final)))
+		s := 0.65*math.Sin(2*math.Pi*freq*t) + 0.25*math.Sin(2*math.Pi*freq*2.0*t)
+		if final {
+			s += 0.20 * math.Sin(2*math.Pi*freq*1.5*t)
+		}
+		v := int16(math.Max(-1, math.Min(1, s*env*0.82)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+func boolFloat(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func buildCountdownBank() [5][]byte {
+	// Ascending pentatonic-to-octave pulses: C5, D5, E5, G5, C6.
+	freqs := [5]float64{523.25, 587.33, 659.25, 783.99, 1046.50}
+	var bank [5][]byte
+	for i, f := range freqs {
+		final := i == 4
+		dur := 0.17
+		if final {
+			dur = 0.28
+		}
+		bank[i] = buildCountdownTone(f, dur, final)
+	}
+	return bank
+}
+
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	var lvlVO [7]levelVoiceBank
@@ -146,6 +192,8 @@ func loadAudio() *gameAudio {
 	return &gameAudio{
 		ctx:          ctx,
 		voiceIdx:     5, // Default to Fenrir fallback.
+		volume:       1.0,
+		volumeInit:   true,
 		roosterCrow:  loadVorbisBytes("assets/audio/rooster_crow.ogg"),
 		introVO:      loadVorbisBytes("assets/audio/f_intro.ogg"),
 		levelClearVO: loadVorbisBytes("assets/audio/f_level_clear.ogg"),
@@ -153,6 +201,7 @@ func loadAudio() *gameAudio {
 		coinVariety:  loadVO45("coin"),
 		hitVariety:   loadVO45("hit"),
 		levelVO:      lvlVO,
+		countdown:    buildCountdownBank(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -289,6 +338,50 @@ func (a *gameAudio) isMuted() bool {
 	return a != nil && a.muted
 }
 
+func (a *gameAudio) masterVolume() float64 {
+	if a == nil {
+		return 1.0
+	}
+	if !a.volumeInit {
+		return 1.0
+	}
+	return a.volume
+}
+
+func (a *gameAudio) adjustVolume(delta float64) {
+	if a == nil {
+		return
+	}
+	if !a.volumeInit {
+		a.volume = 1.0
+		a.volumeInit = true
+	}
+	v := math.Round((a.volume+delta)*100) / 100
+	if v < 0 {
+		v = 0
+	} else if v > 1 {
+		v = 1
+	}
+	a.volume = v
+	if delta > 0 && a.muted {
+		a.muted = false
+	}
+	if p := a.activeMusic(); p != nil {
+		if a.muted {
+			p.SetVolume(0)
+		} else {
+			p.SetVolume(0.22 * a.volume)
+		}
+	}
+	if amb := a.activeAmbience(); amb != nil {
+		if a.muted {
+			amb.SetVolume(0)
+		} else {
+			amb.SetVolume(0.14 * a.volume)
+		}
+	}
+}
+
 func stopPlayer(p **audio.Player) {
 	if *p != nil {
 		(*p).Pause()
@@ -309,21 +402,42 @@ func (a *gameAudio) stopAllVO() {
 		return
 	}
 	a.pendingCoinVO = nil
+	a.pendingLevelClearVO = nil
 	stopPlayer(&a.coinVOPlayer)
 	stopPlayer(&a.activeVOPlayer)
 	stopPlayer(&a.roosterCrowPlayer)
 }
 
+func (a *gameAudio) anyVOPlaying() bool {
+	if a == nil {
+		return false
+	}
+	for _, p := range []*audio.Player{a.roosterCrowPlayer, a.coinVOPlayer, a.jumpVOPlayer, a.activeVOPlayer} {
+		if p != nil && p.IsPlaying() {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *gameAudio) tick() {
-	if a == nil || a.muted || len(a.pendingCoinVO) == 0 {
+	if a == nil || a.muted {
 		return
 	}
-	if a.roosterCrowPlayer != nil && a.roosterCrowPlayer.IsPlaying() {
+	if len(a.pendingCoinVO) > 0 {
+		if a.roosterCrowPlayer != nil && a.roosterCrowPlayer.IsPlaying() {
+			return
+		}
+		vo := a.pendingCoinVO
+		a.pendingCoinVO = nil
+		a.coinVOPlayer = a.playOneShot(vo, 0.88)
 		return
 	}
-	vo := a.pendingCoinVO
-	a.pendingCoinVO = nil
-	a.coinVOPlayer = a.playOneShot(vo, 0.88)
+	if len(a.pendingLevelClearVO) > 0 && !a.anyVOPlaying() {
+		vo := a.pendingLevelClearVO
+		a.pendingLevelClearVO = nil
+		a.activeVOPlayer = a.playOneShot(vo, 0.90)
+	}
 }
 
 func (a *gameAudio) activeAmbience() *audio.Player {
@@ -346,14 +460,14 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			p.SetVolume(0)
 		} else {
-			p.SetVolume(0.22)
+			p.SetVolume(0.22 * a.masterVolume())
 		}
 	}
 	if amb := a.activeAmbience(); amb != nil {
 		if a.muted {
 			amb.SetVolume(0)
 		} else {
-			amb.SetVolume(0.14)
+			amb.SetVolume(0.14 * a.masterVolume())
 		}
 	}
 }
@@ -422,7 +536,7 @@ func (a *gameAudio) playMusic() {
 		if a.muted {
 			p.SetVolume(0)
 		} else {
-			p.SetVolume(0.22)
+			p.SetVolume(0.22 * a.masterVolume())
 		}
 		if !p.IsPlaying() {
 			p.Play()
@@ -432,7 +546,7 @@ func (a *gameAudio) playMusic() {
 		if a.muted {
 			amb.SetVolume(0)
 		} else {
-			amb.SetVolume(0.14)
+			amb.SetVolume(0.14 * a.masterVolume())
 		}
 		if !amb.IsPlaying() {
 			amb.Play()
@@ -459,8 +573,12 @@ func (a *gameAudio) playOneShot(data []byte, volume float64) *audio.Player {
 	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
 		return nil
 	}
+	v := volume * a.masterVolume()
+	if v <= 0 {
+		return nil
+	}
 	p := a.ctx.NewPlayerFromBytes(data)
-	p.SetVolume(volume)
+	p.SetVolume(v)
 	p.Play()
 	return p
 }
@@ -491,6 +609,13 @@ func (a *gameAudio) playEvents(events []string, level int) {
 	}
 	for _, ev := range events {
 		switch ev {
+		case "countdown_5", "countdown_4", "countdown_3", "countdown_2", "countdown_1":
+			rem := int(ev[len(ev)-1] - '0')
+			idx := 5 - rem // 0 for "5" .. 4 for "1"
+			if idx >= 0 && idx < len(a.countdown) {
+				vol := 0.55 + 0.08*float64(idx)
+				a.playOneShot(a.countdown[idx], vol)
+			}
 		case "hoof":
 			a.playOneShot(sfx.hoof, 0.28)
 		case "intro":
@@ -519,7 +644,11 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				clearClip = a.levelClearVO
 			}
 			if len(clearClip) > 0 {
-				a.activeVOPlayer = a.playOneShot(clearClip, 0.90)
+				if a.anyVOPlaying() || len(a.pendingCoinVO) > 0 {
+					a.pendingLevelClearVO = clearClip
+				} else {
+					a.activeVOPlayer = a.playOneShot(clearClip, 0.90)
+				}
 			}
 		case "coin":
 			// Let any currently playing voice finish naturally; queue coin VO until crow finishes.

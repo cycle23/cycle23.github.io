@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"math/rand"
@@ -23,21 +24,16 @@ const (
 	layer8PathSpeed    = 1.00
 	layer9PropSpeed    = 0.96
 
-	// L5 (buildings, 4th layer from bottom counting trail=1) + L4 & L3 shifted up with gentle scaleY
-	// so buildings rise clearly above L6 while bases stay cleanly buried.
-	layer3FarY     = 315.0
-	layer3FarScale = 1.15
-
-	layer4MidFarY     = 355.0
-	layer4MidFarScale = 1.15
-
-	layer5MidY     = 385.0
-	layer5MidScale = 1.18
-
-	layer6MidNearY = 478.0
-	layer7NearY    = 556.0
-	layer8PathY    = 632.0
-	layer9BaseY    = 652.0
+	// Natural 1.0x proportions on L4-L8; L3 extends downward (scaleY=1.38 -> y=355..603) so its
+	// bottom edge stays buried deep behind continuous L7 even through open L4-L6 cluster gaps.
+	layer3FarY      = 280.0
+	layer3FarScaleY = 1.62
+	layer4MidFarY   = 340.0
+	layer5MidY      = 342.0
+	layer6MidNearY  = 428.0
+	layer7NearY     = 562.0
+	layer8PathY     = 632.0
+	layer9BaseY     = 652.0
 )
 
 type propKind int
@@ -266,7 +262,92 @@ func wrapPos(x, span float64) float64 {
 	return math.Mod(math.Mod(x, span)+span, span)
 }
 
-func drawTiledScaled(screen, img *ebiten.Image, offset, y, scaleY, ox, oy float64, alpha float32) {
+// drawTiledStage draws a parallax layer preceded by a soft silhouette drop shadow onto the layer behind it.
+func drawTiledStage(screen, img *ebiten.Image, offset, y, scaleY, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+	if img == nil {
+		return
+	}
+	tileW := float64(img.Bounds().Dx())
+	if tileW <= 0 {
+		return
+	}
+	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
+	if shadowAlpha > 0 {
+		for x := -shift; x < worldW+tileW; x += tileW {
+			sop := &ebiten.DrawImageOptions{}
+			sop.Filter = ebiten.FilterLinear
+			sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+			if scaleY != 1.0 {
+				sop.GeoM.Scale(1.0, scaleY)
+			}
+			sop.GeoM.Translate(x+ox+shadowDX, y+oy+shadowDY)
+			screen.DrawImage(img, sop)
+		}
+	}
+	for x := -shift; x < worldW+tileW; x += tileW {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		if scaleY != 1.0 {
+			op.GeoM.Scale(1.0, scaleY)
+		}
+		op.GeoM.Translate(x+ox, y+oy)
+		screen.DrawImage(img, op)
+	}
+}
+
+// drawTiledStageClustered splits a parallax strip into nClusters natural-proportion stage flats
+// (scaled by scaleX, scaleY to undo horizontal stretch) separated by open gapPx spaces so rear layers peek through.
+func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX, scaleY float64, nClusters int, gapPx, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+	if img == nil || nClusters <= 0 {
+		return
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	srcClusterW := w / nClusters
+	if srcClusterW <= 0 {
+		return
+	}
+	drawClusterW := float64(srcClusterW) * scaleX
+	slotW := drawClusterW + gapPx
+	span := slotW * float64(nClusters)
+	if span <= 0 {
+		return
+	}
+	shift := math.Mod(math.Mod(offset, span)+span, span)
+
+	for base := -shift; base < worldW+span; base += span {
+		for i := 0; i < nClusters; i++ {
+			dx := base + float64(i)*slotW
+			if dx+drawClusterW < -24 || dx > worldW+24 {
+				continue
+			}
+			x0 := b.Min.X + i*srcClusterW
+			x1 := x0 + srcClusterW
+			if i == nClusters-1 {
+				x1 = b.Max.X
+			}
+			sub := img.SubImage(image.Rect(x0, b.Min.Y, x1, b.Max.Y)).(*ebiten.Image)
+			if shadowAlpha > 0 {
+				sop := &ebiten.DrawImageOptions{}
+				sop.Filter = ebiten.FilterLinear
+				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+				sop.GeoM.Scale(scaleX, scaleY)
+				sop.GeoM.Translate(dx+ox+shadowDX, y+oy+shadowDY)
+				screen.DrawImage(sub, sop)
+			}
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.GeoM.Scale(scaleX, scaleY)
+			op.GeoM.Translate(dx+ox, y+oy)
+			screen.DrawImage(sub, op)
+		}
+	}
+}
+
+func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha float32) {
 	if img == nil {
 		return
 	}
@@ -281,23 +362,16 @@ func drawTiledScaled(screen, img *ebiten.Image, offset, y, scaleY, ox, oy float6
 		if alpha < 1 {
 			op.ColorScale.ScaleAlpha(alpha)
 		}
-		if scaleY != 1.0 {
-			op.GeoM.Scale(1.0, scaleY)
-		}
 		op.GeoM.Translate(x+ox, y+oy)
 		screen.DrawImage(img, op)
 	}
 }
 
-func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha float32) {
-	drawTiledScaled(screen, img, offset, y, 1.0, ox, oy, alpha)
-}
-
-// drawTiledPair scrolls two consecutive horizontal halves (a, b) as one seamless W_a + W_b strip.
-func drawTiledPair(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, oy float64) {
+// drawTiledPairStage scrolls two consecutive horizontal halves (a, b) with an optional silhouette drop shadow.
+func drawTiledPairStage(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
 	if imgs[0] == nil || imgs[1] == nil {
 		if imgs[0] != nil {
-			drawTiled(screen, imgs[0], offset, y, ox, oy)
+			drawTiledStage(screen, imgs[0], offset, y, 1.0, ox, oy, shadowDX, shadowDY, shadowAlpha)
 		}
 		return
 	}
@@ -308,6 +382,25 @@ func drawTiledPair(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, o
 		return
 	}
 	shift := math.Mod(math.Mod(offset, span)+span, span)
+	if shadowAlpha > 0 {
+		for base := -shift; base < worldW+span; base += span {
+			if base+wa > -24 && base < worldW+24 {
+				sop := &ebiten.DrawImageOptions{}
+				sop.Filter = ebiten.FilterLinear
+				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+				sop.GeoM.Translate(base+ox+shadowDX, y+oy+shadowDY)
+				screen.DrawImage(imgs[0], sop)
+			}
+			bx := base + wa
+			if bx+wb > -24 && bx < worldW+24 {
+				sop := &ebiten.DrawImageOptions{}
+				sop.Filter = ebiten.FilterLinear
+				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+				sop.GeoM.Translate(bx+ox+shadowDX, y+oy+shadowDY)
+				screen.DrawImage(imgs[1], sop)
+			}
+		}
+	}
 	for base := -shift; base < worldW+span; base += span {
 		if base+wa > -16 && base < worldW+16 {
 			drawAt(screen, imgs[0], base+ox, y+oy)
@@ -374,6 +467,15 @@ func (g *game) drawPropSprite(screen, img *ebiten.Image, sx, baseY, sc float64) 
 	}
 	b := img.Bounds()
 	w, h := float64(b.Dx()), float64(b.Dy())
+	// Subtle stage-flat silhouette drop shadow behind each Layer 9 sticker.
+	sop := &ebiten.DrawImageOptions{}
+	sop.Filter = ebiten.FilterLinear
+	sop.ColorScale.Scale(0, 0, 0, 0.34)
+	sop.GeoM.Translate(-w/2, -h)
+	sop.GeoM.Scale(sc, sc)
+	sop.GeoM.Translate(sx-6, baseY+5)
+	screen.DrawImage(img, sop)
+
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
 	op.GeoM.Translate(-w/2, -h)
@@ -465,20 +567,20 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	}
 
 	if layers != nil {
-		// Layer 2 (0.06x): Unique transparent cloud graphic per level drifting over the sky at full opacity.
-		drawTiledAlpha(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, ox, oy, 1.0)
-		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (shifted up, RGB-blurred, solid opacity).
-		drawTiledScaled(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, layer3FarScale, ox, oy, 1.0)
-		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops (shifted up, RGB-blurred, solid opacity).
-		drawTiledScaled(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, layer4MidFarScale, ox, oy, 1.0)
-		// Layer 5 (0.38x): Midground full-sized painted buildings & terrain (shifted up, solid opacity).
-		drawTiledScaled(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, layer5MidScale, ox, oy, 1.0)
-		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches & gardens (solid opacity).
-		drawTiledAlpha(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, ox, oy, 1.0)
-		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers (solid opacity).
-		drawTiledPair(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy)
+		// Layer 2 (0.06x): Unique transparent cloud graphic per level with subtle stage drop shadow.
+		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
+		// Layer 3 (0.12x): Far painted mountains/mesas/skyline — 3 sculpted clusters with wide 300px vista gaps (y=280..572).
+		drawTiledStageClustered(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, 0.72, layer3FarScaleY, 3, 300, ox, oy, -4, -6, 0.22)
+		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — raised with open sky gaps (y=340..570).
+		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.28, 3, 240, ox, oy, -5, -7, 0.28)
+		// Layer 5 (0.38x): Midground full-sized painted buildings — raised so full barns/doors show above L7 (y=342..582).
+		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.70, 1.20, 4, 280, ox, oy, -6, -8, 0.34)
+		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — raised above L7 (y=428..625).
+		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.70, 1.12, 5, 320, ox, oy, -7, -9, 0.38)
+		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
+		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
 		// Layer 8 (1.00x): Seamless painted themed path strip aligned under groundY = 673.
-		drawTiledPair(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY, ox, oy)
+		drawTiledPairStage(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY, ox, oy, 0, -5, 0.32)
 	} else {
 		// Headless fallback if layers were not loaded.
 		vector.DrawFilledRect(screen, float32(ox), float32(640+oy), worldW, 14, pal.turf, false)

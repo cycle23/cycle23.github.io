@@ -106,6 +106,48 @@ func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
 }
 
 func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
+	// Psychedelic vanish/reappear flourish (Level 7 Original finale).
+	if g.coinWarpTicks > 0 {
+		t := 1.0 - float64(g.coinWarpTicks)/22.0
+		wx := float32(g.coinWarpX + ox)
+		wy := float32(g.coinWarpY + oy)
+		a := uint8(230 * (1.0 - t))
+		vector.StrokeCircle(screen, wx, wy, float32(18+78*t), float32(6*(1-0.6*t)), color.RGBA{0, 236, 236, a}, true)
+		vector.StrokeCircle(screen, wx, wy, float32(10+52*t), float32(4*(1-0.6*t)), color.RGBA{255, 92, 196, a}, true)
+		palette := [3]color.RGBA{
+			{0, 236, 236, a},
+			{255, 92, 196, a},
+			{255, 232, 72, a},
+		}
+		for i := 0; i < 10; i++ {
+			ang := float64(i)*math.Pi/5 + t*1.8
+			dist := 22 + 72*t
+			sx := wx + float32(math.Cos(ang)*dist)
+			sy := wy + float32(math.Sin(ang)*dist)
+			vector.DrawFilledCircle(screen, sx, sy, float32(6*(1-0.6*t)), palette[i%3], true)
+		}
+	}
+
+	// Subtle motion trail on L4-L7 so loops and figure-8s read clearly.
+	if g.level >= 4 && !g.coinCaught && g.coinAlpha > 0.25 {
+		for i, pt := range g.coinTrail {
+			if pt[0] == 0 && pt[1] == 0 {
+				continue
+			}
+			ta := uint8(float32(110-i*24) * g.coinAlpha)
+			tr := float32(9 - i*2)
+			clr := color.RGBA{255, 230, 80, ta}
+			if ((g.level-1)%7)+1 == 7 && i%2 == 1 {
+				clr = color.RGBA{0, 236, 236, ta}
+			}
+			vector.DrawFilledCircle(screen, float32(pt[0]+ox), float32(pt[1]+oy), tr, clr, true)
+		}
+	}
+
+	if g.coinAlpha <= 0.02 {
+		return
+	}
+
 	x := g.coin.x + ox
 	y := g.coin.y + oy
 	if g.roosterFlashTicks > 0 {
@@ -118,15 +160,20 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 	if g.assets != nil && g.assets.coin != nil {
 		op := &ebiten.DrawImageOptions{}
 		op.Filter = ebiten.FilterLinear
-		scale := 1.0
+		scale := 0.45 + 0.55*float64(g.coinAlpha)
 		if g.roosterFlashTicks > 0 {
 			scale = 1.0 + 0.25*(float64(g.roosterFlashTicks)/24.0)
 		}
 		op.GeoM.Translate(-36, -36)
 		op.GeoM.Scale(scale, scale)
 		op.GeoM.Translate(x, y)
+		if g.coinAlpha < 1 {
+			op.ColorScale.ScaleAlpha(g.coinAlpha)
+		}
 		screen.DrawImage(g.assets.coinFrame(g.frames), op)
-		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
+		if g.coinAlpha >= 0.5 {
+			drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
+		}
 		return
 	}
 	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, roosterYellow, true)
@@ -259,10 +306,11 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		drawPillBadge(screen, g.labelFace(), msg, worldW/2, 32, creamColor, inkColor)
 	}
 
-	audioText := "AUDIO ON [M]"
+	volPct := int(math.Round(g.sound.masterVolume() * 100))
+	audioText := fmt.Sprintf("VOL %d%% [,/./M]", volPct)
 	audioBg := creamColor
 	var audioFg color.Color = inkColor
-	if g.sound.isMuted() {
+	if g.sound.isMuted() || volPct == 0 {
 		audioText = "MUTED [M]"
 		audioBg = terracottaColor
 		audioFg = color.White
@@ -271,7 +319,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	if g.fonts != nil {
 		badgeFace = g.fonts.hudLabel
 	}
-	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
+	drawPillBadge(screen, badgeFace, audioText, worldW-104, 30, audioBg, audioFg)
 	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 94, worldH-24, creamColor, inkColor)
 	drawPillBadge(screen, badgeFace, "[N] SKIP LVL", 248, worldH-24, creamColor, inkColor)
 

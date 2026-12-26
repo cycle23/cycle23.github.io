@@ -54,7 +54,7 @@ func TestWrapPos(t *testing.T) {
 	}
 }
 
-func checkSolidLayerAlpha(t *testing.T, path string) {
+func checkSolidLayerAlpha(t *testing.T, path string, clustered bool) {
 	t.Helper()
 	f, err := embeddedAssets.Open(path)
 	if err != nil {
@@ -69,6 +69,8 @@ func checkSolidLayerAlpha(t *testing.T, path string) {
 	w, h := b.Dx(), b.Dy()
 
 	semiCount := 0
+	botOpaque := 0
+	botTotal := w * 8
 	for x := 0; x < w; x++ {
 		seenOpaque := false
 		for y := 0; y < h; y++ {
@@ -77,8 +79,12 @@ func checkSolidLayerAlpha(t *testing.T, path string) {
 			if a > 8 && a < 248 {
 				semiCount++
 			}
-			if y >= h-8 && a < 250 {
-				t.Fatalf("%s has non-opaque bottom pixel at (%d,%d) alpha=%d", path, x, y, a)
+			if y >= h-8 {
+				if a >= 250 {
+					botOpaque++
+				} else if !clustered {
+					t.Fatalf("%s has non-opaque bottom pixel at (%d,%d) alpha=%d", path, x, y, a)
+				}
 			}
 			if a >= 250 {
 				seenOpaque = true
@@ -86,6 +92,9 @@ func checkSolidLayerAlpha(t *testing.T, path string) {
 				t.Fatalf("%s has interior transparent hole at (%d,%d) alpha=%d", path, x, y, a)
 			}
 		}
+	}
+	if clustered && float64(botOpaque)/float64(botTotal) < 0.70 {
+		t.Fatalf("%s clustered bottom opacity %.1f%% < 70%%", path, float64(botOpaque)*100/float64(botTotal))
 	}
 	semiPct := float64(semiCount) * 100.0 / float64(w*h)
 	if semiPct > 3.5 {
@@ -102,12 +111,13 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 			speedMul   float64
 			checkDur   bool
 			checkSolid bool
+			clustered  bool
 		}{
-			{"L2_clouds", layer2CloudSpeed, false, false},
-			{"L3_far", layer3FarSpeed, true, true},
-			{"L4_midfar", layer4MidFarSpeed, true, true},
-			{"L5_mid", layer5MidSpeed, true, true},
-			{"L6_midnear", layer6MidNearSpeed, true, true},
+			{"L2_clouds", layer2CloudSpeed, false, false, false},
+			{"L3_far", layer3FarSpeed, true, true, true},
+			{"L4_midfar", layer4MidFarSpeed, true, true, true},
+			{"L5_mid", layer5MidSpeed, true, true, true},
+			{"L6_midnear", layer6MidNearSpeed, true, true, true},
 		}
 		for _, s := range singles {
 			path := fmt.Sprintf("assets/layers/l%d_%s.png", n, s.suffix)
@@ -126,7 +136,7 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 				}
 			}
 			if s.checkSolid {
-				checkSolidLayerAlpha(t, path)
+				checkSolidLayerAlpha(t, path, s.clustered)
 			}
 		}
 
@@ -155,8 +165,8 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 				t.Fatalf("level %d %s loop duration %.2fs < 30.0s", lv, p.suffix, dur)
 			}
 			if p.checkSolid {
-				checkSolidLayerAlpha(t, pa)
-				checkSolidLayerAlpha(t, pb)
+				checkSolidLayerAlpha(t, pa, false)
+				checkSolidLayerAlpha(t, pb, false)
 			}
 		}
 
