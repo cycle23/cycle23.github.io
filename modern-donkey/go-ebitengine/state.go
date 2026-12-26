@@ -1,0 +1,82 @@
+package main
+
+import "math"
+
+type phase int
+
+const (
+	phaseTitle phase = iota
+	phasePlaying
+	phaseLevelClear
+	phaseHit
+	phaseGameOver
+)
+
+type entity struct {
+	x, y   float64
+	vx, vy float64
+}
+
+type game struct {
+	phase        phase
+	pinkie       entity
+	hater        entity
+	coin         entity
+	factor       int
+	points       int
+	lives        int
+	level        int
+	frames       int
+	seconds      int
+	score        int
+	highScore    int
+	phaseTimer   int
+	groundOffset float64
+	tickToggle   bool // Ebitengine ticks at 60 Hz; step simulation every other frame (30 Hz)
+}
+
+func newGame() *game {
+	return &game{
+		phase: phaseTitle,
+		lives: startingLives,
+		level: 1,
+		hater: newHater(0),
+		coin:  newCoin(0),
+	}
+}
+
+func newHater(factor int) entity {
+	return entity{x: 1600, y: 440, vx: -12 - float64(factor*2)}
+}
+
+func newCoin(points int) entity {
+	vx := -8.0
+	if points > 0 {
+		vx = -8.0 * float64(points+1) / 2.0
+	}
+	return entity{x: 1600, y: 180, vx: vx}
+}
+
+func (g *game) resetRound(resetRun bool) {
+	if resetRun {
+		g.lives = startingLives
+		g.level = 1
+		g.score = 0
+	}
+	g.pinkie = entity{}
+	g.hater = newHater(0)
+	g.coin = newCoin(0)
+	g.factor = 0
+	g.points = 0
+	g.frames = 0
+	g.seconds = 0
+	g.phase = phasePlaying
+}
+
+func (g *game) pinkiePos() (float64, float64) {
+	return pinkieBaseX + g.pinkie.x, pinkieBaseY + g.pinkie.y
+}
+
+func intersects(ax, ay, bx, by float64) bool {
+	return math.Abs(ax-bx) < hitDist && math.Abs(ay-by) < hitDist
+}

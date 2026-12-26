@@ -1,0 +1,9 @@
+# TypeScript / Node
+ts-canvas/node_modules/
+ts-canvas/dist/
+
+# Go build outputs
+go-ebitengine/*.exe
+
+# Rust build outputs
+rust-macroquad/target/

@@ -1,0 +1,48 @@
+mod constants;
+mod render;
+mod state;
+mod update;
+
+use macroquad::prelude::*;
+
+use constants::{STEP_SEC, WORLD_H, WORLD_W};
+use state::{Game, Phase};
+
+fn window_conf() -> Conf {
+    Conf {
+        window_title: "Refactor Donkey (Rust + macroquad)".to_owned(),
+        window_width: WORLD_W as i32,
+        window_height: WORLD_H as i32,
+        ..Default::default()
+    }
+}
+
+#[macroquad::main(window_conf)]
+async fn main() {
+    let mut game = Game::new();
+    let mut accumulator = 0.0_f32;
+
+    loop {
+        let action = is_key_pressed(KeyCode::Space)
+            || is_key_pressed(KeyCode::Up)
+            || is_key_pressed(KeyCode::Enter)
+            || is_mouse_button_pressed(MouseButton::Left);
+
+        if action {
+            match game.phase {
+                Phase::Title | Phase::GameOver => game.reset_round(true),
+                Phase::Playing => game.jump_queued = true,
+                _ => {}
+            }
+        }
+
+        accumulator += get_frame_time().min(0.1);
+        while accumulator >= STEP_SEC {
+            game.step();
+            accumulator -= STEP_SEC;
+        }
+
+        game.draw();
+        next_frame().await;
+    }
+}
