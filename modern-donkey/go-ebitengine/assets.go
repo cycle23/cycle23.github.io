@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
 var embeddedAssets embed.FS
 
 const (
@@ -44,6 +44,7 @@ type levelTheme struct {
 type gameAssets struct {
 	packs      []artPack
 	themes     []levelTheme
+	props      map[string]*ebiten.Image
 	packIdx    int
 	levelIdx   int
 	clouds     *ebiten.Image
@@ -180,8 +181,21 @@ func loadAssets() *gameAssets {
 	stickerDash := loadEmbeddedPNG("assets/donkey-dash.png")
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
+	propNames := []string{
+		"barn_folk", "silo_folk", "saloon", "chalet", "cabin",
+		"tree_round", "tree_pine", "cactus", "bush", "hay",
+		"lantern", "fence", "rock", "farmer", "prospector", "musician",
+	}
+	props := make(map[string]*ebiten.Image, len(propNames))
+	for _, n := range propNames {
+		if img := loadEmbeddedPNG("assets/props/" + n + ".png"); img != nil {
+			props[n] = img
+		}
+	}
+
 	ga := &gameAssets{
 		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
+		props:   props,
 		themes: []levelTheme{
 			{sky: stickerClouds, mapImg: stickerMap},                                                                 // L1: Default (Folk)
 			{sky: loadEmbeddedPNG("assets/levels/l2_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")}, // L2: Synth

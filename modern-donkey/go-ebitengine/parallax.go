@@ -6,6 +6,7 @@ import (
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
@@ -247,10 +248,123 @@ func drawRidgeBand(screen *ebiten.Image, offset, baseY, amp float64, freq1, freq
 	}
 }
 
-func (g *game) drawProp(screen *ebiten.Image, p sceneProp, sx, baseY float64, pal levelPalette) {
+func (g *game) signFaceForLevel(lv int) *text.GoTextFace {
+	if g.fonts == nil {
+		return nil
+	}
+	switch lv {
+	case 2, 4: // GoldRush, Ragtime
+		return g.fonts.signCaps
+	case 3, 5: // Psychedelic, Appalachian
+		return g.fonts.signMono
+	default: // Folk, Synth, Alpine
+		return g.fonts.signItalic
+	}
+}
+
+func drawWoodenSign(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, baseY, sc float64) {
+	postH := float32(62 * sc)
+	vector.DrawFilledRect(screen, float32(cx)-4, float32(baseY)-postH, 8, postH, color.RGBA{96, 66, 42, 255}, false)
+	var w, h float64
+	if face != nil {
+		w, h = text.Measure(msg, face, 0)
+	} else {
+		w, h = float64(len(msg)*8), 14
+	}
+	bw := float32(math.Max(68, w+24))
+	bh := float32(h + 14)
+	bx := float32(cx) - bw/2
+	by := float32(baseY) - postH - bh/2
+	// Dark ink frame + warm wood plank + cream parchment inner + corner nail rivets
+	vector.DrawFilledRect(screen, bx-3, by-3, bw+6, bh+6, inkColor, false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{176, 130, 82, 255}, false)
+	vector.DrawFilledRect(screen, bx+3, by+3, bw-6, bh-6, creamColor, false)
+	for _, nx := range [2]float32{bx + 6, bx + bw - 6} {
+		for _, ny := range [2]float32{by + 6, by + bh - 6} {
+			vector.DrawFilledCircle(screen, nx, ny, 2, inkColor, true)
+		}
+	}
+	drawCenteredText(screen, face, msg, cx, float64(by+bh/2), inkColor)
+}
+
+func (g *game) drawPropSprite(screen, img *ebiten.Image, sx, baseY, sc float64, alpha float32) bool {
+	if img == nil {
+		return false
+	}
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-w/2, -h)
+	op.GeoM.Scale(sc, sc)
+	op.GeoM.Translate(sx, baseY)
+	if alpha < 1 {
+		op.ColorScale.ScaleAlpha(alpha)
+	}
+	screen.DrawImage(img, op)
+	return true
+}
+
+func (g *game) propImageFor(p sceneProp, lv int) *ebiten.Image {
+	if g.assets == nil || g.assets.props == nil {
+		return nil
+	}
+	switch p.kind {
+	case propBarn:
+		switch lv {
+		case 4:
+			return g.assets.props["saloon"]
+		case 5:
+			return g.assets.props["cabin"]
+		case 6:
+			return g.assets.props["chalet"]
+		default:
+			return g.assets.props["barn_folk"]
+		}
+	case propSilo:
+		return g.assets.props["silo_folk"]
+	case propTreeRound:
+		return g.assets.props["tree_round"]
+	case propTreePine:
+		return g.assets.props["tree_pine"]
+	case propCactus:
+		return g.assets.props["cactus"]
+	case propBush:
+		return g.assets.props["bush"]
+	case propFence:
+		return g.assets.props["fence"]
+	case propLantern:
+		return g.assets.props["lantern"]
+	case propHay:
+		return g.assets.props["hay"]
+	case propRock:
+		return g.assets.props["rock"]
+	case propPerson:
+		switch lv {
+		case 2:
+			return g.assets.props["prospector"]
+		case 5, 6:
+			return g.assets.props["musician"]
+		default:
+			return g.assets.props["farmer"]
+		}
+	}
+	return nil
+}
+
+func (g *game) drawProp(screen *ebiten.Image, p sceneProp, sx, baseY float64, pal levelPalette, lv int) {
 	sc := p.scale
+	alpha := float32(1.0)
 	if p.layer == 0 {
 		baseY -= 26 // push midground slightly higher for depth
+		alpha = 0.88
+	}
+	if p.kind == propSign {
+		drawWoodenSign(screen, g.signFaceForLevel(lv), p.text, sx, baseY, sc)
+		return
+	}
+	if g.drawPropSprite(screen, g.propImageFor(p, lv), sx, baseY, sc, alpha) {
+		return
 	}
 	switch p.kind {
 	case propBarn:
@@ -346,7 +460,7 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		}
 		sx := wrapPos(p.x-g.groundOffset*midPropFactor, parallaxSpan) - 180 + ox
 		if sx > -200 && sx < worldW+200 {
-			g.drawProp(screen, p, sx, 636+oy, pal)
+			g.drawProp(screen, p, sx, 636+oy, pal, lv)
 		}
 	}
 
@@ -357,7 +471,7 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		}
 		sx := wrapPos(p.x-g.groundOffset*nearPropFactor, parallaxSpan) - 180 + ox
 		if sx > -200 && sx < worldW+200 {
-			g.drawProp(screen, p, sx, 646+oy, pal)
+			g.drawProp(screen, p, sx, 646+oy, pal, lv)
 		}
 	}
 

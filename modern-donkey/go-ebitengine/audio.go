@@ -37,6 +37,7 @@ type voiceSet struct {
 type gameAudio struct {
 	ctx               *audio.Context
 	music             []musicTrack
+	ambience          []musicTrack
 	sfx               []sfxSet
 	voices            []voiceSet
 	roosterCrow       []byte
@@ -131,6 +132,15 @@ func loadAudio() *gameAudio {
 			{label: "Ragtime", path: "assets/audio/music_ragtime.ogg", player: newLoopPlayer(ctx, "assets/audio/music_ragtime.ogg")},
 			{label: "FiddleHyb", path: "assets/audio/music_fiddle_hybrid.ogg", player: newLoopPlayer(ctx, "assets/audio/music_fiddle_hybrid.ogg")},
 			{label: "Polka", path: "assets/audio/music_polka.ogg", player: newLoopPlayer(ctx, "assets/audio/music_polka.ogg")},
+		},
+		ambience: []musicTrack{
+			{label: "Farm", path: "assets/audio/amb_l1_farm.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l1_farm.ogg")},
+			{label: "Meadow", path: "assets/audio/amb_l2_meadow.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l2_meadow.ogg")},
+			{label: "Canyon", path: "assets/audio/amb_l3_canyon.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l3_canyon.ogg")},
+			{label: "Psyched", path: "assets/audio/amb_l4_psyched.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l4_psyched.ogg")},
+			{label: "Town", path: "assets/audio/amb_l5_town.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l5_town.ogg")},
+			{label: "Forest", path: "assets/audio/amb_l6_forest.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l6_forest.ogg")},
+			{label: "Alpine", path: "assets/audio/amb_l7_alpine.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l7_alpine.ogg")},
 		},
 		sfx: []sfxSet{
 			{
@@ -287,6 +297,13 @@ func (a *gameAudio) tick() {
 	a.coinVOPlayer = a.playOneShot(vo, 0.88)
 }
 
+func (a *gameAudio) activeAmbience() *audio.Player {
+	if a == nil || len(a.ambience) == 0 {
+		return nil
+	}
+	return a.ambience[a.musicIdx%len(a.ambience)].player
+}
+
 func (a *gameAudio) toggleMute() {
 	if a == nil {
 		return
@@ -301,6 +318,13 @@ func (a *gameAudio) toggleMute() {
 			p.SetVolume(0)
 		} else {
 			p.SetVolume(0.22)
+		}
+	}
+	if amb := a.activeAmbience(); amb != nil {
+		if a.muted {
+			amb.SetVolume(0)
+		} else {
+			amb.SetVolume(0.14)
 		}
 	}
 }
@@ -318,10 +342,15 @@ func (a *gameAudio) setMusicForLevel(level int) {
 		return
 	}
 	prev := a.activeMusic()
+	prevAmb := a.activeAmbience()
 	wasPlaying := prev != nil && prev.IsPlaying()
 	if prev != nil {
 		prev.Pause()
 		_ = prev.Rewind()
+	}
+	if prevAmb != nil {
+		prevAmb.Pause()
+		_ = prevAmb.Rewind()
 	}
 	a.musicIdx = next
 	if wasPlaying {
@@ -360,17 +389,25 @@ func (a *gameAudio) cycleVoice(delta int) {
 }
 
 func (a *gameAudio) playMusic() {
-	p := a.activeMusic()
-	if p == nil {
-		return
+	if p := a.activeMusic(); p != nil {
+		if a.muted {
+			p.SetVolume(0)
+		} else {
+			p.SetVolume(0.22)
+		}
+		if !p.IsPlaying() {
+			p.Play()
+		}
 	}
-	if a.muted {
-		p.SetVolume(0)
-	} else {
-		p.SetVolume(0.22)
-	}
-	if !p.IsPlaying() {
-		p.Play()
+	if amb := a.activeAmbience(); amb != nil {
+		if a.muted {
+			amb.SetVolume(0)
+		} else {
+			amb.SetVolume(0.14)
+		}
+		if !amb.IsPlaying() {
+			amb.Play()
+		}
 	}
 }
 
@@ -379,6 +416,12 @@ func (a *gameAudio) stopMusic() {
 		if tr.player != nil {
 			tr.player.Pause()
 			_ = tr.player.Rewind()
+		}
+	}
+	for _, amb := range a.ambience {
+		if amb.player != nil {
+			amb.player.Pause()
+			_ = amb.player.Rewind()
 		}
 	}
 }

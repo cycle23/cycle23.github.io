@@ -158,6 +158,36 @@ func (g *game) pickPinkieFrame() *ebiten.Image {
 	return g.assets.dashFrame(g.groundOffset)
 }
 
+func (g *game) drawClockBadge(screen *ebiten.Image, cx, cy float64) {
+	rem := levelSeconds - g.seconds
+	if rem < 0 {
+		rem = 0
+	}
+	frac := float64(g.seconds) / float64(levelSeconds)
+	if frac > 1 {
+		frac = 1
+	}
+	const r = float32(22)
+	cxF, cyF := float32(cx), float32(cy)
+	dialBg := creamColor
+	if rem <= 5 {
+		dialBg = color.RGBA{255, 224, 214, 255}
+	}
+	vector.DrawFilledCircle(screen, cxF, cyF, r+3, inkColor, true)
+	vector.DrawFilledCircle(screen, cxF, cyF, r, dialBg, true)
+	// Clock sweep hand
+	ang := -math.Pi/2 + frac*2*math.Pi
+	hx := cxF + float32(math.Cos(ang))*(r-4)
+	hy := cyF + float32(math.Sin(ang))*(r-4)
+	vector.StrokeLine(screen, cxF, cyF, hx, hy, 2.5, terracottaColor, true)
+	// Remaining seconds inside dial
+	numClr := inkColor
+	if rem <= 5 {
+		numClr = terracottaColor
+	}
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(rem), cx, cy, numClr)
+}
+
 func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 	px, py := g.pinkiePos()
 	x := px + ox
@@ -170,7 +200,7 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		op.GeoM.Scale(g.scaleX, g.scaleY)
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
-		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-64, creamColor, inkColor)
+		g.drawClockBadge(screen, x, y-70)
 		return
 	}
 	pCol := color.RGBA{255, 102, 179, 255}
@@ -178,7 +208,7 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		pCol = color.RGBA{255, 153, 170, 255}
 	}
 	vector.DrawFilledRect(screen, float32(x-36), float32(y-36), 72, 72, pCol, false)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y, inkColor)
+	g.drawClockBadge(screen, x, y-56)
 }
 
 func (g *game) labelFace() *text.GoTextFace {
@@ -238,10 +268,25 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		badgeFace = g.fonts.hudLabel
 	}
 	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
-	drawPillBadge(screen, badgeFace, fmt.Sprintf("[B] BGM: %s", g.sound.musicLabel()), 94, worldH-24, creamColor, inkColor)
-	drawPillBadge(screen, badgeFace, fmt.Sprintf("[S] SFX: %s", g.sound.sfxLabel()), 268, worldH-24, creamColor, inkColor)
-	drawPillBadge(screen, badgeFace, fmt.Sprintf("[V] VO: %s", g.sound.voiceLabel()), 436, worldH-24, creamColor, inkColor)
-	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 596, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, fmt.Sprintf("[G] ART: %s", g.assets.artLabel()), 94, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, "[N] SKIP LVL", 248, worldH-24, creamColor, inkColor)
+
+	// Big pulsing countdown digit during final 5 seconds of a level.
+	if g.phase == phasePlaying {
+		if rem := levelSeconds - g.seconds; rem >= 1 && rem <= 5 && g.fonts != nil && g.fonts.title != nil {
+			sub := float64(g.frames%60) / 60.0
+			scale := 2.4 - 1.1*sub
+			alpha := uint8(240 * (1 - 0.55*sub))
+			msg := strconv.Itoa(rem)
+			w, h := text.Measure(msg, g.fonts.title, 0)
+			op := &text.DrawOptions{}
+			op.GeoM.Translate(-w/2, -h/2)
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(float64(worldW)/2, float64(worldH)*0.33)
+			op.ColorScale.ScaleWithColor(color.RGBA{255, 92, 64, alpha})
+			text.Draw(screen, msg, g.fonts.title, op)
+		}
+	}
 }
 
 func (g *game) overlayMessage() (string, string) {
@@ -249,7 +294,7 @@ func (g *game) overlayMessage() (string, string) {
 	case phaseTitle:
 		return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
 	case phaseIntro:
-		return "GET THEM ROOSTERS!", "Look out for goats!"
+		return "YOU GOT 30s!", "Get them roosters — look out for goats!"
 	case phaseLevelClear:
 		return fmt.Sprintf("LEVEL %d CLEAR!", g.level), "Keep gettin' them roosters!"
 	case phaseHit:
