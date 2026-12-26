@@ -1,6 +1,10 @@
 package main
 
-import "math"
+import (
+	"math"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
 
 type phase int
 
@@ -115,6 +119,9 @@ type game struct {
 	roundGoldenProps    []sceneProp
 	roundRoosterPts     int
 	roundRoosterCount int
+	roundRoosterSeen  int
+	coinEntered       bool
+	signBoardCache    map[string]*ebiten.Image
 	roundBonusApplied bool
 	tallyTicks        int
 	tallyRow          int
@@ -206,6 +213,8 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundGoldenProps = g.roundGoldenProps[:0]
 	g.roundRoosterPts = 0
 	g.roundRoosterCount = 0
+	g.roundRoosterSeen = 0
+	g.coinEntered = false
 	g.roundBonusApplied = false
 	g.tallyTicks = 0
 	g.tallyRow = 0

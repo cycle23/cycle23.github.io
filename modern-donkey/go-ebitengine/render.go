@@ -786,6 +786,40 @@ func (g *game) tallyStickerKey(row, idx int) string {
 	return props[idx].spriteName
 }
 
+// drawTallySign draws a sign's actual board (same font, colours, and tilt as in-game) so its words
+// stay legible in the tally. Boards are cached per text since they are rebuilt every frame otherwise.
+func (g *game) drawTallySign(screen *ebiten.Image, p sceneProp, cx, cy, sc float64) {
+	if g.signBoardCache == nil {
+		g.signBoardCache = map[string]*ebiten.Image{}
+	}
+	board := g.signBoardCache[p.text]
+	if board == nil {
+		face := g.signFace(p.fontIdx)
+		var w, h float64
+		if face != nil {
+			w, h = text.Measure(p.text, face, 0)
+		} else {
+			w, h = float64(len(p.text)*8), 14
+		}
+		bw, bh := int(w+18), int(h+12)
+		st := signStyles[p.styleIdx%len(signStyles)]
+		board = ebiten.NewImage(bw+4, bh+4)
+		vector.DrawFilledRect(board, 0, 0, float32(bw+4), float32(bh+4), inkColor, false)
+		vector.DrawFilledRect(board, 2, 2, float32(bw), float32(bh), st.frame, false)
+		vector.DrawFilledRect(board, 5, 5, float32(bw-6), float32(bh-6), st.inner, false)
+		drawCenteredText(board, face, p.text, float64(bw+4)/2, float64(bh+4)/2, st.fg)
+		g.signBoardCache[p.text] = board
+	}
+	b := board.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	op.GeoM.Scale(sc, sc)
+	op.GeoM.Rotate(p.angle * 0.6)
+	op.GeoM.Translate(cx, cy)
+	screen.DrawImage(board, op)
+}
+
 // drawMiniSticker draws a collected sticker in the tally tray. popT in [0,1] blends from the tray
 // miniature (0) up to the sticker's original in-game size (1) for the pop-out entrance.
 func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, fitScale, popT float64) {
@@ -799,16 +833,9 @@ func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, f
 		layers = g.assets.levelLayers(lv)
 	}
 	switch row {
-	case 0: // Sign miniature
+	case 0: // Readable sign board with its actual words
 		if idx < len(g.roundSignProps) {
-			p := g.roundSignProps[idx]
-			st := signStyles[p.styleIdx%len(signStyles)]
-			w, h := float32(28*popScale), float32(20*popScale)
-			x0, y0 := float32(cx)-w/2, float32(cy)-h/2
-			vector.DrawFilledRect(screen, x0-1.5, y0-1.5, w+3, h+3, inkColor, false)
-			vector.DrawFilledRect(screen, x0, y0, w, h, st.frame, false)
-			vector.DrawFilledRect(screen, x0+2.5, y0+2.5, w-5, h-5, st.inner, false)
-			vector.StrokeLine(screen, x0+6, float32(cy), x0+w-6, float32(cy), 1.6, inkColor, true)
+			g.drawTallySign(screen, g.roundSignProps[idx], cx, cy, blend(fitScale, 1.5))
 		}
 	case 1, 2: // Actual person / object sprite
 		var props []sceneProp
@@ -940,7 +967,7 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		{"person", "NATURE", maxNature, g.roundPeople, peoplePts, false, creamColor},
 		{"object", "OBJECTS", maxObjects, g.roundObjects, objPts, false, creamColor},
 		{"gold", "GOLD 2-KEY", g.roundGoldenUnlocked, goldQty, goldPts, true, roosterYellow},
-		{"rooster", "ROOSTERS", -1, g.roundRoosterCount, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
+		{"rooster", "ROOSTERS", g.roundRoosterSeen, g.roundRoosterCount, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
 	}
 
 	darkTop := color.RGBA{46, 52, 50, 255}
@@ -989,7 +1016,7 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		vector.DrawFilledRect(screen, x0+20, float32(ry)-25, cardW-40, 50, rowBg, false)
 		vector.StrokeRect(screen, x0+20, float32(ry)-25, cardW-40, 50, borderW, borderClr, false)
 
-		sub := "5× STREAK!"
+		sub := ""
 		if r.seen >= 0 {
 			if r.gold && r.seen == 0 {
 				sub = "HIT ROOSTER TO UNLOCK"
@@ -1027,11 +1054,21 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		nSlots := len(pileCount)
 		stepX := 36.0
 		fitScale := 1.0
-		if nSlots > 7 {
+		if i == 0 {
+			// Signs: readable boards on two staggered lines that may spill out of the tray.
+			stepX = 46.0
+			if nSlots > 6 {
+				stepX = (trayW + 22.0) / float64(nSlots)
+			}
+			fitScale = math.Min(0.80, math.Max(0.50, (2*stepX-6)/110.0))
+		} else if nSlots > 7 {
 			stepX = (trayW - 18.0) / float64(nSlots)
 			fitScale = math.Min(1.0, math.Max(0.30, stepX/32.0))
 		}
 		slotX := func(s int) float64 {
+			if i == 0 {
+				return trayX0 + 22 + float64(s)*stepX
+			}
 			if nSlots > 7 {
 				return trayX0 + 9 + stepX*(float64(s)+0.5)
 			}
@@ -1041,6 +1078,13 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 			// Each repeat sits a few px up and right of the one below it: an obvious pile.
 			sx := slotX(slotOf[k]) + float64(pileIdx[k])*3*fitScale
 			sy := ry - float64(pileIdx[k])*6*fitScale
+			if i == 0 {
+				if slotOf[k]%2 == 0 {
+					sy -= 11
+				} else {
+					sy += 11
+				}
+			}
 			if rowActive && k == revealed-1 {
 				local := g.tallyRowTicks - revealed*9
 				if local < 6 {

@@ -187,6 +187,25 @@ func TestStickerWrapRepeatCountsSeenAndPiles(t *testing.T) {
 	}
 }
 
+func TestRoosterSeenCountsOncePerPass(t *testing.T) {
+	g := newPlayingGame()
+	for i := 0; i < 120; i++ {
+		g.frames++
+		g.updateCoin()
+	}
+	if g.roundRoosterSeen != 1 {
+		t.Fatalf("expected 1 rooster seen after it flies on screen, got %d", g.roundRoosterSeen)
+	}
+	g.respawnCoin(0)
+	for i := 0; i < 120; i++ {
+		g.frames++
+		g.updateCoin()
+	}
+	if g.roundRoosterSeen != 2 {
+		t.Fatalf("expected 2 roosters seen after second pass, got %d", g.roundRoosterSeen)
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3

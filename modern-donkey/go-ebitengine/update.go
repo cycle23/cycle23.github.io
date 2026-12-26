@@ -459,6 +459,7 @@ func (g *game) respawnCoin(points int) {
 	g.coinCaught = false
 	g.coinWarpTicks = 0
 	g.coinTrail = [4][2]float64{}
+	g.coinEntered = false
 	g.rollCoinVariant()
 }
 
@@ -485,6 +486,11 @@ func inCatchZone(x float64) bool {
 func (g *game) updateCoin() {
 	if g.coinWarpTicks > 0 {
 		g.coinWarpTicks--
+	}
+	// Count each rooster pass once, the first time it flies onto the screen.
+	if !g.coinEntered && g.coin.x < worldW-30 {
+		g.coinEntered = true
+		g.roundRoosterSeen++
 	}
 
 	if g.coin.x < -300 {
