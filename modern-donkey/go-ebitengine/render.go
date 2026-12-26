@@ -894,14 +894,10 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	goldPts := goldQty * 5
 	roundTotal := g.roundRoosterPts + signPts + peoplePts + objPts + goldPts
 
-	lv := (g.level - 1) % len(levelPalettes)
-	if lv < 0 {
-		lv = 0
-	}
-	maxSigns, maxNature, maxObjects := levelCategoryCounts(lv)
+	maxSigns, maxNature, maxObjects := g.seenCategoryCounts()
 	goldSub := "HIT ROOSTER TO UNLOCK"
 	if g.roundGoldenUnlocked > 0 {
-		goldSub = fmt.Sprintf("OF %d (MAX %d)", g.roundGoldenUnlocked, g.roundGoldenUnlocked*5)
+		goldSub = fmt.Sprintf("%d SEEN · MAX +%d", g.roundGoldenUnlocked, g.roundGoldenUnlocked*5)
 	}
 
 	type tallyRow struct {
@@ -914,9 +910,9 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		clr    color.Color
 	}
 	rows := []tallyRow{
-		{"sign", "SIGNS", fmt.Sprintf("OF %d (MAX %d)", maxSigns, collectionPoints(maxSigns)), g.roundSigns, signPts, false, creamColor},
-		{"person", "NATURE", fmt.Sprintf("OF %d (MAX %d)", maxNature, collectionPoints(maxNature)), g.roundPeople, peoplePts, false, creamColor},
-		{"object", "OBJECTS", fmt.Sprintf("OF %d (MAX %d)", maxObjects, collectionPoints(maxObjects)), g.roundObjects, objPts, false, creamColor},
+		{"sign", "SIGNS", fmt.Sprintf("%d SEEN · MAX +%d", maxSigns, collectionPoints(maxSigns)), g.roundSigns, signPts, false, creamColor},
+		{"person", "NATURE", fmt.Sprintf("%d SEEN · MAX +%d", maxNature, collectionPoints(maxNature)), g.roundPeople, peoplePts, false, creamColor},
+		{"object", "OBJECTS", fmt.Sprintf("%d SEEN · MAX +%d", maxObjects, collectionPoints(maxObjects)), g.roundObjects, objPts, false, creamColor},
 		{"gold", "GOLD 2-KEY", goldSub, goldQty, goldPts, true, roosterYellow},
 		{"rooster", "ROOSTERS", "5× STREAK!", g.roundRoosterCount, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
 	}

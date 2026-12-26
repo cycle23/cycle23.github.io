@@ -2,8 +2,43 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
+
+func TestPingScaleBankTunedAndQuiet(t *testing.T) {
+	if letterScaleDegree('A') != 0 || letterScaleDegree('K') != 0 || letterScaleDegree('J') != 9 || letterScaleDegree('Z') != 5 {
+		t.Fatalf("unexpected letter->degree mapping")
+	}
+	bank := buildPingBank()
+	for tb := 0; tb < 3; tb++ {
+		for d := 0; d < 10; d++ {
+			pcm := bank[tb][d]
+			if len(pcm) == 0 {
+				t.Fatalf("empty tone timbre=%d degree=%d", tb, d)
+			}
+			peak := 0
+			for i := 0; i+1 < len(pcm); i += 2 {
+				v := int(int16(uint16(pcm[i]) | uint16(pcm[i+1])<<8))
+				if v < 0 {
+					v = -v
+				}
+				if v > peak {
+					peak = v
+				}
+			}
+			// Headroom: peak below ~0.72 FS so stacking with music/VO does not clip.
+			if peak > 23600 {
+				t.Fatalf("tone timbre=%d degree=%d too hot: peak=%d", tb, d, peak)
+			}
+			// Click-free tail: final sample near silence.
+			last := int(int16(uint16(pcm[len(pcm)-4]) | uint16(pcm[len(pcm)-3])<<8))
+			if last > 300 || last < -300 {
+				t.Fatalf("tone timbre=%d degree=%d ends with click: last=%d", tb, d, last)
+			}
+		}
+	}
+}
 
 func newPlayingGame() *game {
 	g := newGame()
@@ -189,6 +224,10 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.stickers[signIdx].flipped {
 		t.Fatalf("expected sign sticker to flip up at sx=%.1f (trigger=%.1f)", targetSX, g.stickers[signIdx].flipTriggerX)
 	}
+	// Tally "SEEN" counts only stickers that actually flipped up on screen (not the whole level deck).
+	if s, n, o := g.seenCategoryCounts(); s < 1 || s+n+o > 6 {
+		t.Fatalf("expected seen counts limited to on-screen flips, got signs=%d nature=%d objects=%d", s, n, o)
+	}
 
 	// Shoot the sign with its assigned letter -> knocks down with spin, increments roundSigns, emits "ping".
 	g.events = g.events[:0]
@@ -199,8 +238,8 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.stickers[signIdx].knocked || g.roundSigns != 1 || len(g.roundSignProps) != 1 {
 		t.Fatalf("expected knocked=true roundSigns=1 len=1, got knocked=%v signs=%d props=%d", g.stickers[signIdx].knocked, g.roundSigns, len(g.roundSignProps))
 	}
-	if len(g.events) == 0 || g.events[0] != "ping" {
-		t.Fatalf("expected ping event, got %v", g.events)
+	if len(g.events) == 0 || g.events[0] != "ping_0_"+string(byte('0'+letterScaleDegree(signKey))) {
+		t.Fatalf("expected sign scale-tone ping event, got %v", g.events)
 	}
 
 	// Move golden object into view and flip it up; require BOTH letters in order.
@@ -231,8 +270,8 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.stickers[goldIdx].knocked || !g.roundGolden || g.roundGoldenCount != 1 || len(g.roundGoldenProps) != 1 {
 		t.Fatalf("expected golden knocked=true count=1 len=1, got knocked=%v count=%d len=%d", g.stickers[goldIdx].knocked, g.roundGoldenCount, len(g.roundGoldenProps))
 	}
-	if len(g.events) == 0 || g.events[0] != "ping_gold" {
-		t.Fatalf("expected ping_gold event, got %v", g.events)
+	if len(g.events) == 0 || !strings.HasPrefix(g.events[0], "ping_gold_") {
+		t.Fatalf("expected ping_gold_<d1>_<d2> event, got %v", g.events)
 	}
 
 	// Verify tally scoring & idempotency: 1 sign (1) + 0 nature (0) + 0 objects (0) + 1 golden (5) = 6.

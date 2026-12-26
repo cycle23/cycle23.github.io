@@ -262,6 +262,29 @@ func levelCategoryCounts(lv int) (signs, nature, objects int) {
 	return signs, nature, objects
 }
 
+// seenCategoryCounts counts the stickers that actually flipped up on screen this round, per category.
+func (g *game) seenCategoryCounts() (signs, nature, objects int) {
+	lv := (g.level - 1) % len(levelPalettes)
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	for i, p := range props {
+		if i >= len(g.stickers) || !g.stickers[i].flipped {
+			continue
+		}
+		switch p.kind {
+		case propSign:
+			signs++
+		case propPerson:
+			nature++
+		default:
+			objects++
+		}
+	}
+	return signs, nature, objects
+}
+
 func newParallaxWorld() *parallaxWorld {
 	pw := &parallaxWorld{}
 	for lv := 0; lv < 7; lv++ {
@@ -853,10 +876,11 @@ func (g *game) tryShootSticker(ch byte) bool {
 
 	st := &g.stickers[bestIdx]
 	p := props[bestIdx]
+	deg := byte('0' + letterScaleDegree(ch))
 	if st.isGolden {
 		st.comboHit++
 		if st.comboHit < 2 {
-			g.events = append(g.events, "ping")
+			g.events = append(g.events, "ping_1_"+string(deg))
 			return true
 		}
 		// Completed 2-letter golden combo!
@@ -867,7 +891,8 @@ func (g *game) tryShootSticker(ch byte) bool {
 		g.roundGolden = true
 		g.roundGoldenCount++
 		g.roundGoldenProps = append(g.roundGoldenProps, p)
-		g.events = append(g.events, "ping_gold")
+		d1 := byte('0' + letterScaleDegree(st.combo[0]))
+		g.events = append(g.events, "ping_gold_"+string(d1)+"_"+string(deg))
 		return true
 	}
 
@@ -880,18 +905,21 @@ func (g *game) tryShootSticker(ch byte) bool {
 		st.knockVX = -90
 		st.knockSpin = -9.5
 	}
+	timbre := byte('2')
 	switch p.kind {
 	case propSign:
 		g.roundSigns++
 		g.roundSignProps = append(g.roundSignProps, p)
+		timbre = '0'
 	case propPerson:
 		g.roundPeople++
 		g.roundPeopleProps = append(g.roundPeopleProps, p)
+		timbre = '1'
 	default:
 		g.roundObjects++
 		g.roundObjectProps = append(g.roundObjectProps, p)
 	}
-	g.events = append(g.events, "ping")
+	g.events = append(g.events, "ping_"+string(timbre)+"_"+string(deg))
 	return true
 }
 

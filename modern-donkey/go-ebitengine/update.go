@@ -205,7 +205,8 @@ func (g *game) updateLevelTally(advancePressed bool) {
 		if g.tallyRow == 3 {
 			g.events = append(g.events, "ping_gold")
 		} else {
-			g.events = append(g.events, "tally_pop")
+			// Each popped sticker climbs one step up the pentatonic scale.
+			g.events = append(g.events, fmt.Sprintf("tally_pop_%d", (g.tallyStep-1)%10))
 		}
 	}
 	if g.tallyStep >= rowCount && g.tallyRowTicks >= rowCount*stepInterval+rowHold {
