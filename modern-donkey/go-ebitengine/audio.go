@@ -61,9 +61,10 @@ type gameAudio struct {
 	jumpVOPlayer      *audio.Player
 	roosterCrowPlayer *audio.Player
 	coinVOPlayer      *audio.Player
-	activeVOPlayer    *audio.Player
-	pendingCoinVO     []byte
-	musicIdx          int
+	activeVOPlayer      *audio.Player
+	pendingCoinVO       []byte
+	pendingLevelClearVO []byte
+	musicIdx            int
 	sfxIdx            int
 	voiceIdx          int
 	volume            float64
@@ -401,21 +402,42 @@ func (a *gameAudio) stopAllVO() {
 		return
 	}
 	a.pendingCoinVO = nil
+	a.pendingLevelClearVO = nil
 	stopPlayer(&a.coinVOPlayer)
 	stopPlayer(&a.activeVOPlayer)
 	stopPlayer(&a.roosterCrowPlayer)
 }
 
+func (a *gameAudio) anyVOPlaying() bool {
+	if a == nil {
+		return false
+	}
+	for _, p := range []*audio.Player{a.roosterCrowPlayer, a.coinVOPlayer, a.jumpVOPlayer, a.activeVOPlayer} {
+		if p != nil && p.IsPlaying() {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *gameAudio) tick() {
-	if a == nil || a.muted || len(a.pendingCoinVO) == 0 {
+	if a == nil || a.muted {
 		return
 	}
-	if a.roosterCrowPlayer != nil && a.roosterCrowPlayer.IsPlaying() {
+	if len(a.pendingCoinVO) > 0 {
+		if a.roosterCrowPlayer != nil && a.roosterCrowPlayer.IsPlaying() {
+			return
+		}
+		vo := a.pendingCoinVO
+		a.pendingCoinVO = nil
+		a.coinVOPlayer = a.playOneShot(vo, 0.88)
 		return
 	}
-	vo := a.pendingCoinVO
-	a.pendingCoinVO = nil
-	a.coinVOPlayer = a.playOneShot(vo, 0.88)
+	if len(a.pendingLevelClearVO) > 0 && !a.anyVOPlaying() {
+		vo := a.pendingLevelClearVO
+		a.pendingLevelClearVO = nil
+		a.activeVOPlayer = a.playOneShot(vo, 0.90)
+	}
 }
 
 func (a *gameAudio) activeAmbience() *audio.Player {
@@ -622,7 +644,11 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				clearClip = a.levelClearVO
 			}
 			if len(clearClip) > 0 {
-				a.activeVOPlayer = a.playOneShot(clearClip, 0.90)
+				if a.anyVOPlaying() || len(a.pendingCoinVO) > 0 {
+					a.pendingLevelClearVO = clearClip
+				} else {
+					a.activeVOPlayer = a.playOneShot(clearClip, 0.90)
+				}
 			}
 		case "coin":
 			// Let any currently playing voice finish naturally; queue coin VO until crow finishes.
