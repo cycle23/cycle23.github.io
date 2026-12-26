@@ -476,53 +476,67 @@ func (g *game) drawBigDonkeyCutscene(screen *ebiten.Image) {
 	pop := math.Min(1, progress*5)
 
 	cx := float64(worldW) / 2
-	cy := float64(worldH)*0.44
-	scale := 3.6 + 0.55*math.Abs(math.Sin(t*8))
+	cy := float64(worldH) * 0.43
+	scale := 4.7 + 0.65*math.Abs(math.Sin(t*8))
 	rot := 0.0
 
 	if g.phase == phaseIntro {
 		// Opening poke-out: surges toward camera with goofy rock.
-		scale = (1.5 + 2.8*pop) + 0.25*math.Sin(t*12)
+		scale = (2.1 + 3.3*pop) + 0.32*math.Sin(t*12)
 		rot = 0.14 * math.Sin(t*7)
 	} else {
 		// Unique celebration animation per level.
 		switch g.level % 4 {
 		case 1:
 			// Zoom-bounce & wink rock
-			scale = 3.6*pop + 0.65*math.Sin(t*11)
+			scale = 4.7*pop + 0.75*math.Sin(t*11)
 			rot = 0.20 * math.Sin(t*6)
 		case 2:
 			// Figure-8 victory wobble & ear stretch
-			cx += 130 * math.Sin(t*4)
+			cx += 140 * math.Sin(t*4)
 			cy += 42 * math.Sin(t*8)
 			rot = 0.28 * math.Sin(t*9)
-			scale = 3.8 * pop
+			scale = 4.9 * pop
 		case 3:
 			// Peekaboo slide-up from bottom of screen
 			slide := math.Min(1, progress*2.8)
-			cy = float64(worldH) - slide*(float64(worldH)*0.56)
-			scale = 4.1
+			cy = float64(worldH) - slide*(float64(worldH)*0.57)
+			scale = 5.3
 			rot = 0.10 * math.Sin(t*10)
 		default:
 			// Rapid happy bobble
-			cy += 36 * math.Abs(math.Sin(t*10))
-			scale = 4.0*pop + 0.35*math.Sin(t*16)
+			cy += 38 * math.Abs(math.Sin(t*10))
+			scale = 5.1*pop + 0.42*math.Sin(t*16)
 			rot = 0.16 * math.Sin(t*12)
 		}
 	}
 
+	// Warm radial spotlight behind the giant donkey.
+	vector.DrawFilledCircle(screen, float32(cx), float32(cy), 255, color.RGBA{255, 226, 110, 42}, true)
+	vector.DrawFilledCircle(screen, float32(cx), float32(cy), 195, color.RGBA{255, 240, 175, 58}, true)
+
 	// Celebratory starburst dots behind the donkey head.
-	for i := 0; i < 12; i++ {
-		ang := float64(i)*math.Pi/6 + t*2.2
-		dist := 165 + 45*math.Sin(t*6+float64(i))
+	for i := 0; i < 14; i++ {
+		ang := float64(i)*math.Pi/7 + t*2.2
+		dist := 210 + 52*math.Sin(t*6+float64(i))
 		sx := float32(cx + math.Cos(ang)*dist)
 		sy := float32(cy + math.Sin(ang)*dist)
 		clr := roosterYellow
 		if i%2 == 1 {
 			clr = creamColor
 		}
-		vector.DrawFilledCircle(screen, sx, sy, 9+float32(3*math.Sin(t*8+float64(i))), clr, true)
+		vector.DrawFilledCircle(screen, sx, sy, 11+float32(3.5*math.Sin(t*8+float64(i))), clr, true)
 	}
+
+	// Soft stage drop shadow behind the large donkey.
+	sop := &ebiten.DrawImageOptions{}
+	sop.Filter = ebiten.FilterLinear
+	sop.ColorScale.Scale(0, 0, 0, 0.35)
+	sop.GeoM.Translate(-fw/2, -fh/2)
+	sop.GeoM.Scale(scale, scale)
+	sop.GeoM.Rotate(rot)
+	sop.GeoM.Translate(cx+10, cy+14)
+	screen.DrawImage(frame, sop)
 
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
