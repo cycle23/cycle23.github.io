@@ -21,13 +21,13 @@ export function isReady(img: HTMLImageElement): boolean {
 
 export function loadAssets(): GameAssets {
   return {
-    clouds: loadImage("/images/clouds.png"),
-    map: loadImage("/images/map.png"),
-    logo: loadImage("/images/logo.png"),
-    coin: loadImage("/animations/coin.gif"),
-    hater: loadImage("/animations/trollface.gif"),
-    pinkieDashSheet: loadImage("/sprites/pie-dash.png"),
-    pinkieJump: loadImage("/animations/pie-jump.gif"),
-    pinkieOops: loadImage("/animations/pie-oops.gif"),
+    clouds: loadImage("/assets/clouds.png"),
+    map: loadImage("/assets/map.png"),
+    logo: loadImage("/assets/logo.png"),
+    coin: loadImage("/assets/coin.png"),
+    hater: loadImage("/assets/trollface.png"),
+    pinkieDashSheet: loadImage("/assets/pie-dash.png"),
+    pinkieJump: loadImage("/assets/pie-jump.png"),
+    pinkieOops: loadImage("/assets/pie-oops.png"),
   };
 }

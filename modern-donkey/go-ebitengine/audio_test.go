@@ -4,10 +4,10 @@ import "testing"
 
 func TestAudioFilesDecode(t *testing.T) {
 	files := []string{
-		mediaPath("music", "coldwet.ogg"),
-		mediaPath("sound", "coin.ogg"),
-		mediaPath("sound", "jump.ogg"),
-		mediaPath("sound", "gameover.ogg"),
+		"assets/audio/coldwet.ogg",
+		"assets/audio/coin.ogg",
+		"assets/audio/jump.ogg",
+		"assets/audio/gameover.ogg",
 	}
 	for _, path := range files {
 		data := loadVorbisBytes(path)

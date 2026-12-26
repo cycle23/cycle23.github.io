@@ -9,10 +9,10 @@ function makeSound(src: string, volume = 1, loop = false): HTMLAudioElement {
 }
 
 export class GameAudio {
-  private readonly music = makeSound("/music/coldwet.mp3", 0.25, true);
-  private readonly coin = makeSound("/sound/coin.mp3", 0.7);
-  private readonly jump = makeSound("/sound/jump.mp3", 0.7);
-  private readonly gameover = makeSound("/sound/gameover.mp3", 0.8);
+  private readonly music = makeSound("/assets/audio/coldwet.ogg", 0.25, true);
+  private readonly coin = makeSound("/assets/audio/coin.ogg", 0.7);
+  private readonly jump = makeSound("/assets/audio/jump.ogg", 0.7);
+  private readonly gameover = makeSound("/assets/audio/gameover.ogg", 0.8);
 
   playMusic(): void {
     if (this.music.paused) {

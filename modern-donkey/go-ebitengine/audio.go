@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"log"
-	"os"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -21,7 +20,7 @@ type gameAudio struct {
 }
 
 func loadVorbisBytes(path string) []byte {
-	f, err := os.Open(path)
+	f, err := embeddedAssets.Open(path)
 	if err != nil {
 		log.Printf("audio: open %s failed: %v", path, err)
 		return nil
@@ -44,11 +43,11 @@ func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	ga := &gameAudio{
 		ctx:      ctx,
-		coin:     loadVorbisBytes(mediaPath("sound", "coin.ogg")),
-		jump:     loadVorbisBytes(mediaPath("sound", "jump.ogg")),
-		gameover: loadVorbisBytes(mediaPath("sound", "gameover.ogg")),
+		coin:     loadVorbisBytes("assets/audio/coin.ogg"),
+		jump:     loadVorbisBytes("assets/audio/jump.ogg"),
+		gameover: loadVorbisBytes("assets/audio/gameover.ogg"),
 	}
-	if musicBytes := loadVorbisBytes(mediaPath("music", "coldwet.ogg")); musicBytes != nil {
+	if musicBytes := loadVorbisBytes("assets/audio/coldwet.ogg"); musicBytes != nil {
 		loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
 		if player, err := ctx.NewPlayer(loop); err == nil {
 			player.SetVolume(0.25)
