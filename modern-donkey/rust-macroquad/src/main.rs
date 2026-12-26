@@ -66,7 +66,7 @@ async fn main() {
             accumulator -= STEP_SEC;
         }
 
-        game.draw(&assets, &prev, accumulator / STEP_SEC, get_time());
+        game.draw(&assets, &prev, accumulator / STEP_SEC);
         next_frame().await;
     }
 }

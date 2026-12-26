@@ -34,7 +34,6 @@ type game struct {
 	highScore    int
 	phaseTimer   int
 	groundOffset float64
-	animTick     int
 	shakeTicks   int
 	jumpBuffer   float64
 	jumpHeld     bool

@@ -67,7 +67,7 @@ function loop(now: number): void {
     accumulator -= STEP_SEC;
   }
 
-  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, now / 1000, audio.isMuted());
+  draw(ctx!, state, assets, prev, accumulator / STEP_SEC, audio.isMuted());
   requestAnimationFrame(loop);
 }
 

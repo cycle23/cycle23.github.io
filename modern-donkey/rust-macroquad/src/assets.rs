@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 pub const DASH_FRAMES: usize = 3;
 pub const DASH_FRAME_W: f32 = 106.0;
 pub const DASH_FRAME_H: f32 = 96.0;
-pub const DASH_FRAME_SEC: f64 = 0.13;
+pub const DASH_STRIDE_PX: f32 = 31.0; // 240 px/s base / 31 px ~= 7.7 fps; scales with run speed.
 
 pub struct GameAssets {
     pub clouds: Texture2D,

@@ -33,8 +33,6 @@ func (g *game) Update() error {
 		g.jumpBuffer = jumpBufferSec
 	}
 
-	g.animTick++
-
 	switch g.phase {
 	case phaseLevelClear:
 		g.updateLevelClear()
