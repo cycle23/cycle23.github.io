@@ -28,6 +28,7 @@ type gameAssets struct {
 	pinkieDash *ebiten.Image
 	pinkieJump *ebiten.Image
 	pinkieOops *ebiten.Image
+	scoreboard *ebiten.Image
 }
 
 func (a *gameAssets) dashFrame(groundOffset float64) *ebiten.Image {
@@ -64,5 +65,6 @@ func loadAssets() *gameAssets {
 		pinkieDash: loadEmbeddedPNG("assets/donkey-dash.png"),
 		pinkieJump: loadEmbeddedPNG("assets/donkey-jump.png"),
 		pinkieOops: loadEmbeddedPNG("assets/donkey-oops.png"),
+		scoreboard: loadEmbeddedPNG("assets/scoreboard.png"),
 	}
 }

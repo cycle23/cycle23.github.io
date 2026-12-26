@@ -10,7 +10,8 @@ import (
 )
 
 type gameFonts struct {
-	hud      *text.GoTextFace
+	hudLabel *text.GoTextFace
+	hudValue *text.GoTextFace
 	label    *text.GoTextFace
 	title    *text.GoTextFace
 	subtitle *text.GoTextFace
@@ -28,8 +29,9 @@ func loadFonts() *gameFonts {
 		boldSrc = regSrc
 	}
 	return &gameFonts{
-		hud:      &text.GoTextFace{Source: boldSrc, Size: 22},
-		label:    &text.GoTextFace{Source: boldSrc, Size: 20},
+		hudLabel: &text.GoTextFace{Source: boldSrc, Size: 11},
+		hudValue: &text.GoTextFace{Source: boldSrc, Size: 23},
+		label:    &text.GoTextFace{Source: boldSrc, Size: 16},
 		title:    &text.GoTextFace{Source: boldSrc, Size: 48},
 		subtitle: &text.GoTextFace{Source: regSrc, Size: 24},
 	}

@@ -37,7 +37,7 @@ func TestHighScoreStorageRoundTrip(t *testing.T) {
 
 func TestFontsLoad(t *testing.T) {
 	fonts := loadFonts()
-	if fonts == nil || fonts.hud == nil || fonts.title == nil {
+	if fonts == nil || fonts.hudLabel == nil || fonts.hudValue == nil || fonts.title == nil {
 		t.Fatalf("expected embedded Go fonts to load")
 	}
 }
