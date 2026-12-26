@@ -24,15 +24,16 @@ const (
 	layer8PathSpeed    = 1.00
 	layer9PropSpeed    = 0.96
 
-	// Natural 1.0x proportions with balanced theatrical stage-flat stepping (L6/L7 lowered slightly
-	// so L5 buildings read cleanly while opening more upper sky).
-	layer3FarY     = 370.0
-	layer4MidFarY  = 408.0
-	layer5MidY     = 430.0
-	layer6MidNearY = 492.0
-	layer7NearY    = 562.0
-	layer8PathY    = 632.0
-	layer9BaseY    = 652.0
+	// Natural 1.0x proportions on L4-L8; L3 extends downward (scaleY=1.38 -> y=355..603) so its
+	// bottom edge stays buried deep behind continuous L7 even through open L4-L6 cluster gaps.
+	layer3FarY      = 355.0
+	layer3FarScaleY = 1.38
+	layer4MidFarY   = 408.0
+	layer5MidY      = 430.0
+	layer6MidNearY  = 492.0
+	layer7NearY     = 562.0
+	layer8PathY     = 632.0
+	layer9BaseY     = 652.0
 )
 
 type propKind int
@@ -262,7 +263,7 @@ func wrapPos(x, span float64) float64 {
 }
 
 // drawTiledStage draws a parallax layer preceded by a soft silhouette drop shadow onto the layer behind it.
-func drawTiledStage(screen, img *ebiten.Image, offset, y, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+func drawTiledStage(screen, img *ebiten.Image, offset, y, scaleY, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
 	if img == nil {
 		return
 	}
@@ -276,12 +277,21 @@ func drawTiledStage(screen, img *ebiten.Image, offset, y, ox, oy, shadowDX, shad
 			sop := &ebiten.DrawImageOptions{}
 			sop.Filter = ebiten.FilterLinear
 			sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+			if scaleY != 1.0 {
+				sop.GeoM.Scale(1.0, scaleY)
+			}
 			sop.GeoM.Translate(x+ox+shadowDX, y+oy+shadowDY)
 			screen.DrawImage(img, sop)
 		}
 	}
 	for x := -shift; x < worldW+tileW; x += tileW {
-		drawAt(screen, img, x+ox, y+oy)
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		if scaleY != 1.0 {
+			op.GeoM.Scale(1.0, scaleY)
+		}
+		op.GeoM.Translate(x+ox, y+oy)
+		screen.DrawImage(img, op)
 	}
 }
 
@@ -361,7 +371,7 @@ func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha 
 func drawTiledPairStage(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
 	if imgs[0] == nil || imgs[1] == nil {
 		if imgs[0] != nil {
-			drawTiledStage(screen, imgs[0], offset, y, ox, oy, shadowDX, shadowDY, shadowAlpha)
+			drawTiledStage(screen, imgs[0], offset, y, 1.0, ox, oy, shadowDX, shadowDY, shadowAlpha)
 		}
 		return
 	}
@@ -558,9 +568,9 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 
 	if layers != nil {
 		// Layer 2 (0.06x): Unique transparent cloud graphic per level with subtle stage drop shadow.
-		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, ox, oy, -5, 8, 0.18)
-		// Layer 3 (0.12x): Far painted mountains/mesas/skyline with soft stage-flat shadow.
-		drawTiledStage(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, ox, oy, -4, -6, 0.22)
+		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
+		// Layer 3 (0.12x): Far painted mountains/mesas/skyline (extends to y=603, buried behind L7).
+		drawTiledStage(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, layer3FarScaleY, ox, oy, -4, -6, 0.22)
 		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — clustered stage flats with open sky gaps.
 		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.80, 3, 240, ox, oy, -5, -7, 0.28)
 		// Layer 5 (0.38x): Midground full-sized painted buildings — natural proportions with open vista gaps.
