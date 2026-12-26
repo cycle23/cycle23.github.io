@@ -186,7 +186,7 @@ func loadAssets() *gameAssets {
 			{sky: stickerClouds, mapImg: stickerMap},                                                                 // L1: Default (Folk)
 			{sky: loadEmbeddedPNG("assets/levels/l2_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")}, // L2: Synth
 			{sky: loadEmbeddedPNG("assets/levels/l3_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
-			{sky: origClouds, mapImg: origMap},                                                                       // L4: Original
+			{sky: origClouds, mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},                                   // L4: Original -> psychedelic
 			{sky: loadEmbeddedPNG("assets/levels/l5_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")}, // L5: Ragtime
 			{sky: loadEmbeddedPNG("assets/levels/l6_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")}, // L6: FiddleHyb
 			{sky: loadEmbeddedPNG("assets/levels/l7_sky.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")}, // L7: Polka

@@ -181,6 +181,7 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		"assets/levels/l2_map.png",
 		"assets/levels/l3_sky.png",
 		"assets/levels/l3_map.png",
+		"assets/levels/l4_map.png",
 		"assets/levels/l5_sky.png",
 		"assets/levels/l5_map.png",
 		"assets/levels/l6_sky.png",
