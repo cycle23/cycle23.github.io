@@ -435,9 +435,26 @@ func TestPowerUpsScheduleCatchAndDefeatGoats(t *testing.T) {
 		t.Fatalf("orb should spawn at its scheduled second")
 	}
 	px, py := g.pinkiePos()
-	g.pw.orb.x, g.pw.orb.baseY, g.pw.orb.phase = px, py, 0
-	g.pw.orb.age = -1.7 // keep wobble near baseY
-	g.updatePowers()
+	if g.pw.orb.y > 0 {
+		t.Fatalf("orb should start up in the sky, got y=%.0f", g.pw.orb.y)
+	}
+	// Hover pattern: sweeps across the donkey and bobs between jumpable and out-of-reach heights.
+	o := g.pw.orb
+	minX, maxX, minY, maxY := 9999.0, -9999.0, 9999.0, -9999.0
+	for a := orbDescendSec; a < orbDescendSec+orbHoverSec; a += stepSec {
+		o.age = a
+		x, y, _ := o.pos()
+		minX, maxX = math.Min(minX, x), math.Max(maxX, x)
+		minY, maxY = math.Min(minY, y), math.Max(maxY, y)
+	}
+	if minX > px || maxX < px {
+		t.Fatalf("orb should sweep across the donkey x=%.0f, got [%.0f,%.0f]", px, minX, maxX)
+	}
+	if minY > 280 || maxY < 380 {
+		t.Fatalf("orb should bob from out of reach (<280) to jumpable (>380), got [%.0f,%.0f]", minY, maxY)
+	}
+	g.pw.orb.x, g.pw.orb.y = px, py
+	g.catchOrbIfTouching()
 	if g.pw.ticks <= 0 || g.pw.kind != powerLaser {
 		t.Fatalf("expected laser power active, got ticks=%d kind=%d", g.pw.ticks, g.pw.kind)
 	}

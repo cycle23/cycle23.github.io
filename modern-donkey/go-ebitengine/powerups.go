@@ -61,12 +61,22 @@ var powerDefs = [7]powerDef{
 }
 
 type powerOrb struct {
-	active bool
-	x, y   float64
-	baseY  float64
-	age    float64
-	phase  float64
+	active  bool
+	x, y    float64
+	baseY   float64
+	anchorX float64
+	age     float64
+	phase   float64
 }
+
+// Orb flight: drops in from the sky near the donkey, hovers around him drifting left/right and
+// bobbing between jumpable height and just out of reach, then floats away upward.
+const (
+	orbDescendSec = 1.1
+	orbHoverSec   = 6.5
+	orbHoverY     = 330.0 // bob centre; donkey jump reaches roughly y>=300
+	orbBobAmp     = 80.0  // -> 250 (too high) .. 410 (easy)
+)
 
 type goatFx struct {
 	kind   powerKind
@@ -127,14 +137,52 @@ func (g *game) powerActive() bool { return g.pw.ticks > 0 }
 
 func (g *game) spawnPowerOrb() {
 	g.pw.orb = powerOrb{
-		active: true,
-		x:      worldW + 60,
-		baseY:  380 + rand.Float64()*130, // reachable: standing grabs low ones, jumps reach high ones
-		phase:  rand.Float64() * 2 * math.Pi,
+		active:  true,
+		anchorX: pinkieBaseX + 60 + rand.Float64()*120,
+		baseY:   orbHoverY + (rand.Float64()-0.5)*30,
+		phase:   rand.Float64() * 2 * math.Pi,
 	}
-	g.pw.orb.y = g.pw.orb.baseY
+	g.pw.orb.x = g.pw.orb.anchorX + 120
+	g.pw.orb.y = -50
 	g.pw.orbsSeen++
 	g.events = append(g.events, "life_appear")
+}
+
+// orbPos computes the orb position at a given age.
+func (o *powerOrb) pos() (x, y float64, gone bool) {
+	a := o.age
+	// Hover pattern: wide left/right sweep across the donkey plus a lazy figure-8 bob.
+	hx := o.anchorX + 150*math.Sin(0.75*a+o.phase) + 30*math.Sin(2.3*a+o.phase*1.7)
+	hy := o.baseY + orbBobAmp*math.Sin(1.15*a+o.phase*0.6) + 18*math.Sin(3.4*a+o.phase)
+	switch {
+	case a < orbDescendSec:
+		// Ease down out of the sky into the hover pattern.
+		p := a / orbDescendSec
+		e := 1 - (1-p)*(1-p)
+		return hx + 120*(1-e), -50 + (hy+50)*e, false
+	case a < orbDescendSec+orbHoverSec:
+		return hx, hy, false
+	default:
+		// Drift up and away.
+		up := (a - orbDescendSec - orbHoverSec) * 320
+		return hx, hy - up, hy-up < -60
+	}
+}
+
+// catchOrbIfTouching grants the level power if the donkey overlaps the orb.
+func (g *game) catchOrbIfTouching() bool {
+	o := &g.pw.orb
+	px, py := g.pinkiePos()
+	if !o.active || !intersectsAABB(o.x, o.y, hitbox{w: orbR * 2, h: orbR * 2}, px, py, donkeyBox) {
+		return false
+	}
+	o.active = false
+	g.pw.kind = g.levelPower()
+	g.pw.ticks = powerDurTicks
+	g.pw.gotFlash = 40
+	g.pw.orbsCaught++
+	g.events = append(g.events, "power_up")
+	return true
 }
 
 func (g *game) updatePowers() {
@@ -146,23 +194,15 @@ func (g *game) updatePowers() {
 		pw.nextOrb++
 		g.spawnPowerOrb()
 	}
-	px, py := g.pinkiePos()
+	px, _ := g.pinkiePos()
 	if o := &pw.orb; o.active {
-		// Odd, drifting float: slow leftward drift with layered wobble in both axes.
 		o.age += stepSec
-		o.x -= (150 + 40*math.Sin(o.age*1.3+o.phase)) * stepSec
-		o.x += 30 * math.Cos(o.age*2.9+o.phase) * stepSec * 3
-		o.y = o.baseY + 55*math.Sin(o.age*1.7+o.phase) + 22*math.Sin(o.age*4.3+o.phase*2)
-		o.y = math.Max(330, math.Min(570, o.y))
-		if intersectsAABB(o.x, o.y, hitbox{w: orbR * 2, h: orbR * 2}, px, py, donkeyBox) {
+		x, y, gone := o.pos()
+		o.x, o.y = x, y
+		if gone {
 			o.active = false
-			pw.kind = g.levelPower()
-			pw.ticks = powerDurTicks
-			pw.gotFlash = 40
-			pw.orbsCaught++
-			g.events = append(g.events, "power_up")
-		} else if o.x < -80 {
-			o.active = false
+		} else {
+			g.catchOrbIfTouching()
 		}
 	}
 
