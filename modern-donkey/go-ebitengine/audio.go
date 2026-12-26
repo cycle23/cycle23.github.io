@@ -68,6 +68,7 @@ type gameAudio struct {
 	tallyPopSFX         []byte
 	tallyRowSFX         []byte
 	tallyDoneSFX        []byte
+	oneUpSFX            []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -303,6 +304,7 @@ func loadAudio() *gameAudio {
 		tallyPopSFX:   buildTallyPopSFX(),
 		tallyRowSFX:   buildTallyRowSFX(),
 		tallyDoneSFX:  buildTallyDoneSFX(),
+		oneUpSFX:      buildOneUpSFX(),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -775,6 +777,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.pingSFX, 0.40)
 		case "tally_pop":
 			a.playOneShot(a.tallyPopSFX, 0.40)
+		case "one_up":
+			a.playOneShot(a.oneUpSFX, 0.60)
+		case "life_appear":
+			a.playOneShot(a.pingGoldSFX, 0.30)
 		case "tally_row":
 			a.playOneShot(a.tallyRowSFX, 0.40)
 		case "tally_done":
@@ -951,6 +957,35 @@ func buildPingGoldSFX() []byte {
 		}
 		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.30*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Sin(2*math.Pi*freq*3*t)
 		s := int16(math.Max(-1, math.Min(1, sig*env*0.90)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+// buildOneUpSFX: bright rising arpeggio C5-E5-G5-C6-E6 with a held top note (extra life).
+func buildOneUpSFX() []byte {
+	notes := []float64{523.25, 659.25, 783.99, 1046.50, 1318.51}
+	const noteDur = 0.075
+	const tail = 0.30
+	total := noteDur*float64(len(notes)) + tail
+	n := int(sampleRate * total)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		idx := int(t / noteDur)
+		if idx >= len(notes) {
+			idx = len(notes) - 1
+		}
+		lt := t - float64(idx)*noteDur
+		f := notes[idx]
+		env := math.Min(1, lt/0.004) * math.Exp(-lt*7)
+		if t > total-0.02 {
+			env *= (total - t) / 0.02
+		}
+		sig := 0.55*math.Sin(2*math.Pi*f*t) + 0.25*math.Sin(2*math.Pi*f*2*t) + 0.12*math.Sin(2*math.Pi*f*3*t)
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.70)) * 32767)
 		lo, hi := byte(s), byte(s>>8)
 		off := i * 4
 		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi

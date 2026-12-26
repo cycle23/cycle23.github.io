@@ -126,6 +126,7 @@ type game struct {
 	coinEntered       bool
 	extraGoats        []entity
 	extraRoosters     []extraRooster
+	life              lifeTokenState
 	signBoardCache    map[string]*ebiten.Image
 	roundBonusApplied bool
 	tallyTicks        int
@@ -229,6 +230,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.tallyStep = 0
 	g.initLevelStickers()
 	g.clearExtras()
+	g.resetLifeToken()
 	g.phase = phasePlaying
 }
 

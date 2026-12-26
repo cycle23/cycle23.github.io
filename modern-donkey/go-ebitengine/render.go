@@ -27,6 +27,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawCoin(screen, ox, oy)
 	g.drawHater(screen, ox, oy)
 	g.drawExtras(screen, ox, oy)
+	g.drawLifeToken(screen, ox, oy)
 	g.drawPinkie(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)

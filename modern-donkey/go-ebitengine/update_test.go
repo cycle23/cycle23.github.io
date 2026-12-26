@@ -350,6 +350,53 @@ func TestPileShapesArePyramids(t *testing.T) {
 	}
 }
 
+func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		g := newPlayingGame()
+		if g.life.spawnAt < 12 || g.life.spawnAt > 25 {
+			t.Fatalf("life token spawn second %d outside [12,25]", g.life.spawnAt)
+		}
+	}
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt - 1
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("life token should not appear before its second")
+	}
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	if !g.life.active {
+		t.Fatalf("life token should appear at second %d", g.life.spawnAt)
+	}
+	// Still offscreen right: letters are not accepted yet.
+	if g.tryShootLifeToken(g.life.combo[0]) {
+		t.Fatalf("offscreen life token should not accept letters")
+	}
+	g.life.x = 640
+	c := g.life.combo
+	// Out-of-order letter does nothing.
+	if g.tryShootLifeToken(c[1]) {
+		t.Fatalf("second letter first should not register")
+	}
+	lives := g.lives
+	for i := 0; i < 3; i++ {
+		if !g.tryShootLifeToken(c[i]) {
+			t.Fatalf("expected letter %d (%q) to register", i, c[i])
+		}
+	}
+	if g.lives != lives+1 || g.life.active || !g.life.done {
+		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v", g.lives, g.life.active, g.life.done)
+	}
+	// Only once per level.
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("life token must not reappear in the same level")
+	}
+	if len(buildOneUpSFX()) == 0 {
+		t.Fatalf("one-up SFX empty")
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3

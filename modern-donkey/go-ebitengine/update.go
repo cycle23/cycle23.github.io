@@ -19,7 +19,9 @@ func (g *game) Update() error {
 		for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
 			if inpututil.IsKeyJustPressed(k) {
 				ch := byte('A' + (k - ebiten.KeyA))
-				g.tryShootSticker(ch)
+				if !g.tryShootLifeToken(ch) {
+					g.tryShootSticker(ch)
+				}
 			}
 		}
 	}
@@ -271,6 +273,7 @@ func (g *game) updatePlaying() {
 	g.updateHater()
 	g.updateCoin()
 	g.updateExtras()
+	g.updateLifeToken()
 	if g.frames%60 == 30 {
 		g.rollExtraSpawns()
 	}
