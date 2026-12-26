@@ -126,3 +126,108 @@ impl Game {
         self.phase = Phase::Hit { timer: TRANSITION_SEC };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::constants::{PINKIE_BASE_X, PINKIE_BASE_Y};
+
+    fn playing_game() -> Game {
+        let mut game = Game::new();
+        game.reset_round(true);
+        game
+    }
+
+    #[test]
+    fn jump_only_when_grounded_and_clamps() {
+        let mut game = playing_game();
+        game.jump_queued = true;
+        game.step();
+        assert_eq!(game.pinkie.vy, JUMP_VY);
+
+        game.pinkie.y = -20.0;
+        let vy_before = game.pinkie.vy;
+        game.jump_queued = true;
+        game.step();
+        assert!(game.pinkie.vy > vy_before);
+
+        game.pinkie.y = 5.0;
+        game.pinkie.vy = 10.0;
+        game.step();
+        assert_eq!((game.pinkie.y, game.pinkie.vy), (0.0, 0.0));
+    }
+
+    #[test]
+    fn hater_factor_escalates_off_screen() {
+        let mut game = playing_game();
+        game.hater.x = -301.0;
+        game.step();
+        assert_eq!((game.factor, game.hater.x, game.hater.vx), (1, 1600.0, -14.0));
+    }
+
+    #[test]
+    fn coin_hit_respawn_and_miss_reset() {
+        let mut game = playing_game();
+        game.factor = 2;
+        game.coin.x = PINKIE_BASE_X;
+        game.coin.y = PINKIE_BASE_Y;
+        game.coin.vx = 0.0;
+        game.update_coin();
+        assert_eq!((game.points, game.score, game.high_score, game.factor), (3, 3, 3, 3));
+        assert_eq!(game.coin.vy, -1.0);
+
+        game.coin = Game::new_coin(3);
+        game.coin.y = -1001.0;
+        game.coin.vy = -10.0;
+        game.update_coin();
+        assert_eq!((game.points, game.coin.x, game.coin.vx), (3, 1600.0, -16.0));
+
+        game.factor = 4;
+        game.coin.x = -301.0;
+        game.update_coin();
+        assert_eq!((game.points, game.factor, game.coin.x), (0, 0, 1600.0));
+    }
+
+    #[test]
+    fn hit_transitions_to_game_over() {
+        let mut game = playing_game();
+        game.lives = 1;
+        game.score = 7;
+        game.hater = Game::new_hater(0);
+        game.hater.x = PINKIE_BASE_X;
+        game.hater.y = PINKIE_BASE_Y;
+        game.check_hater_collision();
+        assert!(matches!(game.phase, Phase::Hit { .. }));
+        assert_eq!(game.lives, 0);
+
+        for _ in 0..60 {
+            if !matches!(game.phase, Phase::Hit { .. }) {
+                break;
+            }
+            game.step();
+        }
+        assert!(matches!(game.phase, Phase::GameOver));
+        assert_eq!(game.high_score, 7);
+    }
+
+    #[test]
+    fn level_clear_advances_level() {
+        let mut game = playing_game();
+        for _ in 0..(LEVEL_SECONDS * 30) {
+            game.frames += 1;
+            if game.advance_clock() {
+                break;
+            }
+        }
+        assert!(matches!(game.phase, Phase::LevelClear { .. }));
+
+        for _ in 0..60 {
+            if !matches!(game.phase, Phase::LevelClear { .. }) {
+                break;
+            }
+            game.step();
+        }
+        assert!(matches!(game.phase, Phase::Playing));
+        assert_eq!(game.level, 2);
+    }
+}
