@@ -9,7 +9,7 @@ export function step(state: GameState): GameState {
   switch (state.phase.kind) {
     case "title":
     case "game_over":
-      state.groundOffset = (state.groundOffset + 4) % 80;
+      state.groundOffset += 4;
       return state;
 
     case "level_clear":
@@ -54,7 +54,7 @@ function stepHit(state: GameState, timer: number): GameState {
 
 function stepPlaying(state: GameState): GameState {
   state.frames += 1;
-  state.groundOffset = (state.groundOffset + 8 + state.hater.factor) % 80;
+  state.groundOffset += 8 + state.hater.factor;
 
   if (advanceClock(state)) return state;
   updatePinkie(state);

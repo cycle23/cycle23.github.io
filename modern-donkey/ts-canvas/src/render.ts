@@ -12,9 +12,16 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState, assets: Ga
   drawOverlay(ctx, state, assets);
 }
 
+function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement): void {
+  const scale = Math.max(WORLD_W / img.naturalWidth, WORLD_H / img.naturalHeight);
+  const w = img.naturalWidth * scale;
+  const h = img.naturalHeight * scale;
+  ctx.drawImage(img, (WORLD_W - w) / 2, (WORLD_H - h) / 2, w, h);
+}
+
 function drawTiled(ctx: CanvasRenderingContext2D, img: HTMLImageElement, offset: number, y: number, h: number): void {
   const tileW = (img.naturalWidth / img.naturalHeight) * h;
-  const shift = offset % tileW;
+  const shift = ((offset % tileW) + tileW) % tileW;
   for (let x = -shift; x < WORLD_W + tileW; x += tileW) {
     ctx.drawImage(img, x, y, tileW, h);
   }
@@ -28,17 +35,19 @@ function drawBackground(ctx: CanvasRenderingContext2D, groundOffset: number, ass
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   if (isReady(assets.clouds)) {
-    drawTiled(ctx, assets.clouds, groundOffset * 0.4, 24, 220);
+    drawCover(ctx, assets.clouds);
   }
   if (isReady(assets.map)) {
-    drawTiled(ctx, assets.map, groundOffset, GROUND_Y - 120, WORLD_H - GROUND_Y + 120);
+    const mapH = 256;
+    drawTiled(ctx, assets.map, groundOffset, WORLD_H - mapH, mapH);
     return;
   }
 
   ctx.fillStyle = "#2c8c58";
   ctx.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
   ctx.fillStyle = "#216e45";
-  for (let x = -groundOffset; x < WORLD_W + 80; x += 80) {
+  const stripeShift = groundOffset % 80;
+  for (let x = -stripeShift; x < WORLD_W + 80; x += 80) {
     ctx.fillRect(x, GROUND_Y, 40, 14);
   }
 }

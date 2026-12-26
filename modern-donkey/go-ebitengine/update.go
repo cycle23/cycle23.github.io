@@ -1,8 +1,6 @@
 package main
 
 import (
-	"math"
-
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
@@ -83,7 +81,7 @@ func (g *game) updateHit() {
 
 func (g *game) updatePlaying(jump bool) {
 	g.frames++
-	g.groundOffset = math.Mod(g.groundOffset+8+float64(g.factor), 80)
+	g.groundOffset += 8 + float64(g.factor)
 
 	if g.advanceClock() {
 		return

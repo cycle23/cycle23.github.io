@@ -41,17 +41,27 @@ func drawTiled(screen, img *ebiten.Image, offset, y, targetH float64) {
 	}
 }
 
+func drawCover(screen, img *ebiten.Image) {
+	b := img.Bounds()
+	scale := math.Max(float64(worldW)/float64(b.Dx()), float64(worldH)/float64(b.Dy()))
+	w := float64(b.Dx()) * scale
+	h := float64(b.Dy()) * scale
+	drawScaled(screen, img, (float64(worldW)-w)/2, (float64(worldH)-h)/2, w, h)
+}
+
 func (g *game) drawBackground(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{29, 37, 71, 255})
 	if g.assets != nil && g.assets.clouds != nil {
-		drawTiled(screen, g.assets.clouds, g.groundOffset*0.4, 24, 220)
+		drawCover(screen, g.assets.clouds)
 	}
 	if g.assets != nil && g.assets.groundMap != nil {
-		drawTiled(screen, g.assets.groundMap, g.groundOffset, groundY-120, worldH-groundY+120)
+		const mapH = 256.0
+		drawTiled(screen, g.assets.groundMap, g.groundOffset, float64(worldH)-mapH, mapH)
 		return
 	}
 	vector.DrawFilledRect(screen, 0, float32(groundY), worldW, worldH-float32(groundY), color.RGBA{44, 140, 88, 255}, false)
-	for x := -g.groundOffset; x < worldW+80; x += 80 {
+	stripeShift := math.Mod(g.groundOffset, 80)
+	for x := -stripeShift; x < worldW+80; x += 80 {
 		vector.DrawFilledRect(screen, float32(x), float32(groundY), 40, 14, color.RGBA{33, 110, 69, 255}, false)
 	}
 }

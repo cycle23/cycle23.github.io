@@ -33,18 +33,35 @@ impl Game {
         }
     }
 
+    fn draw_cover(&self, tex: &Texture2D) {
+        let scale = (WORLD_W / tex.width()).max(WORLD_H / tex.height());
+        let w = tex.width() * scale;
+        let h = tex.height() * scale;
+        draw_texture_ex(
+            tex,
+            (WORLD_W - w) / 2.0,
+            (WORLD_H - h) / 2.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(w, h)),
+                ..Default::default()
+            },
+        );
+    }
+
     fn draw_background(&self, assets: &GameAssets) {
         clear_background(Color::from_rgba(29, 37, 71, 255));
         if let Some(clouds) = &assets.clouds {
-            self.draw_tiled(clouds, self.ground_offset * 0.4, 24.0, 220.0);
+            self.draw_cover(clouds);
         }
         if let Some(ground) = &assets.ground_map {
-            self.draw_tiled(ground, self.ground_offset, GROUND_Y - 120.0, WORLD_H - GROUND_Y + 120.0);
+            let map_h = 256.0;
+            self.draw_tiled(ground, self.ground_offset, WORLD_H - map_h, map_h);
             return;
         }
         draw_rectangle(0.0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y, Color::from_rgba(44, 140, 88, 255));
 
-        let mut x = -self.ground_offset;
+        let mut x = -(self.ground_offset % 80.0);
         while x < WORLD_W + 80.0 {
             draw_rectangle(x, GROUND_Y, 40.0, 14.0, Color::from_rgba(33, 110, 69, 255));
             x += 80.0;

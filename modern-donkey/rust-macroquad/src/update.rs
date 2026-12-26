@@ -6,7 +6,7 @@ impl Game {
         self.events.clear();
         match self.phase {
             Phase::Title | Phase::GameOver => {
-                self.ground_offset = (self.ground_offset + 4.0) % 80.0;
+                self.ground_offset += 4.0;
             }
             Phase::LevelClear { timer } => self.step_level_clear(timer),
             Phase::Hit { timer } => self.step_hit(timer),
@@ -45,7 +45,7 @@ impl Game {
 
     fn step_playing(&mut self) {
         self.frames += 1;
-        self.ground_offset = (self.ground_offset + 8.0 + self.factor as f32) % 80.0;
+        self.ground_offset += 8.0 + self.factor as f32;
 
         if self.advance_clock() {
             return;
