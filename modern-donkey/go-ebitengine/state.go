@@ -207,6 +207,24 @@ func (g *game) resetRound(resetRun bool) {
 	g.phase = phasePlaying
 }
 
+// respawnAfterHit resets only the actors after a goat hit; the level clock, stickers, and
+// round collection progress carry over so play resumes exactly where it left off.
+func (g *game) respawnAfterHit() {
+	g.pinkie = entity{}
+	g.scaleX = 1
+	g.scaleY = 1
+	g.hater = newHater(0)
+	g.goatMode = goatNormal
+	g.goatTimer = 0
+	g.goatTriggered = false
+	g.respawnCoin(0)
+	g.factor = 0
+	g.points = 0
+	g.jumpsUsed = 0
+	g.jumpBuffer = 0
+	g.phase = phasePlaying
+}
+
 func (g *game) isFinalLevel() bool {
 	return g.level >= 1 && ((g.level-1)%7) == 6
 }

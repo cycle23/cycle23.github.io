@@ -136,6 +136,33 @@ func TestHitToGameOver(t *testing.T) {
 	}
 }
 
+func TestHitResumesLevelClock(t *testing.T) {
+	g := newPlayingGame()
+	g.lives = 3
+	g.seconds = 17
+	g.frames = 17*60 + 23
+	g.roundSigns = 2
+	g.hater = newHater(0)
+	g.hater.x = pinkieBaseX
+	g.hater.y = pinkieBaseY
+	g.checkHaterCollision()
+	if g.phase != phaseHit {
+		t.Fatalf("expected phaseHit, got %v", g.phase)
+	}
+	for i := 0; i < transitionTick+5 && g.phase == phaseHit; i++ {
+		g.updateHit()
+	}
+	if g.phase != phasePlaying || g.lives != 2 {
+		t.Fatalf("expected playing with 2 lives, got phase=%v lives=%d", g.phase, g.lives)
+	}
+	if g.seconds != 17 || g.frames != 17*60+23 || g.roundSigns != 2 {
+		t.Fatalf("expected clock & round progress preserved, got seconds=%d frames=%d signs=%d", g.seconds, g.frames, g.roundSigns)
+	}
+	if g.hater.x != 1600 {
+		t.Fatalf("expected goat respawned offscreen, got x=%v", g.hater.x)
+	}
+}
+
 func TestLevelClearAdvancesLevel(t *testing.T) {
 	g := newPlayingGame()
 	for i := 0; i < levelSeconds*60; i++ {

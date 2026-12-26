@@ -252,7 +252,7 @@ func (g *game) updateHit() {
 		return
 	}
 
-	g.resetRound(false)
+	g.respawnAfterHit()
 }
 
 func (g *game) updatePlaying() {
