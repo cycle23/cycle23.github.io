@@ -1,0 +1,75 @@
+# Go + Ebitengine (`modern-donkey/go-ebitengine`)
+
+Actively developed native port of `refactor-donkey`, built with **Go** and **Ebitengine v2**. Ships as a single self-contained executable using `//go:embed` for all imagery, audio, and fonts. Runs **100% offline** with no external or AI API calls at runtime.
+
+## Run & Test
+```powershell
+cd modern-donkey\go-ebitengine
+go run .          # run the game
+go test -v ./...  # run all 11 unit, audio-decode, font, and storage tests
+go build .        # produce standalone executable
+```
+
+### Controls
+* `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
+* `Enter` — Start / restart on title or game over
+* `M` — Toggle audio mute (music + SFX)
+
+### High-Score Persistence
+Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
+
+## Module Layout
+* `main.go` — Window setup, `Monitor().DeviceScaleFactor()` sizing (1:1 physical pixels on HiDPI displays), resizable window, `ebiten.RunGame`
+* `constants.go` — Logical `1280×720` canvas, measured dirt-track baseline (`groundY = 673`), 60 Hz `px/s` physics constants, AABB hitboxes
+* `state.go` — `phase` enum, `entity`/`game` structs, constructors, `pinkiePos`, `intersectsAABB`
+* `update.go` — Native 60 Hz loop, jump buffer, variable jump height, squash-and-stretch relaxation, collision and state transitions, stride-triggered `hoof` events
+* `render.go` — Custom scoreboard HUD, dark-ink typography, outlined entity pill badges, feet-pivoted sprite squash/stretch, hit screen-shake
+* `assets.go` — `//go:embed assets/*.png assets/audio/*.ogg`, distance-coupled `dashFrame`, 2-frame airborne `jumpFrame`
+* `audio.go` — `ebiten/v2/audio/vorbis` decoder, looping music, one-shot SFX, mute state
+* `fonts.go` — Embedded `goregular` / `gobold` TTF faces via Ebitengine `text/v2`
+* `storage.go` — Cross-platform high-score persistence
+* `*_test.go` — Unit tests for physics, AABBs, jump buffer, monotonic motion, audio decode, fonts, mute toggle, and storage round-trip
+
+## AI & Tooling Provenance (How Everything Was Made)
+No generative model or external API is called by the game itself. At **development time**, this port was built inside **Google Antigravity** using a mix of Gemini models and local deterministic tools:
+
+| Artifact | How It Was Produced | Model / API / Tool |
+| :--- | :--- | :--- |
+| **Go code, refactors, tests & READMEs** | Iterative pair-programming inside Antigravity | **Gemini Neon** and **Gemini Helium** (with **Gemini Flash** for earlier browser checks) |
+| **Visual art (`assets/*.png`)** | Text-to-image generation of raw `.jpg` frames on `#FFFFFF` backgrounds, then processed locally into transparent game-ready PNGs | Antigravity **`image-generator`** subagent (powered by **Nano Banana**), followed by local **Go** stdlib scripts (`image/jpeg`, `image/png`) and **`ffmpeg`** |
+| **Audio (`assets/audio/*.ogg`)** | **100% programmatic DSP synthesis — no audio AI model or audio API was used.** Written as raw 44.1 kHz stereo PCM WAVs, then encoded and loudness-normalized locally | Local **Node.js** DSP script + local **`ffmpeg`** (`libvorbis`, `loudnorm`, `volumedetect`) |
+| **Fonts** | Standard bundled Go fonts (no AI generation) | `golang.org/x/image/font/gofont/{goregular,gobold}` |
+
+## Visual Asset Pipeline
+Every image under `assets/` was generated via the `image-generator` subagent (Nano Banana) using a shared folk-farm storybook sticker/collage prompt style anchored to `scoreboard.png`:
+
+* **Palette:** Pale sage-gray sky (`#C8D4D1`), ivory clouds (`#F8F4E6`), electric-cyan rim accents (`#00D8D8`), muted moss green (`#4E6E4E`), barn-roof terracotta (`#B35346`), cream parchment (`#F6F0DC`), rooster-badge yellow (`#FFE600`), bold dark charcoal ink outlines (`#1D2421`).
+* **Local post-processing (Go stdlib):**
+  * **Edge flood-fill masking:** Clears only exterior near-white (`RGB ≥ 240`) connected to image borders, keeping white sticker borders and interior cream/white details opaque.
+  * **Tight cropping & area-averaging downscale:** Crops to the opaque bounding box and scales proportionally with alpha-weighted area averaging.
+  * **Sprite-sheet segmentation:** Automatically detects horizontal opaque spans via vertical alpha projection (`donkey-dash.png` = 3 frames, `donkey-jump.png` = 2 frames) and bottom-aligns each frame in a `106×96` cell so hooves share one baseline.
+  * **Seamless tiling:** `map.png` (`786×256` after top-edge sky masking) is mirror-tiled (`[tile | flipH(tile)]`, `1572×256`), giving a `0` RGBA wrap-edge delta.
+  * **Ground alignment:** The dirt band inside `map.png` (drawn at `y = 464..720`) was measured at **`world y = 657..689`** (center `673`). Donkey (`pinkieBaseY = 625`, hoof offset `+48`) and goat (`y = 637`, hoof offset `+36`) both sit on `y = 673`; rooster flies at `y = 355`.
+
+| Asset | Dimensions | Details |
+| :--- | :--- | :--- |
+| `scoreboard.png` | `520×127` | Riveted 5-slot farm signboard plaque; slot centers measured at `0.1492, 0.3258, 0.5021, 0.6792, 0.8558` |
+| `clouds.png` | `1280×720` | Opaque sage-gray sky with cyan-rimmed cumulus clouds framing an open center |
+| `map.png` | `1572×256` | Mirror-tiled hills, terracotta barns, wooden fences, and dirt track |
+| `logo.png` | `204×260` | Riveted barn-shield crest with donkey profile |
+| `donkey-dash.png` | `318×96` | 3-frame grounded gallop cycle (`106×96` per frame), driven by `groundOffset` |
+| `donkey-jump.png` | `212×96` | 2-frame jump sheet (`106×96` per frame): oversized front-facing grinning head, crossed eyes, tongue waggling up-left / down-right |
+| `donkey-oops.png` | `106×96` | Oversized 3/4 camera-facing head with spiral dizzy eyes and cyan star accent |
+| `goat.png` | `96×72` | Charging dark-charcoal goat with terracotta bell collar and cyan rim highlight |
+| `rooster.png` | `72×72` | Golden-yellow enamel rooster coin badge |
+
+## Audio Pipeline (Local DSP — No Audio AI)
+All five embedded audio files are **44.1 kHz stereo OGG Vorbis** (`ebiten/v2/audio/vorbis`), synthesized from scratch in Node.js (Karplus-Strong plucked strings, 2-pole biquad bandpass/lowpass filters, vocal formant filtering, stereo damped-comb room reverb, soft `tanh` saturation, `5.8 kHz` high-cut warmth), then encoded and normalized with `ffmpeg loudnorm` (`-q:a 6`, true peak `-1.0 dBTP`):
+
+| File | Duration | Size | Mean / Max (`volumedetect`) | Synthesis Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `coldwet.ogg` | `15.00 s` | 191 KB | `-16.2 dB` / `-7.5 dB` | Seamless `128 BPM` loop: Karplus-Strong bass (center), banjo chords (left), shaker + flute melody (right) |
+| `hoof.ogg` | `0.26 s` | 10 KB | `-15.6 dB` / `-1.0 dB` | Warm woody coconut-clop hoofbeat, triggered on every grounded stride transition |
+| `jump.ogg` | `0.68 s` | 12 KB | `-12.9 dB` / `-1.3 dB` | Low-mid takeoff thump + elastic damped-FM boing + rounded rising chirp |
+| `coin.ogg` | `0.94 s` | 20 KB | `-16.2 dB` / `-1.0 dB` | C-major marimba chime arpeggio layered with a bandpass rooster chirp |
+| `gameover.ogg` | `1.95 s` | 34 KB | `-15.5 dB` / `-0.9 dB` | Slapstick bonk, formant goat bleat (right), formant donkey *"hee-haw"* bray (left), panning dizzy chimes |

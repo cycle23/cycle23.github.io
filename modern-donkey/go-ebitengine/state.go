@@ -56,7 +56,7 @@ func newGame() *game {
 }
 
 func newHater(factor int) entity {
-	return entity{x: 1600, y: 440, vx: haterBaseVX + float64(factor)*haterFactorVX}
+	return entity{x: 1600, y: 637, vx: haterBaseVX + float64(factor)*haterFactorVX}
 }
 
 func newCoin(points int) entity {
@@ -64,7 +64,7 @@ func newCoin(points int) entity {
 	if points > 0 {
 		vx = roosterBaseVX * float64(points+1) / 2.0
 	}
-	return entity{x: 1600, y: 180, vx: vx}
+	return entity{x: 1600, y: 355, vx: vx}
 }
 
 func (g *game) resetRound(resetRun bool) {
