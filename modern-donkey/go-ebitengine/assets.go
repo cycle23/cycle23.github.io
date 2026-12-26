@@ -155,6 +155,7 @@ func loadAssets() *gameAssets {
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 	ga := &gameAssets{
+		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
 		packs: []artPack{
 			{
 				label:      "Sticker",

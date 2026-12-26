@@ -39,10 +39,15 @@ type gameAudio struct {
 	sfx               []sfxSet
 	voices            []voiceSet
 	roosterCrow       []byte
+	introVO           []byte
+	levelClearVO      []byte
 	jumpVariety       [][]byte
+	coinVariety       [][]byte
+	hitVariety        [][]byte
 	jumpPlayer        *audio.Player
 	jumpVOPlayer      *audio.Player
 	roosterCrowPlayer *audio.Player
+	coinVOPlayer      *audio.Player
 	activeVOPlayer    *audio.Player
 	pendingCoinVO     []byte
 	musicIdx          int
@@ -89,18 +94,34 @@ func newLoopPlayer(ctx *audio.Context, path string) *audio.Player {
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	return &gameAudio{
-		ctx:         ctx,
-		roosterCrow: loadVorbisBytes("assets/audio/rooster_crow.ogg"),
+		ctx:          ctx,
+		voiceIdx:     5, // Default to Fenrir.
+		roosterCrow:  loadVorbisBytes("assets/audio/rooster_crow.ogg"),
+		introVO:      loadVorbisBytes("assets/audio/f_intro.ogg"),
+		levelClearVO: loadVorbisBytes("assets/audio/f_level_clear.ogg"),
 		jumpVariety: [][]byte{
+			loadVorbisBytes("assets/audio/f_jump_hup.ogg"),
+			loadVorbisBytes("assets/audio/f_jump_whoop.ogg"),
+			loadVorbisBytes("assets/audio/f_jump_yee.ogg"),
 			loadVorbisBytes("assets/audio/jvo_laugh.ogg"),
 			loadVorbisBytes("assets/audio/jvo_woohoo.ogg"),
 			loadVorbisBytes("assets/audio/jvo_wee.ogg"),
 			loadVorbisBytes("assets/audio/jvo_heehaw.ogg"),
 			loadVorbisBytes("assets/audio/jvo_yeehaw.ogg"),
 		},
+		coinVariety: [][]byte{
+			loadVorbisBytes("assets/audio/f_coin_1.ogg"),
+			loadVorbisBytes("assets/audio/f_coin_2.ogg"),
+			loadVorbisBytes("assets/audio/vo_fenrir_coin.ogg"),
+		},
+		hitVariety: [][]byte{
+			loadVorbisBytes("assets/audio/f_hit_1.ogg"),
+			loadVorbisBytes("assets/audio/f_hit_2.ogg"),
+			loadVorbisBytes("assets/audio/vo_fenrir_gameover.ogg"),
+		},
 		music: []musicTrack{
+			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
-			{label: "Folk", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "GoldRush", path: "assets/audio/music_goldrush.ogg", player: newLoopPlayer(ctx, "assets/audio/music_goldrush.ogg")},
 			{label: "Original", path: "assets/audio/orig_coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/orig_coldwet.ogg")},
 			{label: "Ragtime", path: "assets/audio/music_ragtime.ogg", player: newLoopPlayer(ctx, "assets/audio/music_ragtime.ogg")},
@@ -108,6 +129,13 @@ func loadAudio() *gameAudio {
 			{label: "Polka", path: "assets/audio/music_polka.ogg", player: newLoopPlayer(ctx, "assets/audio/music_polka.ogg")},
 		},
 		sfx: []sfxSet{
+			{
+				label:    "Default",
+				hoof:     loadVorbisBytes("assets/audio/hoof.ogg"),
+				coin:     loadVorbisBytes("assets/audio/coin.ogg"),
+				jump:     loadVorbisBytes("assets/audio/toons_jump.ogg"),
+				gameover: loadVorbisBytes("assets/audio/hyb_gameover.ogg"),
+			},
 			{
 				label:    "Synth",
 				hoof:     loadVorbisBytes("assets/audio/hoof.ogg"),
@@ -233,12 +261,14 @@ func (a *gameAudio) stopJumpAudio() {
 	stopPlayer(&a.jumpVOPlayer)
 }
 
-func (a *gameAudio) stopActiveVO() {
+func (a *gameAudio) stopAllVO() {
 	if a == nil {
 		return
 	}
 	a.pendingCoinVO = nil
+	stopPlayer(&a.coinVOPlayer)
 	stopPlayer(&a.activeVOPlayer)
+	stopPlayer(&a.roosterCrowPlayer)
 }
 
 func (a *gameAudio) tick() {
@@ -250,7 +280,7 @@ func (a *gameAudio) tick() {
 	}
 	vo := a.pendingCoinVO
 	a.pendingCoinVO = nil
-	a.activeVOPlayer = a.playOneShot(vo, 0.85)
+	a.coinVOPlayer = a.playOneShot(vo, 0.88)
 }
 
 func (a *gameAudio) toggleMute() {
@@ -260,8 +290,7 @@ func (a *gameAudio) toggleMute() {
 	a.muted = !a.muted
 	if a.muted {
 		a.stopJumpAudio()
-		a.stopActiveVO()
-		stopPlayer(&a.roosterCrowPlayer)
+		a.stopAllVO()
 	}
 	if p := a.activeMusic(); p != nil {
 		if a.muted {
@@ -353,40 +382,61 @@ func (a *gameAudio) playEvents(events []string) {
 		switch ev {
 		case "hoof":
 			a.playOneShot(sfx.hoof, 0.28)
-		case "jump":
+		case "intro":
 			a.stopJumpAudio()
-			a.stopActiveVO()
+			a.stopAllVO()
+			a.activeVOPlayer = a.playOneShot(a.introVO, 0.90)
+		case "jump":
+			// Do NOT interrupt rooster crow or coin celebration VO when jumping!
+			a.stopJumpAudio()
 			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
-			// ~75% of jumps stay quiet; ~25% play a random short vocal clip when voice is enabled.
-			if len(vo.jump) > 0 && rand.Float64() < 0.25 {
+			if len(vo.jump) > 0 && rand.Float64() < 0.50 {
 				clip := vo.jump
 				if len(a.jumpVariety) > 0 {
 					if pick := a.jumpVariety[rand.Intn(len(a.jumpVariety))]; len(pick) > 0 {
 						clip = pick
 					}
 				}
-				a.jumpVOPlayer = a.playOneShot(clip, 0.80)
+				a.jumpVOPlayer = a.playOneShot(clip, 0.82)
 			}
 		case "level_clear":
 			a.stopJumpAudio()
-			a.playOneShot(sfx.jump, 0.88)
+			a.stopAllVO()
+			a.playOneShot(sfx.jump, 0.80)
+			if len(a.levelClearVO) > 0 {
+				a.activeVOPlayer = a.playOneShot(a.levelClearVO, 0.90)
+			}
 		case "coin":
-			// Rooster hit interrupts any in-flight jump sound/voice immediately and crows;
-			// coin voice line waits until the crow finishes so both remain intelligible.
+			// Rooster hit interrupts any in-flight jump sound/voice and crows;
+			// coin voice line waits until the crow finishes, and persists across jumps.
 			a.stopJumpAudio()
-			a.stopActiveVO()
+			stopPlayer(&a.activeVOPlayer)
+			stopPlayer(&a.coinVOPlayer)
 			stopPlayer(&a.roosterCrowPlayer)
 			a.roosterCrowPlayer = a.playOneShot(a.roosterCrow, 0.96)
-			a.playOneShot(sfx.coin, 0.40)
+			a.playOneShot(sfx.coin, 0.42)
 			if len(vo.coin) > 0 {
-				a.pendingCoinVO = vo.coin
+				clip := vo.coin
+				if len(a.coinVariety) > 0 && vo.label == "Fenrir" {
+					if pick := a.coinVariety[rand.Intn(len(a.coinVariety))]; len(pick) > 0 {
+						clip = pick
+					}
+				}
+				a.pendingCoinVO = clip
 			}
 		case "hit":
 			a.stopJumpAudio()
-			a.stopActiveVO()
-			stopPlayer(&a.roosterCrowPlayer)
+			a.stopAllVO()
 			a.playOneShot(sfx.gameover, 0.95)
-			a.activeVOPlayer = a.playOneShot(vo.gameover, 0.85)
+			if len(vo.gameover) > 0 {
+				clip := vo.gameover
+				if len(a.hitVariety) > 0 && vo.label == "Fenrir" {
+					if pick := a.hitVariety[rand.Intn(len(a.hitVariety))]; len(pick) > 0 {
+						clip = pick
+					}
+				}
+				a.activeVOPlayer = a.playOneShot(clip, 0.88)
+			}
 		}
 	}
 }

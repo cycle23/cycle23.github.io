@@ -14,10 +14,10 @@ go build .        # produce standalone executable
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
-* `B` / `Shift+B` — Cycle music bank forward/backward (`Synth` → `Folk` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
-* `S` / `Shift+S` — Cycle SFX bank forward/backward (`Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
-* `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (`Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
-* `G` / `Shift+G` — Cycle graphics pack forward/backward (`Sticker` → `Original` → `Smooth`, keeping `scoreboard.png`)
+* `B` / `Shift+B` — Cycle music bank forward/backward (starts on **`Default`** = `Folk`; `Synth` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
+* `S` / `Shift+S` — Cycle SFX bank forward/backward (starts on **`Default`** = Synth hoof/coin + CartoonFX jump + Hybrid gameover + crow; `Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
+* `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (starts on **`Fenrir`** with multi-phrase jump/rooster/goat/intro/level-clear lines; `Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
+* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey + new background + smooth goat & rooster; `Sticker` → `Original` → `Smooth`)
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.

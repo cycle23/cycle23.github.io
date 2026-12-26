@@ -98,7 +98,7 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 	if g.phase != phaseLevelClear {
 		t.Fatalf("expected phaseLevelClear, got %v", g.phase)
 	}
-	for i := 0; i < transitionTick+5 && g.phase == phaseLevelClear; i++ {
+	for i := 0; i < levelClearTicks+5 && g.phase == phaseLevelClear; i++ {
 		g.updateLevelClear()
 	}
 	if g.phase != phasePlaying || g.level != 2 {

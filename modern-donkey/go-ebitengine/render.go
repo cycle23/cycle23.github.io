@@ -245,8 +245,10 @@ func (g *game) overlayMessage() (string, string) {
 	switch g.phase {
 	case phaseTitle:
 		return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
+	case phaseIntro:
+		return "GET THEM ROOSTERS!", "Look out for goats!"
 	case phaseLevelClear:
-		return fmt.Sprintf("Level %d Clear!", g.level), ""
+		return fmt.Sprintf("LEVEL %d CLEAR!", g.level), "Keep gettin' them roosters!"
 	case phaseHit:
 		return "Ouch!", ""
 	case phaseGameOver:
@@ -254,6 +256,84 @@ func (g *game) overlayMessage() (string, string) {
 	default:
 		return "", ""
 	}
+}
+
+func (g *game) drawBigDonkeyCutscene(screen *ebiten.Image) {
+	if g.assets == nil || g.assets.pinkieJump == nil {
+		return
+	}
+	frame := g.assets.jumpFrame(g.frames)
+	if frame == nil {
+		return
+	}
+	b := frame.Bounds()
+	fw, fh := float64(b.Dx()), float64(b.Dy())
+	t := float64(g.frames) * stepSec
+
+	var progress float64
+	if g.phase == phaseIntro {
+		progress = 1 - float64(g.phaseTimer)/float64(introTicks)
+	} else {
+		progress = 1 - float64(g.phaseTimer)/float64(levelClearTicks)
+	}
+	pop := math.Min(1, progress*5)
+
+	cx := float64(worldW) / 2
+	cy := float64(worldH)*0.44
+	scale := 3.6 + 0.55*math.Abs(math.Sin(t*8))
+	rot := 0.0
+
+	if g.phase == phaseIntro {
+		// Opening poke-out: surges toward camera with goofy rock.
+		scale = (1.5 + 2.8*pop) + 0.25*math.Sin(t*12)
+		rot = 0.14 * math.Sin(t*7)
+	} else {
+		// Unique celebration animation per level.
+		switch g.level % 4 {
+		case 1:
+			// Zoom-bounce & wink rock
+			scale = 3.6*pop + 0.65*math.Sin(t*11)
+			rot = 0.20 * math.Sin(t*6)
+		case 2:
+			// Figure-8 victory wobble & ear stretch
+			cx += 130 * math.Sin(t*4)
+			cy += 42 * math.Sin(t*8)
+			rot = 0.28 * math.Sin(t*9)
+			scale = 3.8 * pop
+		case 3:
+			// Peekaboo slide-up from bottom of screen
+			slide := math.Min(1, progress*2.8)
+			cy = float64(worldH) - slide*(float64(worldH)*0.56)
+			scale = 4.1
+			rot = 0.10 * math.Sin(t*10)
+		default:
+			// Rapid happy bobble
+			cy += 36 * math.Abs(math.Sin(t*10))
+			scale = 4.0*pop + 0.35*math.Sin(t*16)
+			rot = 0.16 * math.Sin(t*12)
+		}
+	}
+
+	// Celebratory starburst dots behind the donkey head.
+	for i := 0; i < 12; i++ {
+		ang := float64(i)*math.Pi/6 + t*2.2
+		dist := 165 + 45*math.Sin(t*6+float64(i))
+		sx := float32(cx + math.Cos(ang)*dist)
+		sy := float32(cy + math.Sin(ang)*dist)
+		clr := roosterYellow
+		if i%2 == 1 {
+			clr = creamColor
+		}
+		vector.DrawFilledCircle(screen, sx, sy, 9+float32(3*math.Sin(t*8+float64(i))), clr, true)
+	}
+
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-fw/2, -fh/2)
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Rotate(rot)
+	op.GeoM.Translate(cx, cy)
+	screen.DrawImage(frame, op)
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {
@@ -268,6 +348,10 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 		b := g.assets.logo.Bounds()
 		drawAt(screen, g.assets.logo, float64(worldW-b.Dx())/2, 148)
 		titleY = 148 + float64(b.Dy()) + 52
+	}
+	if g.phase == phaseIntro || g.phase == phaseLevelClear {
+		g.drawBigDonkeyCutscene(screen)
+		titleY = float64(worldH) - 140
 	}
 
 	var titleFace, subFace *text.GoTextFace

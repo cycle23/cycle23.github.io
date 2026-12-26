@@ -43,8 +43,23 @@ func (g *game) Update() error {
 		g.groundOffset += ambientSpeed * stepSec
 		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
+			g.phase = phaseIntro
+			g.phaseTimer = introTicks
+			g.events = append(g.events, "intro")
+			g.sound.playEvents(g.events)
 			g.sound.playMusic()
 		}
+		return nil
+	}
+
+	if g.phase == phaseIntro {
+		g.frames++
+		g.groundOffset += ambientSpeed * stepSec
+		g.phaseTimer--
+		if g.phaseTimer <= 0 || jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+			g.phase = phasePlaying
+		}
+		g.sound.tick()
 		return nil
 	}
 
@@ -82,6 +97,8 @@ func isJumpHeld() bool {
 }
 
 func (g *game) updateLevelClear() {
+	g.frames++
+	g.groundOffset += ambientSpeed * stepSec
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
 		g.level++
@@ -137,7 +154,7 @@ func (g *game) advanceClock() bool {
 	}
 	g.pinkie.vy = jumpVY
 	g.phase = phaseLevelClear
-	g.phaseTimer = transitionTick
+	g.phaseTimer = levelClearTicks
 	g.events = append(g.events, "level_clear")
 	return true
 }
