@@ -184,7 +184,15 @@ func loadAssets() *gameAssets {
 	propNames := []string{
 		"barn_folk", "silo_folk", "saloon", "chalet", "cabin",
 		"tree_round", "tree_pine", "cactus", "bush", "hay",
-		"lantern", "fence", "rock", "farmer", "prospector", "musician",
+		"lantern", "fence", "rock", "prospector", "musician",
+		// Level-unique buildings, landmarks & characters
+		"windmill", "tractor", "coop", "scarecrow", "grandma",
+		"gazebo", "campfire", "owl_tree", "guitarist",
+		"mine_shaft", "stagecoach", "water_tower", "sheriff",
+		"toadstool", "crystal", "vw_van", "wizard",
+		"clock_tower", "jalopy", "pianist",
+		"covered_bridge", "waterwheel", "ranger",
+		"maypole", "fountain", "dancer",
 	}
 	props := make(map[string]*ebiten.Image, len(propNames))
 	for _, n := range propNames {

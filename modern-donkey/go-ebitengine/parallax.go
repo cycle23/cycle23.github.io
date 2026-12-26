@@ -37,11 +37,15 @@ const (
 )
 
 type sceneProp struct {
-	kind  propKind
-	x     float64
-	scale float64
-	layer int // 0 = midground (0.55x), 1 = near (0.86x)
-	text  string
+	kind       propKind
+	spriteName string
+	x          float64
+	scale      float64
+	layer      int // 0 = midground (0.55x), 1 = near (0.86x)
+	text       string
+	angle      float64 // radians tilt for wooden signs
+	fontIdx    int     // 0=italic, 1=caps, 2=mono, 3=bold label
+	styleIdx   int     // 0=cream/wood, 1=barn-red, 2=sage-pine, 3=gold-parchment
 }
 
 type pathDetail struct {
@@ -152,71 +156,90 @@ type parallaxWorld struct {
 	details [7][]pathDetail
 }
 
+var levelMidSprites = [7][]string{
+	{"barn_folk", "silo_folk", "windmill", "coop", "tractor", "tree_round"},
+	{"gazebo", "owl_tree", "lantern", "tree_round", "hay"},
+	{"mine_shaft", "water_tower", "stagecoach", "cactus", "rock"},
+	{"toadstool", "crystal", "vw_van", "barn_folk", "tree_round"},
+	{"saloon", "clock_tower", "jalopy", "water_tower", "lantern"},
+	{"cabin", "covered_bridge", "waterwheel", "tree_pine", "rock"},
+	{"chalet", "maypole", "fountain", "tree_pine", "lantern"},
+}
+
+var levelNearSprites = [7][]string{
+	{"scarecrow", "grandma", "fence", "bush", "hay", "tractor", "coop", "tree_round", "rock"},
+	{"guitarist", "campfire", "lantern", "fence", "bush", "hay", "owl_tree", "rock"},
+	{"prospector", "sheriff", "cactus", "stagecoach", "rock", "fence", "lantern"},
+	{"wizard", "toadstool", "crystal", "vw_van", "bush", "lantern", "rock"},
+	{"pianist", "musician", "jalopy", "lantern", "fence", "rock"},
+	{"ranger", "musician", "campfire", "covered_bridge", "bush", "tree_pine", "rock"},
+	{"dancer", "musician", "fountain", "maypole", "bush", "lantern", "rock"},
+}
+
+var signStyles = [4]struct {
+	frame color.RGBA
+	inner color.RGBA
+	fg    color.RGBA
+}{
+	{color.RGBA{176, 130, 82, 255}, creamColor, inkColor},                       // wood + cream
+	{color.RGBA{148, 56, 48, 255}, color.RGBA{248, 236, 212, 255}, inkColor},    // barn-red + parchment
+	{color.RGBA{64, 98, 72, 255}, color.RGBA{244, 240, 222, 255}, inkColor},     // pine-green + ivory
+	{color.RGBA{168, 122, 46, 255}, color.RGBA{255, 238, 168, 255}, inkColor},   // antique gold
+}
+
 func newParallaxWorld() *parallaxWorld {
 	pw := &parallaxWorld{}
 	for lv := 0; lv < 7; lv++ {
 		pal := levelPalettes[lv]
+		mids := levelMidSprites[lv]
+		nears := levelNearSprites[lv]
 		rng := rand.New(rand.NewSource(int64(2026 + lv*97)))
 
-		// Midground buildings, silos, distant trees (~30 props across 9600 px).
+		// Midground buildings & landmarks (~32 unique varied placements across 9600 px).
 		x := 120.0
+		midIdx := 0
 		for x < parallaxSpan-200 {
-			r := rng.Float64()
-			var k propKind
-			switch {
-			case r < 0.28:
-				k = propBarn
-			case r < 0.42:
-				k = propSilo
-			case r < 0.72:
-				k = pal.treeKind
-			default:
-				k = propBush
-			}
+			name := mids[(midIdx+rng.Intn(len(mids)))%len(mids)]
+			midIdx++
 			pw.props[lv] = append(pw.props[lv], sceneProp{
-				kind:  k,
-				x:     x,
-				scale: 0.72 + rng.Float64()*0.26,
-				layer: 0,
+				kind:       propBarn,
+				spriteName: name,
+				x:          x,
+				scale:      0.74 + rng.Float64()*0.26,
+				layer:      0,
 			})
-			x += 230 + rng.Float64()*190
+			x += 220 + rng.Float64()*180
 		}
 
-		// Near-ground fences, bushes, trees, lanterns, hay, people, signs (~42 props across 9600 px).
+		// Near-ground unique props, expressive characters, and tilted varied signs (~48 across 9600 px).
 		x = 80.0
 		signIdx := 0
+		nearIdx := 0
 		for x < parallaxSpan-150 {
-			r := rng.Float64()
-			var k propKind
-			txt := ""
-			switch {
-			case r < 0.14:
-				k = propSign
-				txt = pal.signs[signIdx%len(pal.signs)]
+			if rng.Float64() < 0.16 {
+				pw.props[lv] = append(pw.props[lv], sceneProp{
+					kind:     propSign,
+					x:        x,
+					scale:    0.88 + rng.Float64()*0.22,
+					layer:    1,
+					text:     pal.signs[signIdx%len(pal.signs)],
+					angle:    (rng.Float64() - 0.5) * 0.24, // ±7° hand-nailed tilt
+					fontIdx:  rng.Intn(4),
+					styleIdx: rng.Intn(len(signStyles)),
+				})
 				signIdx++
-			case r < 0.26:
-				k = propPerson
-			case r < 0.42:
-				k = propFence
-			case r < 0.56:
-				k = pal.treeKind
-			case r < 0.68:
-				k = propBush
-			case r < 0.79:
-				k = propHay
-			case r < 0.90:
-				k = propLantern
-			default:
-				k = propRock
+			} else {
+				name := nears[(nearIdx+rng.Intn(len(nears)))%len(nears)]
+				nearIdx++
+				pw.props[lv] = append(pw.props[lv], sceneProp{
+					kind:       propRock,
+					spriteName: name,
+					x:          x,
+					scale:      0.86 + rng.Float64()*0.28,
+					layer:      1,
+				})
 			}
-			pw.props[lv] = append(pw.props[lv], sceneProp{
-				kind:  k,
-				x:     x,
-				scale: 0.85 + rng.Float64()*0.30,
-				layer: 1,
-				text:  txt,
-			})
-			x += 170 + rng.Float64()*150
+			x += 155 + rng.Float64()*145
 		}
 
 		// Deterministic path pebbles & grass tufts across full 9600 px.
@@ -238,53 +261,125 @@ func wrapPos(x, span float64) float64 {
 	return math.Mod(math.Mod(x, span)+span, span)
 }
 
-func drawRidgeBand(screen *ebiten.Image, offset, baseY, amp float64, freq1, freq2 float64, clr color.Color) {
-	const step = 16.0
-	for x := 0.0; x < worldW+step; x += step {
-		wx := x + offset
-		h := amp*(0.62*math.Sin(wx*freq1)+0.38*math.Sin(wx*freq2+1.3))
-		topY := float32(baseY - math.Abs(h))
-		vector.DrawFilledRect(screen, float32(x), topY, float32(step+1), float32(worldH)-topY, clr, false)
+func ridgeHeight(wx float64, lv int, amp float64, far bool) float64 {
+	switch lv {
+	case 2: // GoldRush: flat-topped desert mesas & stepped canyon buttes
+		p := math.Mod(math.Mod(wx, 420)+420, 420)
+		if p < 120 {
+			return amp * 0.92
+		}
+		if p < 180 {
+			return amp * (0.92 - 0.65*(p-120)/60.0)
+		}
+		if p < 290 {
+			return amp * 0.27
+		}
+		if p < 340 {
+			return amp * (0.27 + 0.45*(p-290)/50.0)
+		}
+		return amp * 0.72
+	case 3: // Psychedelic: alternating surreal domes and tall spires
+		v := math.Abs(math.Sin(wx * 0.0045))
+		if far {
+			return amp * math.Pow(v, 0.55)
+		}
+		return amp * (0.35 + 0.65*math.Abs(math.Sin(wx*0.007+0.8)))
+	case 4: // Ragtime: 1920s town cityscape skyline (flat roofs, stepped heights)
+		cell := int(math.Floor(wx / 72.0))
+		if cell < 0 {
+			cell = -cell + 17
+		}
+		heights := [8]float64{0.42, 0.88, 0.55, 0.96, 0.36, 0.74, 0.62, 0.82}
+		if far {
+			return amp * heights[cell%len(heights)]
+		}
+		return amp * heights[(cell+3)%len(heights)] * 0.85
+	case 5: // FiddleHyb: sharp jagged Appalachian ridges (triangle wave)
+		tri := func(x, period float64) float64 {
+			m := math.Mod(math.Mod(x, period)+period, period) / period
+			if m < 0.5 {
+				return m * 2
+			}
+			return 2 - m*2
+		}
+		return amp * (0.65*tri(wx, 340) + 0.35*tri(wx+90, 190))
+	case 6: // Polka: steep Alpine peaks (sharper peaks, snow caps added below)
+		tri := func(x, period float64) float64 {
+			m := math.Mod(math.Mod(x, period)+period, period) / period
+			if m < 0.5 {
+				return m * 2
+			}
+			return 2 - m*2
+		}
+		return amp * math.Pow(tri(wx, 300), 1.35)
+	default: // Folk & Synth: soft rolling pasture hills
+		h := amp * (0.60*math.Sin(wx*0.0024) + 0.40*math.Sin(wx*0.0053+1.3))
+		return math.Abs(h)
 	}
 }
 
-func (g *game) signFaceForLevel(lv int) *text.GoTextFace {
+func drawRidgeBand(screen *ebiten.Image, offset, baseY, amp float64, lv int, far bool, clr color.Color) {
+	const step = 12.0
+	for x := 0.0; x < worldW+step; x += step {
+		wx := x + offset
+		h := ridgeHeight(wx, lv, amp, far)
+		topY := float32(baseY - h)
+		vector.DrawFilledRect(screen, float32(x), topY, float32(step+1), float32(worldH)-topY, clr, false)
+		// Crisp white snow cap accent on upper Alpine peaks (Level 7).
+		if lv == 6 && h > amp*0.68 {
+			vector.DrawFilledRect(screen, float32(x), topY, float32(step+1), float32(h*0.24), color.RGBA{246, 250, 255, 220}, false)
+		}
+	}
+}
+
+func (g *game) signFace(fontIdx int) *text.GoTextFace {
 	if g.fonts == nil {
 		return nil
 	}
-	switch lv {
-	case 2, 4: // GoldRush, Ragtime
-		return g.fonts.signCaps
-	case 3, 5: // Psychedelic, Appalachian
-		return g.fonts.signMono
-	default: // Folk, Synth, Alpine
+	switch fontIdx % 4 {
+	case 0:
 		return g.fonts.signItalic
+	case 1:
+		return g.fonts.signCaps
+	case 2:
+		return g.fonts.signMono
+	default:
+		return g.fonts.label
 	}
 }
 
-func drawWoodenSign(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, baseY, sc float64) {
+func drawWoodenSign(screen *ebiten.Image, face *text.GoTextFace, p sceneProp, cx, baseY float64) {
+	sc := p.scale
 	postH := float32(62 * sc)
 	vector.DrawFilledRect(screen, float32(cx)-4, float32(baseY)-postH, 8, postH, color.RGBA{96, 66, 42, 255}, false)
 	var w, h float64
 	if face != nil {
-		w, h = text.Measure(msg, face, 0)
+		w, h = text.Measure(p.text, face, 0)
 	} else {
-		w, h = float64(len(msg)*8), 14
+		w, h = float64(len(p.text)*8), 14
 	}
-	bw := float32(math.Max(68, w+24))
-	bh := float32(h + 14)
-	bx := float32(cx) - bw/2
-	by := float32(baseY) - postH - bh/2
-	// Dark ink frame + warm wood plank + cream parchment inner + corner nail rivets
-	vector.DrawFilledRect(screen, bx-3, by-3, bw+6, bh+6, inkColor, false)
-	vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{176, 130, 82, 255}, false)
-	vector.DrawFilledRect(screen, bx+3, by+3, bw-6, bh-6, creamColor, false)
-	for _, nx := range [2]float32{bx + 6, bx + bw - 6} {
-		for _, ny := range [2]float32{by + 6, by + bh - 6} {
-			vector.DrawFilledCircle(screen, nx, ny, 2, inkColor, true)
+	bw := int(math.Max(72, w+26))
+	bh := int(h + 16)
+	st := signStyles[p.styleIdx%len(signStyles)]
+
+	// Render plank onto small offscreen image so the entire sign + text tilts cleanly.
+	board := ebiten.NewImage(bw+8, bh+8)
+	vector.DrawFilledRect(board, 1, 1, float32(bw+6), float32(bh+6), inkColor, false)
+	vector.DrawFilledRect(board, 4, 4, float32(bw), float32(bh), st.frame, false)
+	vector.DrawFilledRect(board, 7, 7, float32(bw-6), float32(bh-6), st.inner, false)
+	for _, nx := range [2]float32{10, float32(bw - 2)} {
+		for _, ny := range [2]float32{10, float32(bh - 2)} {
+			vector.DrawFilledCircle(board, nx, ny, 2, inkColor, true)
 		}
 	}
-	drawCenteredText(screen, face, msg, cx, float64(by+bh/2), inkColor)
+	drawCenteredText(board, face, p.text, float64(bw+8)/2, float64(bh+8)/2, st.fg)
+
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-float64(bw+8)/2, -float64(bh+8)/2)
+	op.GeoM.Rotate(p.angle)
+	op.GeoM.Translate(cx, baseY-float64(postH))
+	screen.DrawImage(board, op)
 }
 
 func (g *game) drawPropSprite(screen, img *ebiten.Image, sx, baseY, sc float64, alpha float32) bool {
@@ -309,45 +404,8 @@ func (g *game) propImageFor(p sceneProp, lv int) *ebiten.Image {
 	if g.assets == nil || g.assets.props == nil {
 		return nil
 	}
-	switch p.kind {
-	case propBarn:
-		switch lv {
-		case 4:
-			return g.assets.props["saloon"]
-		case 5:
-			return g.assets.props["cabin"]
-		case 6:
-			return g.assets.props["chalet"]
-		default:
-			return g.assets.props["barn_folk"]
-		}
-	case propSilo:
-		return g.assets.props["silo_folk"]
-	case propTreeRound:
-		return g.assets.props["tree_round"]
-	case propTreePine:
-		return g.assets.props["tree_pine"]
-	case propCactus:
-		return g.assets.props["cactus"]
-	case propBush:
-		return g.assets.props["bush"]
-	case propFence:
-		return g.assets.props["fence"]
-	case propLantern:
-		return g.assets.props["lantern"]
-	case propHay:
-		return g.assets.props["hay"]
-	case propRock:
-		return g.assets.props["rock"]
-	case propPerson:
-		switch lv {
-		case 2:
-			return g.assets.props["prospector"]
-		case 5, 6:
-			return g.assets.props["musician"]
-		default:
-			return g.assets.props["farmer"]
-		}
+	if p.spriteName != "" {
+		return g.assets.props[p.spriteName]
 	}
 	return nil
 }
@@ -360,7 +418,7 @@ func (g *game) drawProp(screen *ebiten.Image, p sceneProp, sx, baseY float64, pa
 		alpha = 0.88
 	}
 	if p.kind == propSign {
-		drawWoodenSign(screen, g.signFaceForLevel(lv), p.text, sx, baseY, sc)
+		drawWoodenSign(screen, g.signFace(p.fontIdx), p, sx, baseY)
 		return
 	}
 	if g.drawPropSprite(screen, g.propImageFor(p, lv), sx, baseY, sc, alpha) {
@@ -449,9 +507,9 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiled(screen, g.assets.clouds, g.groundOffset*cloudScrollFactor, 0, ox, oy)
 	}
 
-	// Layer 1: Soft distant & mid ridges (atmospheric perspective, 0.18x & 0.30x).
-	drawRidgeBand(screen, g.groundOffset*farRidgeFactor, 540+oy, 72, 0.0024, 0.0059, pal.farRidge)
-	drawRidgeBand(screen, g.groundOffset*midRidgeFactor, 592+oy, 44, 0.0038, 0.0087, pal.midRidge)
+	// Layer 1: Level-themed far & mid skylines (hills, mesas, cityscape, peaks, snow caps).
+	drawRidgeBand(screen, g.groundOffset*farRidgeFactor, 540+oy, 86, lv, true, pal.farRidge)
+	drawRidgeBand(screen, g.groundOffset*midRidgeFactor, 594+oy, 50, lv, false, pal.midRidge)
 
 	// Layer 2a: Midground buildings & distant trees (0.55x).
 	for _, p := range worldParallax.props[lv] {
