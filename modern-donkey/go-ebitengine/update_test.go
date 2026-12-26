@@ -320,6 +320,36 @@ func TestRoosterValueOnlyRisesWithStreak(t *testing.T) {
 	}
 }
 
+func TestPileShapesArePyramids(t *testing.T) {
+	cases := []struct{ n, r, rows int }{{1, 1, 1}, {2, 2, 1}, {3, 2, 2}, {4, 3, 2}, {6, 3, 3}, {7, 4, 2}}
+	for _, c := range cases {
+		r, rows, sc := pileShape(c.n)
+		if r != c.r || rows != c.rows {
+			t.Fatalf("pileShape(%d) = r%d rows%d, want r%d rows%d", c.n, r, rows, c.r, c.rows)
+		}
+		if c.n > 1 && sc >= 1 {
+			t.Fatalf("pileShape(%d) should shrink items, sc=%v", c.n, sc)
+		}
+	}
+	// Every item in a pile gets a distinct position, and the top sits above the bottom.
+	for n := 2; n <= 10; n++ {
+		seen := map[[2]int]bool{}
+		_, yBottom, _ := pileOffset(n, 0)
+		_, yTop, _ := pileOffset(n, n-1)
+		for j := 0; j < n; j++ {
+			dx, dy, _ := pileOffset(n, j)
+			key := [2]int{int(math.Round(dx * 10)), int(math.Round(dy * 10))}
+			if seen[key] {
+				t.Fatalf("pile n=%d item %d overlaps exactly at %v", n, j, key)
+			}
+			seen[key] = true
+		}
+		if n >= 3 && yTop >= yBottom {
+			t.Fatalf("pile n=%d top (y=%.1f) should be above bottom (y=%.1f)", n, yTop, yBottom)
+		}
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3

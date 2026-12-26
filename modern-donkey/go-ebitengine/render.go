@@ -762,6 +762,57 @@ func drawFlipBoardNumber(screen *ebiten.Image, face *text.GoTextFace, val, digit
 	}
 }
 
+// pileShape returns the bottom-row width r, the number of rows, and the per-item shrink for a pile
+// of n items stacked as a pyramid (bottom row widest): 1 -> single, 2 -> pair, 3 -> 2+1 triangle,
+// 4 -> 3+1, 5 -> 3+2, 6 -> 3+2+1, 7 -> 4+3, ...
+func pileShape(n int) (r, rows int, sc float64) {
+	if n <= 1 {
+		return 1, 1, 1
+	}
+	r = 1
+	for r*(r+1)/2 < n {
+		r++
+	}
+	if n == 2 {
+		r = 2
+	}
+	rows, left := 0, n
+	for w := r; left > 0 && w > 0; w-- {
+		left -= w
+		rows++
+	}
+	return r, rows, 1.0 / (1.0 + 0.20*float64(r-1))
+}
+
+// pileOffset positions item j (0 = first caught, bottom-left) of an n-item pyramid pile relative to
+// the slot centre, returning its offset and shrink. Upper rows sit in the gaps of the row below.
+func pileOffset(n, j int) (dx, dy, sc float64) {
+	r, rows, sc := pileShape(n)
+	if n <= 1 {
+		return 0, 0, 1
+	}
+	stepX, stepY := 22*sc, 15*sc
+	w, row, idx := r, 0, j
+	for idx >= w && w > 1 {
+		idx -= w
+		w--
+		row++
+	}
+	// Last row may be partially filled: centre whatever is in it.
+	inRow := w
+	used := 0
+	for k, ww := 0, r; k < row; k, ww = k+1, ww-1 {
+		used += ww
+	}
+	if rem := n - used; rem < inRow {
+		inRow = rem
+	}
+	dx = (float64(idx) - float64(inRow-1)/2) * stepX
+	// Centre the whole pyramid vertically on the slot.
+	dy = (float64(rows-1)/2 - float64(row)) * stepY
+	return dx, dy, sc
+}
+
 // tallyStickerKey identifies a captured sticker so repeats of the same one can pile up.
 // Roosters caught in the same streak (run) share a key, so each run becomes one bundle.
 func (g *game) tallyStickerKey(row, idx int) string {
@@ -1058,44 +1109,61 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 			pileCount[s]++
 		}
 		nSlots := len(pileCount)
-		stepX := 36.0
 		fitScale := 1.0
+		var slotXs []float64
 		if i == 0 {
 			// Signs: readable boards on two staggered lines that may spill out of the tray.
-			stepX = 46.0
+			stepX := 46.0
 			if nSlots > 6 {
 				stepX = (trayW + 22.0) / float64(nSlots)
 			}
 			fitScale = math.Min(0.80, math.Max(0.50, (2*stepX-6)/110.0))
-		} else if nSlots > 7 {
-			stepX = (trayW - 18.0) / float64(nSlots)
-			fitScale = math.Min(1.0, math.Max(0.30, stepX/32.0))
-		}
-		slotX := func(s int) float64 {
-			if i == 0 {
-				return trayX0 + 22 + float64(s)*stepX
+			for s := 0; s < nSlots; s++ {
+				slotXs = append(slotXs, trayX0+22+float64(s)*stepX)
 			}
-			if nSlots > 7 {
-				return trayX0 + 9 + stepX*(float64(s)+0.5)
+		} else {
+			// Pictures: each pile is a pyramid whose width grows with its count; slots are laid
+			// out by width and everything shrinks together if the row would overflow the tray.
+			widths := make([]float64, nSlots)
+			total := 0.0
+			for s, c := range pileCount {
+				r, _, sc := pileShape(c)
+				widths[s] = 22*sc*float64(r-1) + 34*sc + 4
+				total += widths[s]
 			}
-			return trayX0 + 18 + float64(s)*stepX
+			if total > trayW-12 {
+				fitScale = math.Max(0.30, (trayW-12)/total)
+			}
+			x := trayX0 + 6
+			for s := range pileCount {
+				w := widths[s] * fitScale
+				slotXs = append(slotXs, x+w/2)
+				x += w
+			}
 		}
 		for k := 0; k < revealed; k++ {
-			// Each repeat sits a few px up and right of the one below it: an obvious pile.
-			sx := slotX(slotOf[k]) + float64(pileIdx[k])*3*fitScale
-			sy := ry - float64(pileIdx[k])*6*fitScale
+			s := slotOf[k]
+			sx, sy, itemScale := slotXs[s], ry, fitScale
 			if i == 0 {
-				if slotOf[k]%2 == 0 {
+				// Repeated signs: offset up-right so each board's words stay partly visible.
+				sx += float64(pileIdx[k]) * 5 * fitScale
+				sy -= float64(pileIdx[k]) * 7 * fitScale
+				if s%2 == 0 {
 					sy -= 11
 				} else {
 					sy += 11
 				}
+			} else {
+				dx, dy, sc := pileOffset(pileCount[s], pileIdx[k])
+				sx += dx * fitScale
+				sy += dy * fitScale
+				itemScale = fitScale * sc
 			}
 			if rowActive && k == revealed-1 {
 				local := g.tallyRowTicks - revealed*9
 				if local < 6 {
 					popT := 1.0 - float64(local)/6.0
-					row, kk, px, py, fs := i, k, sx, sy, fitScale
+					row, kk, px, py, fs := i, k, sx, sy, itemScale
 					popDraw = func() {
 						// Soft drop shadow under the enlarged pop-out.
 						vector.DrawFilledCircle(screen, float32(px+6), float32(py+10), float32(18+46*popT), color.RGBA{0, 0, 0, uint8(90 * popT)}, true)
@@ -1104,13 +1172,7 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 					continue
 				}
 			}
-			g.drawMiniSticker(screen, i, k, sx, sy, fitScale, 0)
-		}
-		// "×N" badge on any pile of matching stickers.
-		for s, c := range pileCount {
-			if c > 1 {
-				drawPillBadge(screen, lblFace, fmt.Sprintf("×%d", c), slotX(s)+12, ry+13, roosterYellow, inkColor)
-			}
+			g.drawMiniSticker(screen, i, k, sx, sy, itemScale, 0)
 		}
 
 		topC, botC := darkTop, darkBot
