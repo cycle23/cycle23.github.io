@@ -69,6 +69,11 @@ type gameAudio struct {
 	tallyRowSFX         []byte
 	tallyDoneSFX        []byte
 	oneUpSFX            []byte
+	powerUpSFX          []byte
+	pwZapSFX            []byte
+	pwBoingSFX          []byte
+	pwCrashSFX          []byte
+	pwFreezeSFX         []byte
 	classicMode         bool
 	jumpPlayer          *audio.Player
 	jumpVOPlayer      *audio.Player
@@ -305,6 +310,11 @@ func loadAudio() *gameAudio {
 		tallyRowSFX:   buildTallyRowSFX(),
 		tallyDoneSFX:  buildTallyDoneSFX(),
 		oneUpSFX:      buildOneUpSFX(),
+		powerUpSFX:    buildSweepSFX(330, 1320, 0.35, 0),
+		pwZapSFX:      buildSweepSFX(1800, 220, 0.22, 1),
+		pwBoingSFX:    buildSweepSFX(180, 520, 0.28, 2),
+		pwCrashSFX:    buildNoiseThudSFX(),
+		pwFreezeSFX:   buildSweepSFX(2400, 1600, 0.32, 3),
 		music: []musicTrack{
 			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
@@ -777,6 +787,16 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.pingSFX, 0.40)
 		case "tally_pop":
 			a.playOneShot(a.tallyPopSFX, 0.40)
+		case "power_up":
+			a.playOneShot(a.powerUpSFX, 0.55)
+		case "pw_zap":
+			a.playOneShot(a.pwZapSFX, 0.45)
+		case "pw_boing":
+			a.playOneShot(a.pwBoingSFX, 0.50)
+		case "pw_crash":
+			a.playOneShot(a.pwCrashSFX, 0.55)
+		case "pw_freeze":
+			a.playOneShot(a.pwFreezeSFX, 0.40)
 		case "one_up":
 			a.playOneShot(a.oneUpSFX, 0.60)
 		case "life_appear":
@@ -957,6 +977,76 @@ func buildPingGoldSFX() []byte {
 		}
 		sig := 0.60*math.Sin(2*math.Pi*freq*t) + 0.30*math.Sin(2*math.Pi*freq*2*t) + 0.10*math.Sin(2*math.Pi*freq*3*t)
 		s := int16(math.Max(-1, math.Min(1, sig*env*0.90)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+// buildSweepSFX synthesizes a pitch sweep from f0 to f1. style: 0 bright power-up (square-ish +
+// vibrato), 1 laser zap (saw-like), 2 cartoon boing (wobbly sine), 3 glassy freeze (bell partials).
+func buildSweepSFX(f0, f1, dur float64, style int) []byte {
+	n := int(sampleRate * dur)
+	buf := make([]byte, n*4)
+	phase := 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		p := t / dur
+		f := f0 * math.Pow(f1/f0, p)
+		var env, sig float64
+		switch style {
+		case 0:
+			f *= 1 + 0.03*math.Sin(2*math.Pi*18*t)
+			env = math.Min(1, t/0.01) * (1 - 0.6*p)
+		case 1:
+			env = math.Min(1, t/0.003) * math.Exp(-t*9)
+		case 2:
+			f *= 1 + 0.25*math.Sin(2*math.Pi*14*t)*(1-p)
+			env = math.Min(1, t/0.004) * math.Exp(-t*6)
+		default:
+			env = math.Min(1, t/0.004) * math.Exp(-t*7)
+		}
+		phase += 2 * math.Pi * f / float64(sampleRate)
+		switch style {
+		case 0:
+			sig = 0.6*math.Sin(phase) + 0.25*math.Sin(3*phase) + 0.12*math.Sin(5*phase)
+		case 1:
+			sig = 0.55*math.Sin(phase) + 0.27*math.Sin(2*phase) + 0.18*math.Sin(3*phase)
+		case 2:
+			sig = math.Sin(phase)
+		default:
+			sig = 0.6*math.Sin(phase) + 0.3*math.Sin(2.76*phase) + 0.1*math.Sin(5.4*phase)
+		}
+		if i > n-400 {
+			env *= float64(n-i) / 400
+		}
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.65)) * 32767)
+		lo, hi := byte(s), byte(s>>8)
+		off := i * 4
+		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+// buildNoiseThudSFX: low thump + filtered noise crash (piano landing).
+func buildNoiseThudSFX() []byte {
+	const dur = 0.45
+	n := int(sampleRate * dur)
+	buf := make([]byte, n*4)
+	r := rand.New(rand.NewSource(42))
+	lp := 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		lp += (r.Float64()*2 - 1 - lp) * 0.25
+		thud := math.Sin(2*math.Pi*(90-50*t/dur)*t) * math.Exp(-t*10)
+		chord := (math.Sin(2*math.Pi*196*t) + math.Sin(2*math.Pi*233*t) + math.Sin(2*math.Pi*277*t)) * 0.18 * math.Exp(-t*5)
+		sig := 0.6*thud + 0.5*lp*math.Exp(-t*12) + chord
+		env := math.Min(1, t/0.002)
+		if i > n-400 {
+			env *= float64(n-i) / 400
+		}
+		s := int16(math.Max(-1, math.Min(1, sig*env*0.7)) * 32767)
 		lo, hi := byte(s), byte(s>>8)
 		off := i * 4
 		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi

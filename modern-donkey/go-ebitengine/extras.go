@@ -233,8 +233,12 @@ func (g *game) checkExtraGoatCollision() {
 		return
 	}
 	px, py := g.pinkiePos()
-	for _, eg := range g.extraGoats {
+	for i, eg := range g.extraGoats {
 		if intersectsAABB(eg.x, eg.y, goatBox, px, py, donkeyBox) {
+			if g.powerActive() {
+				g.defeatGoat(i)
+				return
+			}
 			g.takeHit()
 			return
 		}

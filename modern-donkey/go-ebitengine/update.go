@@ -54,6 +54,18 @@ func (g *game) Update() error {
 		g.roosterFlashTicks--
 	}
 
+	if g.phase == phaseFinale || g.phase == phaseTrophy {
+		advance := jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter)
+		if g.phase == phaseFinale {
+			g.updateFinale(advance)
+		} else {
+			g.updateTrophyRoom(advance)
+		}
+		g.sound.playEvents(g.events, g.level)
+		g.sound.tick()
+		return nil
+	}
+
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		g.groundOffset += ambientSpeed * stepSec
 		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
@@ -145,6 +157,7 @@ func (g *game) updateLevelClear() {
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
 		g.applyRoundStickerScore()
+		g.commitRoundToRun()
 		g.phase = phaseLevelTally
 		g.tallyTicks = 0
 		g.tallyRow = 0
@@ -183,6 +196,11 @@ func (g *game) updateLevelTally(advancePressed bool) {
 			g.tallyRowTicks = 0
 			g.tallyStep = 0
 			g.events = append(g.events, "tally_done")
+			return
+		}
+		if g.isFinalLevel() {
+			// Cleared the final level: the run is won.
+			g.enterFinale(true)
 			return
 		}
 		g.level++
@@ -250,7 +268,7 @@ func (g *game) updateHit() {
 			g.highScore = g.score
 		}
 		saveHighScore(g.highScore)
-		g.phase = phaseGameOver
+		g.enterFinale(false)
 		return
 	}
 
@@ -274,6 +292,7 @@ func (g *game) updatePlaying() {
 	g.updateCoin()
 	g.updateExtras()
 	g.updateLifeToken()
+	g.updatePowers()
 	if g.frames%60 == 30 {
 		g.rollExtraSpawns()
 	}
@@ -700,6 +719,10 @@ func (g *game) checkHaterCollision() {
 	// Goat scales upward from its hooves at y+36, so its center rises slightly when larger.
 	hy := g.hater.y - 36*(sc-1)
 	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
+		return
+	}
+	if g.powerActive() {
+		g.defeatGoat(-1)
 		return
 	}
 	g.takeHit()

@@ -169,8 +169,8 @@ func TestHitToGameOver(t *testing.T) {
 	for i := 0; i < transitionTick+5 && g.phase == phaseHit; i++ {
 		g.updateHit()
 	}
-	if g.phase != phaseGameOver || g.highScore != 7 {
-		t.Fatalf("expected phaseGameOver with highScore=7, got phase=%v high=%d", g.phase, g.highScore)
+	if g.phase != phaseFinale || g.finaleWon || g.highScore != 7 {
+		t.Fatalf("expected losing finale with highScore=7, got phase=%v won=%v high=%d", g.phase, g.finaleWon, g.highScore)
 	}
 }
 
@@ -372,6 +372,9 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 	if g.tryShootLifeToken(g.life.combo[0]) {
 		t.Fatalf("offscreen life token should not accept letters")
 	}
+	// Advance into the first open window.
+	g.life.age = lifeFirstOpen
+	g.updateLifeToken()
 	g.life.x = 640
 	c := g.life.combo
 	// Out-of-order letter does nothing.
@@ -384,8 +387,8 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 			t.Fatalf("expected letter %d (%q) to register", i, c[i])
 		}
 	}
-	if g.lives != lives+1 || g.life.active || !g.life.done {
-		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v", g.lives, g.life.active, g.life.done)
+	if g.lives != lives+1 || g.life.active || !g.life.done || !g.life.got {
+		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v got=%v", g.lives, g.life.active, g.life.done, g.life.got)
 	}
 	// Only once per level.
 	g.updateLifeToken()
@@ -394,6 +397,260 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 	}
 	if len(buildOneUpSFX()) == 0 {
 		t.Fatalf("one-up SFX empty")
+	}
+}
+
+func TestPowerUpsScheduleCatchAndDefeatGoats(t *testing.T) {
+	// Schedule: 1-3 orbs per level, spaced >= 6s, inside the level.
+	for lv := 1; lv <= 7; lv++ {
+		for k := 0; k < 20; k++ {
+			g := newPlayingGame()
+			g.level = lv
+			g.resetPowers()
+			n := len(g.pw.orbTimes)
+			if n < 1 || n > 3 {
+				t.Fatalf("L%d: expected 1-3 orbs, got %d", lv, n)
+			}
+			for i, s := range g.pw.orbTimes {
+				if s < 5 || s >= g.levelDuration()-4 {
+					t.Fatalf("L%d: orb time %d outside level", lv, s)
+				}
+				if i > 0 && s-g.pw.orbTimes[i-1] < 6 {
+					t.Fatalf("L%d: orbs too close %v", lv, g.pw.orbTimes)
+				}
+			}
+			if g.pw.kind != powerKind(lv-1) {
+				t.Fatalf("L%d: expected themed power %d, got %d", lv, lv-1, g.pw.kind)
+			}
+		}
+	}
+
+	// Catching the orb grants the level's power for 5s.
+	g := newPlayingGame()
+	g.level = 2
+	g.resetPowers()
+	g.seconds = g.pw.orbTimes[0]
+	g.updatePowers()
+	if !g.pw.orb.active {
+		t.Fatalf("orb should spawn at its scheduled second")
+	}
+	px, py := g.pinkiePos()
+	if g.pw.orb.y > 0 {
+		t.Fatalf("orb should start up in the sky, got y=%.0f", g.pw.orb.y)
+	}
+	// Hover pattern: sweeps across the donkey and bobs between jumpable and out-of-reach heights.
+	o := g.pw.orb
+	minX, maxX, minY, maxY := 9999.0, -9999.0, 9999.0, -9999.0
+	for a := orbDescendSec; a < orbDescendSec+orbHoverSec; a += stepSec {
+		o.age = a
+		x, y, _ := o.pos()
+		minX, maxX = math.Min(minX, x), math.Max(maxX, x)
+		minY, maxY = math.Min(minY, y), math.Max(maxY, y)
+	}
+	if minX > px || maxX < px {
+		t.Fatalf("orb should sweep across the donkey x=%.0f, got [%.0f,%.0f]", px, minX, maxX)
+	}
+	if minY > 280 || maxY < 380 {
+		t.Fatalf("orb should bob from out of reach (<280) to jumpable (>380), got [%.0f,%.0f]", minY, maxY)
+	}
+	g.pw.orb.x, g.pw.orb.y = px, py
+	g.catchOrbIfTouching()
+	if g.pw.ticks <= 0 || g.pw.kind != powerLaser {
+		t.Fatalf("expected laser power active, got ticks=%d kind=%d", g.pw.ticks, g.pw.kind)
+	}
+	if g.pw.orbsSeen != 1 || g.pw.orbsCaught != 1 {
+		t.Fatalf("expected tally stats seen=1 caught=1, got %d/%d", g.pw.orbsCaught, g.pw.orbsSeen)
+	}
+
+	// Range power (laser) defeats a goat ahead without contact; no life lost.
+	lives := g.lives
+	g.hater.x = px + 300
+	g.updatePowers()
+	if g.hater.x < 1400 || len(g.pw.fx) == 0 || g.pw.goatsBeaten != 1 {
+		t.Fatalf("expected laser to zap the goat (respawned offscreen), got x=%v fx=%d beaten=%d", g.hater.x, len(g.pw.fx), g.pw.goatsBeaten)
+	}
+
+	// Contact during any power is harmless (shield on L1).
+	g2 := newPlayingGame()
+	g2.pw.kind, g2.pw.ticks = powerShield, powerDurTicks
+	g2.hater.x, g2.hater.y = pinkieBaseX, pinkieBaseY
+	g2.checkHaterCollision()
+	if g2.phase != phasePlaying || g2.lives != lives {
+		t.Fatalf("shielded contact should not hurt: phase=%v lives=%d", g2.phase, g2.lives)
+	}
+	// Power expires after 5s.
+	for i := 0; i < powerDurTicks+1; i++ {
+		g2.updatePowers()
+	}
+	if g2.powerActive() {
+		t.Fatalf("power should expire after %d ticks", powerDurTicks)
+	}
+	for _, sfx := range [][]byte{buildSweepSFX(330, 1320, 0.35, 0), buildNoiseThudSFX()} {
+		if len(sfx) == 0 {
+			t.Fatalf("power SFX empty")
+		}
+	}
+}
+
+func TestLifeTokenFlipsThroughThreeWindows(t *testing.T) {
+	// Phase timeline: closed -> open w0 -> closed -> open w1 -> closed -> open w2 -> closed forever.
+	opens := map[int]bool{}
+	for a := 0.0; a < 9; a += stepSec {
+		open, w, fs, _ := lifePhase(a)
+		if fs < 0 || fs > 1.0001 {
+			t.Fatalf("flip scale out of range at %.2f: %v", a, fs)
+		}
+		if open {
+			opens[w] = true
+		}
+	}
+	if len(opens) != 3 || !opens[0] || !opens[1] || !opens[2] {
+		t.Fatalf("expected exactly 3 open windows, got %v", opens)
+	}
+	// Crossing the screen (~7.5s) must cover all three windows.
+	if end := lifeFirstOpen + 2*lifePeriod + lifeOpenDur; end > (worldW+90+140)/lifeTokenSpeed {
+		t.Fatalf("third window ends at %.2fs, after token leaves screen", end)
+	}
+
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	g.life.age = lifeFirstOpen
+	g.updateLifeToken()
+	g.life.x = 640
+	c0 := g.life.combo
+	if !g.tryShootLifeToken(c0[0]) {
+		t.Fatalf("window 0 should accept its first letter")
+	}
+	// Flip closed: letters rejected, partial progress lost on the next window.
+	g.life.age = lifeFirstOpen + lifeOpenDur + lifeFlipDur + 0.1
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.tryShootLifeToken(c0[1]) {
+		t.Fatalf("closed (flipped) token should reject letters")
+	}
+	g.life.age = lifeFirstOpen + lifePeriod
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.life.window != 1 || g.life.hit != 0 || g.life.combo == c0 {
+		t.Fatalf("window 1 should have a fresh combo and reset progress: w=%d hit=%d combo=%q (was %q)", g.life.window, g.life.hit, g.life.combo, c0)
+	}
+	// After the third window the token stays closed.
+	g.life.age = lifeFirstOpen + 3*lifePeriod + 0.1
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.tryShootLifeToken(g.life.combo[0]) {
+		t.Fatalf("token should stay closed after its third window")
+	}
+}
+
+func TestLifeTokenWeavesThroughLayers(t *testing.T) {
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	if len(g.life.depths) == 0 {
+		t.Fatalf("expected a depth sequence")
+	}
+	seen := map[int]bool{}
+	minY, maxY := 9999.0, -9999.0
+	for i := 0; i < 450; i++ {
+		g.updateLifeToken()
+		d := g.lifeDepth()
+		if d != lifeDepthFront && (d < 3 || d > 6) {
+			t.Fatalf("invalid depth %d", d)
+		}
+		seen[d] = true
+		minY, maxY = math.Min(minY, g.life.y), math.Max(maxY, g.life.y)
+	}
+	if maxY-minY < 120 {
+		t.Fatalf("expected the heart to dip in and out of the scenery (y range %.0f)", maxY-minY)
+	}
+	if s, a := lifeDepthScale(3); s >= 1 || a >= 1 {
+		t.Fatalf("far depth should shrink and dim, got %v %v", s, a)
+	}
+	// Classic mode has no layer stack: always front.
+	g.classicFlip = true
+	if g.lifeDepth() != lifeDepthFront {
+		t.Fatalf("classic mode should draw the heart in front")
+	}
+}
+
+func TestRunFinaleAndTrophyRoom(t *testing.T) {
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	var sign, nat sceneProp
+	for _, p := range props {
+		if p.kind == propSign && sign.text == "" {
+			sign = p
+		}
+		if p.kind == propPerson && nat.spriteName == "" {
+			nat = p
+		}
+	}
+	// Round 1: two of the same sign, one nature, 3 roosters, a power, and the 1UP.
+	g.roundSignProps = []sceneProp{sign, sign}
+	g.roundPeopleProps = []sceneProp{nat}
+	g.roundRoosterCount = 3
+	g.pw.orbsCaught = 1
+	g.life.got = true
+	g.commitRoundToRun()
+	g.commitRoundToRun() // idempotent per round
+	if len(g.run.signs) != 2 || len(g.run.nature) != 1 || g.run.roosters != 3 || len(g.run.powers) != 1 || g.run.hearts != 1 {
+		t.Fatalf("unexpected run totals: %+v", g.run)
+	}
+	// Next round keeps run totals and can commit again.
+	g.resetRound(false)
+	if len(g.run.signs) != 2 || g.run.committed {
+		t.Fatalf("run totals should persist across levels and reset the commit flag")
+	}
+
+	// Winning the final level opens the finale.
+	g.level = 7
+	g.phase = phaseLevelTally
+	g.tallyRow = 5
+	g.tallyTicks = 20
+	g.updateLevelTally(true)
+	if g.phase != phaseFinale || !g.finaleWon {
+		t.Fatalf("expected winning finale after final level, got phase=%v won=%v", g.phase, g.finaleWon)
+	}
+	if g.finaleTotal() != 2+1+3+1+1 {
+		t.Fatalf("expected 8 finale items, got %d", g.finaleTotal())
+	}
+	// First press finishes filling, second opens the trophy room.
+	for i := 0; i < 12; i++ {
+		g.updateFinale(false)
+	}
+	g.updateFinale(true)
+	if g.finaleTicks < finaleFillTicks || g.phase != phaseFinale {
+		t.Fatalf("first press should complete the fill")
+	}
+	g.updateFinale(true)
+	if g.phase != phaseTrophy {
+		t.Fatalf("second press should open the trophy room, got %v", g.phase)
+	}
+	// Distinct trophies: sign (x2), nature, power, heart, roosters (x3) = 5.
+	if len(g.trophies) != 5 {
+		t.Fatalf("expected 5 distinct trophies, got %d", len(g.trophies))
+	}
+	for _, tr := range g.trophies {
+		if tr.caption == "ROOSTERS" && tr.count != 3 {
+			t.Fatalf("rooster trophy should count 3, got %d", tr.count)
+		}
+	}
+	// Space skips through every trophy, then returns to the title.
+	for i := 0; i < 5*40 && !g.trophiesDone(); i++ {
+		g.updateTrophyRoom(true)
+	}
+	if !g.trophiesDone() {
+		t.Fatalf("expected to reach the end of the trophy room")
+	}
+	g.updateTrophyRoom(true)
+	if g.phase != phaseTitle {
+		t.Fatalf("expected title after trophy room, got %v", g.phase)
+	}
+
+	if c, r, cell := packGrid(12, 600, 300); c*r < 12 || cell <= 0 {
+		t.Fatalf("packGrid failed: %d x %d cell %.1f", c, r, cell)
 	}
 }
 

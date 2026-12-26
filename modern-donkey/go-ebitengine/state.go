@@ -16,6 +16,8 @@ const (
 	phaseLevelTally
 	phaseHit
 	phaseGameOver
+	phaseFinale
+	phaseTrophy
 )
 
 type goatBehavior int
@@ -127,6 +129,15 @@ type game struct {
 	extraGoats        []entity
 	extraRoosters     []extraRooster
 	life              lifeTokenState
+	pw                powerState
+	run               runStats
+	finaleWon         bool
+	finaleTicks       int
+	trophies          []trophy
+	trophyOrder       []int
+	trophyIdx         int
+	trophyTicks       int
+	trophyJitter      [2]float64
 	signBoardCache    map[string]*ebiten.Image
 	roundBonusApplied bool
 	tallyTicks        int
@@ -174,7 +185,9 @@ func (g *game) resetRound(resetRun bool) {
 		g.score = 0
 		g.classicFlip = false
 		g.goatScale = 1
+		g.run = runStats{}
 	}
+	g.run.committed = false
 	if !g.isFinalLevel() {
 		g.classicFlip = false
 		g.goatScale = 1
@@ -231,6 +244,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.initLevelStickers()
 	g.clearExtras()
 	g.resetLifeToken()
+	g.resetPowers()
 	g.phase = phasePlaying
 }
 
