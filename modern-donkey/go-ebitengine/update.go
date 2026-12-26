@@ -62,6 +62,7 @@ func (g *game) Update() error {
 	}
 
 	g.sound.playEvents(g.events)
+	g.sound.tick()
 	if g.phase == phaseGameOver {
 		g.sound.stopMusic()
 	}

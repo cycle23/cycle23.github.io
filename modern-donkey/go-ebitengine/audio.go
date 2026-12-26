@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log"
+	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -33,18 +34,21 @@ type voiceSet struct {
 }
 
 type gameAudio struct {
-	ctx            *audio.Context
-	music          []musicTrack
-	sfx            []sfxSet
-	voices         []voiceSet
-	roosterCrow    []byte
-	jumpPlayer     *audio.Player
-	jumpVOPlayer   *audio.Player
-	activeVOPlayer *audio.Player
-	musicIdx       int
-	sfxIdx         int
-	voiceIdx       int
-	muted          bool
+	ctx               *audio.Context
+	music             []musicTrack
+	sfx               []sfxSet
+	voices            []voiceSet
+	roosterCrow       []byte
+	jumpVariety       [][]byte
+	jumpPlayer        *audio.Player
+	jumpVOPlayer      *audio.Player
+	roosterCrowPlayer *audio.Player
+	activeVOPlayer    *audio.Player
+	pendingCoinVO     []byte
+	musicIdx          int
+	sfxIdx            int
+	voiceIdx          int
+	muted             bool
 }
 
 func loadVorbisBytes(path string) []byte {
@@ -87,6 +91,13 @@ func loadAudio() *gameAudio {
 	return &gameAudio{
 		ctx:         ctx,
 		roosterCrow: loadVorbisBytes("assets/audio/rooster_crow.ogg"),
+		jumpVariety: [][]byte{
+			loadVorbisBytes("assets/audio/jvo_laugh.ogg"),
+			loadVorbisBytes("assets/audio/jvo_woohoo.ogg"),
+			loadVorbisBytes("assets/audio/jvo_wee.ogg"),
+			loadVorbisBytes("assets/audio/jvo_heehaw.ogg"),
+			loadVorbisBytes("assets/audio/jvo_yeehaw.ogg"),
+		},
 		music: []musicTrack{
 			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
 			{label: "Folk", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
@@ -226,7 +237,20 @@ func (a *gameAudio) stopActiveVO() {
 	if a == nil {
 		return
 	}
+	a.pendingCoinVO = nil
 	stopPlayer(&a.activeVOPlayer)
+}
+
+func (a *gameAudio) tick() {
+	if a == nil || a.muted || len(a.pendingCoinVO) == 0 {
+		return
+	}
+	if a.roosterCrowPlayer != nil && a.roosterCrowPlayer.IsPlaying() {
+		return
+	}
+	vo := a.pendingCoinVO
+	a.pendingCoinVO = nil
+	a.activeVOPlayer = a.playOneShot(vo, 0.85)
 }
 
 func (a *gameAudio) toggleMute() {
@@ -237,6 +261,7 @@ func (a *gameAudio) toggleMute() {
 	if a.muted {
 		a.stopJumpAudio()
 		a.stopActiveVO()
+		stopPlayer(&a.roosterCrowPlayer)
 	}
 	if p := a.activeMusic(); p != nil {
 		if a.muted {
@@ -332,20 +357,34 @@ func (a *gameAudio) playEvents(events []string) {
 			a.stopJumpAudio()
 			a.stopActiveVO()
 			a.jumpPlayer = a.playOneShot(sfx.jump, 0.88)
-			a.jumpVOPlayer = a.playOneShot(vo.jump, 0.80)
+			// ~75% of jumps stay quiet; ~25% play a random short vocal clip when voice is enabled.
+			if len(vo.jump) > 0 && rand.Float64() < 0.25 {
+				clip := vo.jump
+				if len(a.jumpVariety) > 0 {
+					if pick := a.jumpVariety[rand.Intn(len(a.jumpVariety))]; len(pick) > 0 {
+						clip = pick
+					}
+				}
+				a.jumpVOPlayer = a.playOneShot(clip, 0.80)
+			}
 		case "level_clear":
 			a.stopJumpAudio()
 			a.playOneShot(sfx.jump, 0.88)
 		case "coin":
-			// Rooster hit interrupts any in-flight jump sound/voice immediately and crows.
+			// Rooster hit interrupts any in-flight jump sound/voice immediately and crows;
+			// coin voice line waits until the crow finishes so both remain intelligible.
 			a.stopJumpAudio()
 			a.stopActiveVO()
-			a.playOneShot(a.roosterCrow, 0.96)
-			a.playOneShot(sfx.coin, 0.42)
-			a.activeVOPlayer = a.playOneShot(vo.coin, 0.72)
+			stopPlayer(&a.roosterCrowPlayer)
+			a.roosterCrowPlayer = a.playOneShot(a.roosterCrow, 0.96)
+			a.playOneShot(sfx.coin, 0.40)
+			if len(vo.coin) > 0 {
+				a.pendingCoinVO = vo.coin
+			}
 		case "hit":
 			a.stopJumpAudio()
 			a.stopActiveVO()
+			stopPlayer(&a.roosterCrowPlayer)
 			a.playOneShot(sfx.gameover, 0.95)
 			a.activeVOPlayer = a.playOneShot(vo.gameover, 0.85)
 		}

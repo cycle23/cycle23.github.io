@@ -187,7 +187,7 @@ func loadAssets() *gameAssets {
 				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),
 				pinkieDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
 				pinkieJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
-				pinkieOops: origOops,
+				pinkieOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
 				scoreboard: scoreboard,
 			},
 		},
