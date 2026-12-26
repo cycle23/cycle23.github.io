@@ -31,22 +31,30 @@ type game struct {
 	score        int
 	highScore    int
 	phaseTimer   int
-	groundOffset float64
-	animTick     int
-	tickToggle   bool // Ebitengine ticks at 60 Hz; step simulation every other frame (30 Hz)
+	groundOffset     float64
+	prevPinkie       entity
+	prevHater        entity
+	prevCoin         entity
+	prevGroundOffset float64
+	interpAlpha      float64
+	animTick         int
+	tickToggle       bool // Ebitengine ticks at 60 Hz; step simulation every other frame (30 Hz)
 	events       []string
 	assets       *gameAssets
 	sound        *gameAudio
 }
 
 func newGame() *game {
-	return &game{
-		phase: phaseTitle,
-		lives: startingLives,
-		level: 1,
-		hater: newHater(0),
-		coin:  newCoin(0),
+	g := &game{
+		phase:       phaseTitle,
+		lives:       startingLives,
+		level:       1,
+		hater:       newHater(0),
+		coin:        newCoin(0),
+		interpAlpha: 1,
 	}
+	g.capturePrev()
+	return g
 }
 
 func newHater(factor int) entity {
@@ -75,6 +83,15 @@ func (g *game) resetRound(resetRun bool) {
 	g.frames = 0
 	g.seconds = 0
 	g.phase = phasePlaying
+	g.capturePrev()
+	g.interpAlpha = 1
+}
+
+func (g *game) capturePrev() {
+	g.prevPinkie = g.pinkie
+	g.prevHater = g.hater
+	g.prevCoin = g.coin
+	g.prevGroundOffset = g.groundOffset
 }
 
 func (g *game) pinkiePos() (float64, float64) {

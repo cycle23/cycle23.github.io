@@ -1,20 +1,63 @@
 import { isReady, type GameAssets } from "./assets.js";
 import { GROUND_Y, WORLD_H, WORLD_W } from "./constants.js";
 import { pinkiePos } from "./state.js";
-import type { Coin, GameState, Hater } from "./types.js";
+import type { GameState, Vec2 } from "./types.js";
 
-export function draw(ctx: CanvasRenderingContext2D, state: GameState, assets: GameAssets): void {
-  drawBackground(ctx, state.groundOffset, assets);
-  drawCoin(ctx, state.coin, assets);
-  drawHater(ctx, state.hater, assets);
-  drawPinkie(ctx, state, assets);
+export interface RenderSnapshot {
+  pinkie: Vec2;
+  hater: Vec2;
+  coin: Vec2;
+  groundOffset: number;
+}
+
+export function captureSnapshot(state: GameState): RenderSnapshot {
+  return {
+    pinkie: pinkiePos(state.pinkie),
+    hater: { x: state.hater.x, y: state.hater.y },
+    coin: { x: state.coin.x, y: state.coin.y },
+    groundOffset: state.groundOffset,
+  };
+}
+
+function lerpSnap(prev: number, curr: number, alpha: number): number {
+  return Math.abs(curr - prev) > 400 ? curr : prev + (curr - prev) * alpha;
+}
+
+export function draw(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  assets: GameAssets,
+  prev: RenderSnapshot,
+  alpha: number,
+  timeSec: number
+): void {
+  const groundOffset = lerpSnap(prev.groundOffset, state.groundOffset, alpha);
+  const coinX = lerpSnap(prev.coin.x, state.coin.x, alpha);
+  const coinY = lerpSnap(prev.coin.y, state.coin.y, alpha);
+  const haterX = lerpSnap(prev.hater.x, state.hater.x, alpha);
+  const haterY = lerpSnap(prev.hater.y, state.hater.y, alpha);
+  const currPinkie = pinkiePos(state.pinkie);
+  const px = lerpSnap(prev.pinkie.x, currPinkie.x, alpha);
+  const py = lerpSnap(prev.pinkie.y, currPinkie.y, alpha);
+
+  drawBackground(ctx, groundOffset, assets);
+  drawCoin(ctx, coinX, coinY, state.coin.points, assets);
+  drawHater(ctx, haterX, haterY, state.hater.factor, assets);
+  drawPinkie(ctx, px, py, state, assets, timeSec);
   drawHud(ctx, state);
   drawOverlay(ctx, state, assets);
 }
 
+function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement): void {
+  const scale = Math.max(WORLD_W / img.naturalWidth, WORLD_H / img.naturalHeight);
+  const w = img.naturalWidth * scale;
+  const h = img.naturalHeight * scale;
+  ctx.drawImage(img, (WORLD_W - w) / 2, (WORLD_H - h) / 2, w, h);
+}
+
 function drawTiled(ctx: CanvasRenderingContext2D, img: HTMLImageElement, offset: number, y: number, h: number): void {
   const tileW = (img.naturalWidth / img.naturalHeight) * h;
-  const shift = offset % tileW;
+  const shift = ((offset % tileW) + tileW) % tileW;
   for (let x = -shift; x < WORLD_W + tileW; x += tileW) {
     ctx.drawImage(img, x, y, tileW, h);
   }
@@ -28,17 +71,19 @@ function drawBackground(ctx: CanvasRenderingContext2D, groundOffset: number, ass
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   if (isReady(assets.clouds)) {
-    drawTiled(ctx, assets.clouds, groundOffset * 0.4, 24, 220);
+    drawCover(ctx, assets.clouds);
   }
   if (isReady(assets.map)) {
-    drawTiled(ctx, assets.map, groundOffset, GROUND_Y - 120, WORLD_H - GROUND_Y + 120);
+    const mapH = 256;
+    drawTiled(ctx, assets.map, groundOffset, WORLD_H - mapH, mapH);
     return;
   }
 
   ctx.fillStyle = "#2c8c58";
   ctx.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
   ctx.fillStyle = "#216e45";
-  for (let x = -groundOffset; x < WORLD_W + 80; x += 80) {
+  const stripeShift = groundOffset % 80;
+  for (let x = -stripeShift; x < WORLD_W + 80; x += 80) {
     ctx.fillRect(x, GROUND_Y, 40, 14);
   }
 }
@@ -58,47 +103,62 @@ function drawLabel(
   ctx.fillText(text, x, y);
 }
 
-function drawCoin(ctx: CanvasRenderingContext2D, coin: Coin, assets: GameAssets): void {
+function drawCoin(ctx: CanvasRenderingContext2D, x: number, y: number, points: number, assets: GameAssets): void {
   if (isReady(assets.coin)) {
-    ctx.drawImage(assets.coin, coin.x - 36, coin.y - 36, 72, 72);
-    drawLabel(ctx, String(coin.points), coin.x, coin.y + 46, "#ffd166", 18);
+    ctx.drawImage(assets.coin, x - 36, y - 36, 72, 72);
+    drawLabel(ctx, String(points), x, y + 46, "#ffd166", 18);
     return;
   }
   ctx.fillStyle = "#ffd166";
   ctx.beginPath();
-  ctx.arc(coin.x, coin.y, 28, 0, Math.PI * 2);
+  ctx.arc(x, y, 28, 0, Math.PI * 2);
   ctx.fill();
-  drawLabel(ctx, String(coin.points), coin.x, coin.y, "#5c4300", 20);
+  drawLabel(ctx, String(points), x, y, "#5c4300", 20);
 }
 
-function drawHater(ctx: CanvasRenderingContext2D, hater: Hater, assets: GameAssets): void {
+function drawHater(ctx: CanvasRenderingContext2D, x: number, y: number, factor: number, assets: GameAssets): void {
   if (isReady(assets.hater)) {
-    ctx.drawImage(assets.hater, hater.x - 48, hater.y - 44, 96, 88);
-    drawLabel(ctx, String(hater.factor), hater.x, hater.y + 52, "#ffffff", 20);
+    ctx.drawImage(assets.hater, x - 48, y - 44, 96, 88);
+    drawLabel(ctx, String(factor), x, y + 52, "#ffffff", 20);
     return;
   }
   ctx.fillStyle = "#ef476f";
-  ctx.fillRect(hater.x - 42, hater.y - 36, 84, 72);
-  drawLabel(ctx, String(hater.factor), hater.x, hater.y, "#ffffff", 22);
+  ctx.fillRect(x - 42, y - 36, 84, 72);
+  drawLabel(ctx, String(factor), x, y, "#ffffff", 22);
 }
 
-function pickPinkieSprite(state: GameState, assets: GameAssets): HTMLImageElement {
-  if (state.phase.kind === "hit") return assets.pinkieOops;
-  if (state.pinkie.y < 0) return assets.pinkieJump;
-  return assets.pinkieDash;
-}
+const DASH_FRAMES = 3;
+const DASH_FRAME_SEC = 0.13;
 
-function drawPinkie(ctx: CanvasRenderingContext2D, state: GameState, assets: GameAssets): void {
-  const p = pinkiePos(state.pinkie);
-  const sprite = pickPinkieSprite(state, assets);
-  if (isReady(sprite)) {
-    ctx.drawImage(sprite, p.x - 48, p.y - 48, 96, 96);
-    drawLabel(ctx, String(state.seconds), p.x, p.y - 56, "#f4f6fb", 18);
+function drawPinkie(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  state: GameState,
+  assets: GameAssets,
+  timeSec: number
+): void {
+  if (state.phase.kind === "hit" && isReady(assets.pinkieOops)) {
+    ctx.drawImage(assets.pinkieOops, px - 48, py - 48, 96, 96);
+    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
+    return;
+  }
+  if (state.pinkie.y < 0 && isReady(assets.pinkieJump)) {
+    ctx.drawImage(assets.pinkieJump, px - 48, py - 48, 96, 96);
+    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
+    return;
+  }
+  if (isReady(assets.pinkieDashSheet)) {
+    const frameW = assets.pinkieDashSheet.naturalWidth / DASH_FRAMES;
+    const frameH = assets.pinkieDashSheet.naturalHeight;
+    const frame = Math.floor(timeSec / DASH_FRAME_SEC) % DASH_FRAMES;
+    ctx.drawImage(assets.pinkieDashSheet, frame * frameW, 0, frameW, frameH, px - 48, py - 48, 96, 96);
+    drawLabel(ctx, String(state.seconds), px, py - 56, "#f4f6fb", 18);
     return;
   }
   ctx.fillStyle = state.phase.kind === "hit" ? "#ff99aa" : "#ff66b3";
-  ctx.fillRect(p.x - 36, p.y - 36, 72, 72);
-  drawLabel(ctx, String(state.seconds), p.x, p.y, "#1b1426", 20);
+  ctx.fillRect(px - 36, py - 36, 72, 72);
+  drawLabel(ctx, String(state.seconds), px, py, "#1b1426", 20);
 }
 
 function drawHud(ctx: CanvasRenderingContext2D, state: GameState): void {

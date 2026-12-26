@@ -105,3 +105,18 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 		t.Fatalf("expected level 2 playing, got phase=%v level=%d", g.phase, g.level)
 	}
 }
+
+func TestInterpolationIsMonotonic(t *testing.T) {
+	g := newPlayingGame()
+	var prevRendered float64
+	for i := 0; i < 6; i++ {
+		if err := g.Update(); err != nil {
+			t.Fatal(err)
+		}
+		rendered := lerpSnap(g.prevHater.x, g.hater.x, g.interpAlpha)
+		if i > 0 && rendered >= prevRendered {
+			t.Fatalf("frame %d moved backward/stalled: prev=%v curr=%v (alpha=%v)", i, prevRendered, rendered, g.interpAlpha)
+		}
+		prevRendered = rendered
+	}
+}
