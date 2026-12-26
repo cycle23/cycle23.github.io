@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"image"
 	_ "image/png"
 	"log"
@@ -10,7 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
 var embeddedAssets embed.FS
 
 const (
@@ -38,16 +39,26 @@ type artPack struct {
 }
 
 type levelTheme struct {
-	sky *ebiten.Image
+	sky    *ebiten.Image
 	mapImg *ebiten.Image
 }
 
+type levelLayerSet struct {
+	clouds  *ebiten.Image
+	far     *ebiten.Image
+	midFar  *ebiten.Image
+	mid     *ebiten.Image
+	midNear *ebiten.Image
+	near    [2]*ebiten.Image
+	path    [2]*ebiten.Image
+}
+
 type gameAssets struct {
-	packs        []artPack
-	themes       []levelTheme
-	cloudOverlay *ebiten.Image
-	props        map[string]*ebiten.Image
-	packIdx      int
+	packs      []artPack
+	themes     []levelTheme
+	layerCache [7]*levelLayerSet
+	props      map[string]*ebiten.Image
+	packIdx    int
 	levelIdx   int
 	clouds     *ebiten.Image
 	groundMap  *ebiten.Image
@@ -58,6 +69,34 @@ type gameAssets struct {
 	pinkieJump *ebiten.Image
 	pinkieOops *ebiten.Image
 	scoreboard *ebiten.Image
+}
+
+func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
+	if a == nil {
+		return nil
+	}
+	idx := ((lv % 7) + 7) % 7
+	if a.layerCache[idx] != nil {
+		return a.layerCache[idx]
+	}
+	n := idx + 1
+	ls := &levelLayerSet{
+		clouds:  loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L2_clouds.png", n)),
+		far:     loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L3_far.png", n)),
+		midFar:  loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L4_midfar.png", n)),
+		mid:     loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L5_mid.png", n)),
+		midNear: loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L6_midnear.png", n)),
+		near: [2]*ebiten.Image{
+			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L7_near_a.png", n)),
+			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L7_near_b.png", n)),
+		},
+		path: [2]*ebiten.Image{
+			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L8_path_a.png", n)),
+			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L8_path_b.png", n)),
+		},
+	}
+	a.layerCache[idx] = ls
+	return ls
 }
 
 func (a *gameAssets) setLevelTheme(level int) {
@@ -199,11 +238,10 @@ func loadAssets() *gameAssets {
 	}
 
 	ga := &gameAssets{
-		packIdx:      2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
-		cloudOverlay: origClouds,
-		props:        props,
+		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
+		props:   props,
 		themes: []levelTheme{
-			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},     // L1: Default (Folk)
+			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},                                       // L1: Default (Folk)
 			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
 			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
 			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png"), mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},  // L4: Psychedelic

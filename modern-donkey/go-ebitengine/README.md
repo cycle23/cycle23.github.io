@@ -14,10 +14,28 @@ go build .        # produce standalone executable
 * `Space` / `ArrowUp` / Left Click — Start, jump (tap for short hop, hold for full arc, `0.12 s` landing buffer)
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
-* `B` / `Shift+B` — Cycle music bank forward/backward (starts on **`Default`** = `Folk`; `Synth` → `GoldRush` → `Original` → `Ragtime` → `FiddleHyb` → `Polka`)
-* `S` / `Shift+S` — Cycle SFX bank forward/backward (starts on **`Default`** = Synth hoof/coin + CartoonFX jump + Hybrid gameover + crow; `Synth` → `AudioGen` → `Original` → `Hybrid` → `CartoonFX` → `BarnLoFi`)
-* `V` / `Shift+V` — Cycle old-timey prospector voice overlay forward/backward (starts on **`Fenrir`** with multi-phrase jump/rooster/goat/intro/level-clear lines; `Off` → `Miner` → `Algenib` → `Squeak` → `Radio` → `Fenrir`)
-* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey + new background + smooth goat & rooster; `Sticker` → `Original` → `Smooth`)
+* `N` — Cheat key: skip directly to the next level (cycles across all 7 song-themed levels)
+* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey + 10-layer painted scenes + smooth goat & rooster; `Sticker` → `Original` → `Smooth`)
+
+> Music, SFX, and voiceover banks are automatically paired per level (no manual `[B]`/`[S]`/`[V]` sound toggles in the current build).
+
+## 7-Level, 10-Layer Parallax Architecture
+Every song in `audio.go` has its own dedicated level (`1`–`7`): **L1 Folk**, **L2 Synth**, **L3 GoldRush**, **L4 Psychedelic (`Original` track)**, **L5 Ragtime**, **L6 FiddleHyb**, and **L7 Polka**. Each level uses its own AudioGen ambient bed (`amb_l1_farm.ogg`–`amb_l7_alpine.ogg`), seamless hand-painted vista, transparent cloud overlay, and 10 depth layers rendered back-to-front (`worldW = 1280`, `worldH = 720`, `groundY = 673`, base speed `240 px/s`):
+
+| Layer | Rate | Asset | Repeat @ `240 px/s` | Visual Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **L1** | `0.02×` | `assets/levels/bg_l{1..7}_*.png` | `267 s` | Seamless cosine wrap-blended gouache/watercolor vista |
+| **L2** | `0.06×` | `assets/layers/l{1..7}_L2_clouds.png` | `88.9 s` | Original per-level cloud graphics with sky keyed to alpha `0` |
+| **L3** | `0.12×` | `assets/layers/l{1..7}_L3_far.png` | `55.6 s` | Far mountains/mesas/skyline (`GaussianBlur 2.0`) |
+| **L4** | `0.22×` | `assets/layers/l{1..7}_L4_midfar.png` | `41.7 s` | Mid-far rolling hills/cliffs/rooftops (`GaussianBlur 1.0`) |
+| **L5** | `0.38×` | `assets/layers/l{1..7}_L5_mid.png` | `35.1 s` | Midground full-sized painted buildings & terrain |
+| **L6** | `0.56×` | `assets/layers/l{1..7}_L6_midnear.png` | `30.5 s` | Mid-near trees, porches, fences, gardens & bridges |
+| **L7** | `0.78×` | `assets/layers/l{1..7}_L7_near_{a,b}.png` | `32.0 s` | Near roadside grass, wildflowers & low walls |
+| **L8** | `1.00×` | `assets/layers/l{1..7}_L8_path_{a,b}.png` | `30.0 s` | Seamless painted road/dirt/cobble path under hooves (`y = 632..720`) |
+| **L9** | `0.96×` | `assets/props/*.png` (23 characters) + Go-rendered signs | `41.7 s` | Sticker-style people cutouts + tilted (`±7°`) multi-font wooden roadside signs |
+| **L10** | gameplay | `render.go` | — | Donkey, goat, rooster + scoreboard, clock dial & countdown |
+
+Layers L1 and L3–L8 are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`, natural gouache/watercolor prompts with no dark ink outlines), top-sky flood-fill extraction with edge color decontamination, premultiplied-alpha optical blur on far layers, and `128 px` cosine overlap crossfades. Every GPU texture stays `<= 4096 px` wide; per-level layers load lazily on demand via `gameAssets.levelLayers()`.
 
 ### High-Score Persistence
 Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
