@@ -33,6 +33,7 @@ type lifeTokenState struct {
 	window  int   // index of the current open window (-1 before the first)
 	depths  []int // parallax depth sequence it weaves through (3-6 = behind later layers, 9 = front)
 	baseY   float64
+	got     bool // earned this level (for the tally)
 }
 
 // Flip timeline (seconds since spawn): three open windows, each with a fresh combo, separated by a
@@ -158,6 +159,7 @@ func (g *game) tryShootLifeToken(ch byte) bool {
 		}
 		lt.active = false
 		lt.done = true
+		lt.got = true
 		lt.burst = 70
 		lt.burstX, lt.burstY = lt.x, lt.y
 		g.events = append(g.events, "one_up")

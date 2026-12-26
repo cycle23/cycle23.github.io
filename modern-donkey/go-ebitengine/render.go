@@ -997,6 +997,7 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	}
 
 	drawCenteredText(screen, titleFace, fmt.Sprintf("LEVEL %d TALLY", g.level), cx, float64(y0)+44, creamColor)
+	g.drawTallyBonuses(screen, x0+16, x0+cardW-16, y0+44)
 
 	// Column mini-headers
 	drawCenteredText(screen, lblFace, "ITEM", float64(x0)+165, float64(y0)+94, color.RGBA{214, 206, 182, 220})

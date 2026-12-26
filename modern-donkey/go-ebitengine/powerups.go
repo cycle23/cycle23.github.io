@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"math/rand"
@@ -84,6 +85,10 @@ type powerState struct {
 	ticks    int
 	fx       []goatFx
 	gotFlash int
+	// Round stats for the tally.
+	orbsSeen    int
+	orbsCaught  int
+	goatsBeaten int
 }
 
 func (g *game) levelPower() powerKind {
@@ -128,6 +133,7 @@ func (g *game) spawnPowerOrb() {
 		phase:  rand.Float64() * 2 * math.Pi,
 	}
 	g.pw.orb.y = g.pw.orb.baseY
+	g.pw.orbsSeen++
 	g.events = append(g.events, "life_appear")
 }
 
@@ -153,6 +159,7 @@ func (g *game) updatePowers() {
 			pw.kind = g.levelPower()
 			pw.ticks = powerDurTicks
 			pw.gotFlash = 40
+			pw.orbsCaught++
 			g.events = append(g.events, "power_up")
 		} else if o.x < -80 {
 			o.active = false
@@ -220,6 +227,7 @@ func (g *game) defeatGoat(idx int) {
 		f.vx = 700
 	}
 	g.pw.fx = append(g.pw.fx, f)
+	g.pw.goatsBeaten++
 	g.events = append(g.events, powerDefs[kind].sound)
 
 	if idx < 0 {
@@ -402,6 +410,54 @@ func (g *game) drawPowerOrbAndFx(screen *ebiten.Image, ox, oy float64) {
 			screen.DrawImage(g.assets.haterFrame(f.frame), op)
 		}
 	}
+}
+
+// drawTallyBonuses shows power-up and 1UP results inside the tally header ribbon: the 1UP heart on
+// the left (red = earned, grey = missed, absent if it never appeared), and one orb per power-up
+// that appeared on the right (bright = caught, dim = missed) with the number of goats it handled.
+func (g *game) drawTallyBonuses(screen *ebiten.Image, ribbonX0, ribbonX1, ribbonCY float32) {
+	face := g.hudLabelFace()
+	lc := ribbonX0 + 48
+	if g.life.spawnAt > 0 && (g.life.active || g.life.done) {
+		clr := color.RGBA{96, 92, 104, 255}
+		label := "1UP MISSED"
+		if g.life.got {
+			clr = color.RGBA{232, 40, 72, 255}
+			label = "1UP GOT!"
+		}
+		drawHeart(screen, lc, ribbonCY-6, 15, inkColor)
+		drawHeart(screen, lc, ribbonCY-6, 13, clr)
+		if g.life.got {
+			vector.DrawFilledCircle(screen, lc-5, ribbonCY-10, 2.5, color.RGBA{255, 255, 255, 220}, true)
+		}
+		drawCenteredText(screen, face, label, float64(lc), float64(ribbonCY)+19, creamColor)
+	}
+
+	n := g.pw.orbsSeen
+	if n == 0 {
+		return
+	}
+	def := powerDefs[g.levelPower()]
+	const step = 34
+	right := ribbonX1 - 24
+	for i := 0; i < n; i++ {
+		cx := right - float32(n-1-i)*step
+		cy := ribbonCY - 6
+		caught := i < g.pw.orbsCaught
+		vector.DrawFilledCircle(screen, cx, cy, 14, inkColor, true)
+		if caught {
+			vector.DrawFilledCircle(screen, cx, cy, 12, def.core, true)
+			g.drawPowerSymbol(screen, g.levelPower(), cx, cy, 12)
+		} else {
+			vector.DrawFilledCircle(screen, cx, cy, 12, color.RGBA{70, 70, 76, 255}, true)
+			vector.StrokeCircle(screen, cx, cy, 12, 1.5, color.RGBA{150, 150, 156, 255}, true)
+		}
+	}
+	label := "POWER MISSED"
+	if g.pw.orbsCaught > 0 {
+		label = fmt.Sprintf("POWER %d/%d · %d GOATS", g.pw.orbsCaught, n, g.pw.goatsBeaten)
+	}
+	drawCenteredText(screen, face, label, float64(right-float32(n-1)*step/2), float64(ribbonCY)+19, def.glow)
 }
 
 // drawPowerAura renders the active power around the donkey plus a countdown bar.

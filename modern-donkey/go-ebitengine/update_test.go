@@ -387,8 +387,8 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 			t.Fatalf("expected letter %d (%q) to register", i, c[i])
 		}
 	}
-	if g.lives != lives+1 || g.life.active || !g.life.done {
-		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v", g.lives, g.life.active, g.life.done)
+	if g.lives != lives+1 || g.life.active || !g.life.done || !g.life.got {
+		t.Fatalf("expected +1 life and token consumed, got lives=%d active=%v done=%v got=%v", g.lives, g.life.active, g.life.done, g.life.got)
 	}
 	// Only once per level.
 	g.updateLifeToken()
@@ -441,13 +441,16 @@ func TestPowerUpsScheduleCatchAndDefeatGoats(t *testing.T) {
 	if g.pw.ticks <= 0 || g.pw.kind != powerLaser {
 		t.Fatalf("expected laser power active, got ticks=%d kind=%d", g.pw.ticks, g.pw.kind)
 	}
+	if g.pw.orbsSeen != 1 || g.pw.orbsCaught != 1 {
+		t.Fatalf("expected tally stats seen=1 caught=1, got %d/%d", g.pw.orbsCaught, g.pw.orbsSeen)
+	}
 
 	// Range power (laser) defeats a goat ahead without contact; no life lost.
 	lives := g.lives
 	g.hater.x = px + 300
 	g.updatePowers()
-	if g.hater.x < 1400 || len(g.pw.fx) == 0 {
-		t.Fatalf("expected laser to zap the goat (respawned offscreen), got x=%v fx=%d", g.hater.x, len(g.pw.fx))
+	if g.hater.x < 1400 || len(g.pw.fx) == 0 || g.pw.goatsBeaten != 1 {
+		t.Fatalf("expected laser to zap the goat (respawned offscreen), got x=%v fx=%d beaten=%d", g.hater.x, len(g.pw.fx), g.pw.goatsBeaten)
 	}
 
 	// Contact during any power is harmless (shield on L1).
