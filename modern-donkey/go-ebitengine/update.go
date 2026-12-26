@@ -19,7 +19,7 @@ func (g *game) Update() error {
 
 	g.tickToggle = !g.tickToggle
 	if !g.tickToggle {
-		g.interpAlpha = 0.5
+		g.interpAlpha = 1.0
 		if jump && g.phase == phasePlaying && g.pinkie.y == 0 {
 			g.pinkie.vy = jumpVY
 			g.events = append(g.events, "jump")
@@ -29,7 +29,7 @@ func (g *game) Update() error {
 	}
 
 	g.capturePrev()
-	g.interpAlpha = 1
+	g.interpAlpha = 0.5
 	g.animTick++
 
 	switch g.phase {
