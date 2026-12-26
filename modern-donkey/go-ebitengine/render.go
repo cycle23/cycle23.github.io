@@ -761,7 +761,12 @@ func drawFlipBoardNumber(screen *ebiten.Image, face *text.GoTextFace, val, digit
 	}
 }
 
-func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, popScale float64) {
+// drawMiniSticker draws a collected sticker in the tally tray. popT in [0,1] blends from the tray
+// miniature (0) up to the sticker's original in-game size (1) for the pop-out entrance.
+func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, fitScale, popT float64) {
+	e := popT * popT * (3 - 2*popT) // smoothstep
+	blend := func(mini, native float64) float64 { return mini + (native-mini)*e }
+	popScale := blend(fitScale, 4.2) // non-sprite fallbacks (signs, circles) grow ~4x
 	lv := 0
 	var layers *levelLayerSet
 	if g.assets != nil {
@@ -798,7 +803,7 @@ func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, p
 			}
 			if img != nil {
 				b := img.Bounds()
-				sc := (34.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				sc := blend((34.0/math.Max(float64(b.Dx()), float64(b.Dy())))*fitScale, props[idx].scale)
 				op := &ebiten.DrawImageOptions{}
 				op.Filter = ebiten.FilterLinear
 				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
@@ -822,7 +827,7 @@ func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, p
 			}
 			if img != nil {
 				b := img.Bounds()
-				sc := (36.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				sc := blend((36.0/math.Max(float64(b.Dx()), float64(b.Dy())))*fitScale, g.roundGoldenProps[idx].scale)
 				op := &ebiten.DrawImageOptions{}
 				op.Filter = ebiten.FilterLinear
 				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
@@ -838,7 +843,7 @@ func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, p
 			frame := g.assets.coinFrame(g.frames + idx*5)
 			if frame != nil {
 				b := frame.Bounds()
-				sc := (32.0 / math.Max(float64(b.Dx()), float64(b.Dy()))) * popScale
+				sc := blend((32.0/math.Max(float64(b.Dx()), float64(b.Dy())))*fitScale, 1.0)
 				op := &ebiten.DrawImageOptions{}
 				op.Filter = ebiten.FilterLinear
 				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
@@ -923,6 +928,8 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	goldBot := color.RGBA{88, 62, 10, 255}
 
 	runningTotal := 0
+	// The newest sticker pops out at original size and is drawn after all rows so it overlaps neighbours.
+	var popDraw func()
 	for i, r := range rows {
 		ry := float64(y0) + 134 + float64(i)*60
 		rowActive := g.tallyRow == i
@@ -980,14 +987,20 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 			if revealed > 7 {
 				sx = trayX0 + 9 + stepX*(float64(k)+0.5)
 			}
-			popScale := fitScale
 			if rowActive && k == revealed-1 {
 				local := g.tallyRowTicks - revealed*9
 				if local < 6 {
-					popScale = fitScale * (1.26 - float64(local)*0.04)
+					popT := 1.0 - float64(local)/6.0
+					row, kk, px, py, fs := i, k, sx, ry, fitScale
+					popDraw = func() {
+						// Soft drop shadow under the enlarged pop-out.
+						vector.DrawFilledCircle(screen, float32(px+6), float32(py+10), float32(18+46*popT), color.RGBA{0, 0, 0, uint8(90 * popT)}, true)
+						g.drawMiniSticker(screen, row, kk, px, py, fs, popT)
+					}
+					continue
 				}
 			}
-			g.drawMiniSticker(screen, i, k, sx, ry, popScale)
+			g.drawMiniSticker(screen, i, k, sx, ry, fitScale, 0)
 		}
 
 		topC, botC := darkTop, darkBot
@@ -998,6 +1011,9 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		}
 		drawFlipBoardNumber(screen, valFace, revealed, 2, false, float64(x0)+625, ry, 28, 36, topC, botC, numFg, g.tallyRowTicks, -100)
 		drawFlipBoardNumber(screen, valFace, shownPts, 3, true, float64(x0)+765, ry, 26, 36, topC, botC, numFg, g.tallyRowTicks, -100)
+	}
+	if popDraw != nil {
+		popDraw()
 	}
 
 	// Bottom golden flip-board summary bar: ROUND + TOTAL
