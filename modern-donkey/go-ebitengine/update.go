@@ -9,10 +9,12 @@ import (
 
 func (g *game) Update() error {
 	jump := jumpPressed()
+	g.events = g.events[:0]
 
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		if jump || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
+			g.sound.playMusic()
 		}
 		return nil
 	}
@@ -21,9 +23,13 @@ func (g *game) Update() error {
 	if !g.tickToggle {
 		if jump && g.phase == phasePlaying && g.pinkie.y == 0 {
 			g.pinkie.vy = jumpVY
+			g.events = append(g.events, "jump")
+			g.sound.playEvents(g.events)
 		}
 		return nil
 	}
+
+	g.animTick++
 
 	switch g.phase {
 	case phaseLevelClear:
@@ -32,6 +38,11 @@ func (g *game) Update() error {
 		g.updateHit()
 	case phasePlaying:
 		g.updatePlaying(jump)
+	}
+
+	g.sound.playEvents(g.events)
+	if g.phase == phaseGameOver {
+		g.sound.stopMusic()
 	}
 	return nil
 }
@@ -94,6 +105,7 @@ func (g *game) advanceClock() bool {
 	g.pinkie.vy = jumpVY
 	g.phase = phaseLevelClear
 	g.phaseTimer = transitionTick
+	g.events = append(g.events, "level_clear")
 	return true
 }
 
@@ -106,6 +118,7 @@ func (g *game) updatePinkie(jump bool) {
 	}
 	if jump && g.pinkie.y == 0 {
 		g.pinkie.vy = jumpVY
+		g.events = append(g.events, "jump")
 	}
 }
 
@@ -132,6 +145,7 @@ func (g *game) updateCoin() {
 		g.points += g.factor + 1
 		g.factor = g.points
 		g.score = g.points
+		g.events = append(g.events, "coin")
 		if g.score > g.highScore {
 			g.highScore = g.score
 		}
@@ -155,4 +169,5 @@ func (g *game) checkHaterCollision() {
 	g.pinkie.vy = -20
 	g.phase = phaseHit
 	g.phaseTimer = transitionTick
+	g.events = append(g.events, "hit")
 }

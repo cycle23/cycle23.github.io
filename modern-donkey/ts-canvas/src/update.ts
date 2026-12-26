@@ -4,6 +4,8 @@ import { saveHighScore } from "./storage.js";
 import type { GameState } from "./types.js";
 
 export function step(state: GameState): GameState {
+  state.events = [];
+
   switch (state.phase.kind) {
     case "title":
     case "game_over":
@@ -69,6 +71,7 @@ function advanceClock(state: GameState): boolean {
 
   state.pinkie.vy = JUMP_VY;
   state.phase = { kind: "level_clear", timer: TRANSITION_SEC };
+  state.events.push("level_clear");
   return true;
 }
 
@@ -83,6 +86,7 @@ function updatePinkie(state: GameState): void {
   }
   if (state.jumpQueued && pinkie.y === 0) {
     pinkie.vy = JUMP_VY;
+    state.events.push("jump");
   }
   state.jumpQueued = false;
 }
@@ -108,6 +112,7 @@ function updateCoin(state: GameState): void {
     coin.points += state.hater.factor + 1;
     state.hater.factor = coin.points;
     state.score = coin.points;
+    state.events.push("coin");
 
     if (state.score > state.highScore) {
       state.highScore = state.score;
@@ -130,4 +135,5 @@ function checkHaterCollision(state: GameState): void {
   state.lives -= 1;
   state.pinkie.vy = -20;
   state.phase = { kind: "hit", timer: TRANSITION_SEC };
+  state.events.push("hit");
 }

@@ -24,6 +24,8 @@ export interface Coin {
   points: number;
 }
 
+export type GameEvent = "jump" | "coin" | "hit" | "level_clear";
+
 export type Phase =
   | { kind: "title" }
   | { kind: "playing" }
@@ -44,4 +46,5 @@ export interface GameState {
   highScore: number;
   groundOffset: number;
   jumpQueued: boolean;
+  events: GameEvent[];
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -22,8 +23,33 @@ func (g *game) Layout(int, int) (int, int) {
 	return worldW, worldH
 }
 
+func drawScaled(screen, img *ebiten.Image, x, y, targetW, targetH float64) {
+	b := img.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(targetW/float64(b.Dx()), targetH/float64(b.Dy()))
+	op.GeoM.Translate(x, y)
+	screen.DrawImage(img, op)
+}
+
+func drawTiled(screen, img *ebiten.Image, offset, y, targetH float64) {
+	b := img.Bounds()
+	scale := targetH / float64(b.Dy())
+	tileW := float64(b.Dx()) * scale
+	shift := math.Mod(offset, tileW)
+	for x := -shift; x < worldW+tileW; x += tileW {
+		drawScaled(screen, img, x, y, tileW, targetH)
+	}
+}
+
 func (g *game) drawBackground(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{29, 37, 71, 255})
+	if g.assets != nil && g.assets.clouds != nil {
+		drawTiled(screen, g.assets.clouds, g.groundOffset*0.4, 24, 220)
+	}
+	if g.assets != nil && g.assets.groundMap != nil {
+		drawTiled(screen, g.assets.groundMap, g.groundOffset, groundY-120, worldH-groundY+120)
+		return
+	}
 	vector.DrawFilledRect(screen, 0, float32(groundY), worldW, worldH-float32(groundY), color.RGBA{44, 140, 88, 255}, false)
 	for x := -g.groundOffset; x < worldW+80; x += 80 {
 		vector.DrawFilledRect(screen, float32(x), float32(groundY), 40, 14, color.RGBA{33, 110, 69, 255}, false)
@@ -31,15 +57,44 @@ func (g *game) drawBackground(screen *ebiten.Image) {
 }
 
 func (g *game) drawCoin(screen *ebiten.Image) {
+	if g.assets != nil {
+		if frame := g.assets.coin.frameAt(g.animTick); frame != nil {
+			drawScaled(screen, frame, g.coin.x-36, g.coin.y-36, 72, 72)
+			return
+		}
+	}
 	vector.DrawFilledCircle(screen, float32(g.coin.x), float32(g.coin.y), 28, color.RGBA{255, 209, 102, 255}, true)
 }
 
 func (g *game) drawHater(screen *ebiten.Image) {
+	if g.assets != nil {
+		if frame := g.assets.hater.frameAt(g.animTick); frame != nil {
+			drawScaled(screen, frame, g.hater.x-48, g.hater.y-44, 96, 88)
+			return
+		}
+	}
 	vector.DrawFilledRect(screen, float32(g.hater.x-42), float32(g.hater.y-36), 84, 72, color.RGBA{239, 71, 111, 255}, false)
+}
+
+func (g *game) pickPinkieSprite() *animSprite {
+	if g.assets == nil {
+		return nil
+	}
+	if g.phase == phaseHit {
+		return g.assets.pinkieOops
+	}
+	if g.pinkie.y < 0 {
+		return g.assets.pinkieJump
+	}
+	return g.assets.pinkieDash
 }
 
 func (g *game) drawPinkie(screen *ebiten.Image) {
 	px, py := g.pinkiePos()
+	if frame := g.pickPinkieSprite().frameAt(g.animTick); frame != nil {
+		drawScaled(screen, frame, px-48, py-48, 96, 96)
+		return
+	}
 	pCol := color.RGBA{255, 102, 179, 255}
 	if g.phase == phaseHit {
 		pCol = color.RGBA{255, 153, 170, 255}
@@ -72,6 +127,14 @@ func (g *game) overlayText() string {
 func (g *game) drawOverlay(screen *ebiten.Image) {
 	msg := g.overlayText()
 	if msg == "" {
+		return
+	}
+	if g.phase == phaseTitle && g.assets != nil && g.assets.logo != nil {
+		b := g.assets.logo.Bounds()
+		logoW := 360.0
+		logoH := float64(b.Dy()) / float64(b.Dx()) * logoW
+		drawScaled(screen, g.assets.logo, worldW/2-logoW/2, 110, logoW, logoH)
+		ebitenutil.DebugPrintAt(screen, msg, worldW/2-200, int(110+logoH+36))
 		return
 	}
 	ebitenutil.DebugPrintAt(screen, msg, worldW/2-180, worldH/2)

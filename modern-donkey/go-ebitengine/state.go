@@ -32,7 +32,11 @@ type game struct {
 	highScore    int
 	phaseTimer   int
 	groundOffset float64
+	animTick     int
 	tickToggle   bool // Ebitengine ticks at 60 Hz; step simulation every other frame (30 Hz)
+	events       []string
+	assets       *gameAssets
+	sound        *gameAudio
 }
 
 func newGame() *game {

@@ -10,7 +10,11 @@ func main() {
 	ebiten.SetWindowSize(worldW, worldH)
 	ebiten.SetWindowTitle("Refactor Donkey (Go + Ebitengine)")
 
-	if err := ebiten.RunGame(newGame()); err != nil {
+	g := newGame()
+	g.assets = loadAssets()
+	g.sound = loadAudio()
+
+	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)
 	}
 }
