@@ -274,6 +274,7 @@ func (g *game) updatePlaying() {
 	g.updateCoin()
 	g.updateExtras()
 	g.updateLifeToken()
+	g.updatePowers()
 	if g.frames%60 == 30 {
 		g.rollExtraSpawns()
 	}
@@ -700,6 +701,10 @@ func (g *game) checkHaterCollision() {
 	// Goat scales upward from its hooves at y+36, so its center rises slightly when larger.
 	hy := g.hater.y - 36*(sc-1)
 	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
+		return
+	}
+	if g.powerActive() {
+		g.defeatGoat(-1)
 		return
 	}
 	g.takeHit()

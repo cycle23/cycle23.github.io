@@ -30,10 +30,52 @@ type lifeTokenState struct {
 	burst   int // ticks of the +1 LIFE celebration
 	burstX  float64
 	burstY  float64
+	window  int // index of the current open window (-1 before the first)
+}
+
+// Flip timeline (seconds since spawn): three open windows, each with a fresh combo, separated by a
+// flip to the locked back side. After the third window it flips closed for good.
+const (
+	lifeFirstOpen = 0.6
+	lifeOpenDur   = 1.5
+	lifeFlipDur   = 0.25
+	lifeClosedDur = 0.4
+	lifePeriod    = lifeOpenDur + 2*lifeFlipDur + lifeClosedDur // 2.4s
+	lifeWindows   = 3
+)
+
+// lifePhase reports whether the token is open (front side, accepting letters), which window it is
+// in, and the horizontal flip scale (1 = flat facing, 0 = edge-on) plus which side is showing.
+func lifePhase(age float64) (open bool, window int, flipScale float64, front bool) {
+	if age < lifeFirstOpen-lifeFlipDur {
+		return false, -1, 1, false
+	}
+	if age < lifeFirstOpen {
+		p := (age - (lifeFirstOpen - lifeFlipDur)) / lifeFlipDur
+		return false, -1, math.Abs(math.Cos(p * math.Pi)), p >= 0.5
+	}
+	t := age - lifeFirstOpen
+	w := int(t / lifePeriod)
+	local := t - float64(w)*lifePeriod
+	if w >= lifeWindows {
+		return false, lifeWindows, 1, false
+	}
+	switch {
+	case local < lifeOpenDur:
+		return true, w, 1, true
+	case local < lifeOpenDur+lifeFlipDur:
+		p := (local - lifeOpenDur) / lifeFlipDur
+		return false, w, math.Abs(math.Cos(p * math.Pi)), p < 0.5
+	case local < lifeOpenDur+lifeFlipDur+lifeClosedDur || w == lifeWindows-1:
+		return false, w, 1, false
+	default:
+		p := (local - lifeOpenDur - lifeFlipDur - lifeClosedDur) / lifeFlipDur
+		return false, w, math.Abs(math.Cos(p * math.Pi)), p >= 0.5
+	}
 }
 
 func (g *game) resetLifeToken() {
-	g.life = lifeTokenState{spawnAt: 12 + rand.Intn(14)}
+	g.life = lifeTokenState{spawnAt: 12 + rand.Intn(14), window: -1}
 }
 
 func randomDistinctLetters3() [3]byte {
@@ -67,6 +109,7 @@ func (g *game) updateLifeToken() {
 		lt.y = 230
 		lt.age = 0
 		lt.hit = 0
+		lt.window = -1
 		lt.combo = randomDistinctLetters3()
 		g.events = append(g.events, "life_appear")
 	}
@@ -76,6 +119,16 @@ func (g *game) updateLifeToken() {
 	lt.age += stepSec
 	lt.x -= lifeTokenSpeed * stepSec
 	lt.y = 230 + 28*math.Sin(lt.age*2.4)
+	// Each new open window shows a fresh combo and discards partial progress.
+	if open, w, _, _ := lifePhase(lt.age); open && w != lt.window {
+		prev := lt.combo
+		for lt.combo == prev {
+			lt.combo = randomDistinctLetters3()
+		}
+		lt.window = w
+		lt.hit = 0
+		g.events = append(g.events, "life_appear")
+	}
 	if lt.x < -140 {
 		lt.active = false
 		lt.done = true
@@ -85,7 +138,8 @@ func (g *game) updateLifeToken() {
 // tryShootLifeToken consumes ch if it is the next letter of the visible life token's combo.
 func (g *game) tryShootLifeToken(ch byte) bool {
 	lt := &g.life
-	if !lt.active || lt.x > worldW+20 || lt.hit >= 3 || lt.combo[lt.hit] != ch {
+	open, _, _, _ := lifePhase(lt.age)
+	if !lt.active || !open || lt.x > worldW+20 || lt.hit >= 3 || lt.combo[lt.hit] != ch {
 		return false
 	}
 	lt.hit++
@@ -102,6 +156,8 @@ func (g *game) tryShootLifeToken(ch byte) bool {
 	}
 	return true
 }
+
+var lifeTokenCanvas *ebiten.Image
 
 func drawHeart(screen *ebiten.Image, cx, cy, r float32, clr color.Color) {
 	// Two lobes + a downward triangle.
@@ -147,14 +203,38 @@ func (g *game) drawLifeToken(screen *ebiten.Image, ox, oy float64) {
 			vector.DrawFilledCircle(screen, cx+float32(math.Cos(ang))*d, cy+float32(math.Sin(ang))*d, 2.6, color.White, true)
 		}
 
-		// Heart with ink outline, body, and a glossy highlight.
-		drawHeart(screen, cx, cy+3, r+4, inkColor)
-		drawHeart(screen, cx, cy+3, r, color.RGBA{232, 40, 72, 255})
-		drawHeart(screen, cx-r*0.08, cy-r*0.02, r*0.70, color.RGBA{255, 92, 118, 255})
-		vector.DrawFilledCircle(screen, cx-r*0.42, cy-r*0.36, r*0.18, color.RGBA{255, 255, 255, 210}, true)
-		drawCenteredText(screen, g.labelFace(), "1UP", float64(cx), float64(cy)+4, color.White)
+		// Heart (front) or locked grey back, drawn to a canvas then squashed horizontally to flip.
+		open, _, flipScale, front := lifePhase(lt.age)
+		if lifeTokenCanvas == nil {
+			lifeTokenCanvas = ebiten.NewImage(160, 160)
+		}
+		lifeTokenCanvas.Clear()
+		lc, lr := float32(80), float32(lifeTokenR)
+		if front {
+			drawHeart(lifeTokenCanvas, lc, lc+3, lr+4, inkColor)
+			drawHeart(lifeTokenCanvas, lc, lc+3, lr, color.RGBA{232, 40, 72, 255})
+			drawHeart(lifeTokenCanvas, lc-lr*0.08, lc-lr*0.02, lr*0.70, color.RGBA{255, 92, 118, 255})
+			vector.DrawFilledCircle(lifeTokenCanvas, lc-lr*0.42, lc-lr*0.36, lr*0.18, color.RGBA{255, 255, 255, 210}, true)
+			drawCenteredText(lifeTokenCanvas, g.labelFace(), "1UP", float64(lc), float64(lc)+4, color.White)
+		} else {
+			drawHeart(lifeTokenCanvas, lc, lc+3, lr+4, inkColor)
+			drawHeart(lifeTokenCanvas, lc, lc+3, lr, color.RGBA{96, 92, 104, 255})
+			// Padlock: shackle + body.
+			vector.StrokeCircle(lifeTokenCanvas, lc, lc-6, 9, 3, color.RGBA{210, 206, 214, 255}, true)
+			vector.DrawFilledRect(lifeTokenCanvas, lc-12, lc-4, 24, 18, color.RGBA{210, 206, 214, 255}, false)
+			vector.DrawFilledCircle(lifeTokenCanvas, lc, lc+4, 3, inkColor, true)
+		}
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.GeoM.Translate(-80, -80)
+		op.GeoM.Scale(math.Max(0.04, flipScale)*float64(pulse), float64(pulse))
+		op.GeoM.Translate(float64(cx), float64(cy))
+		screen.DrawImage(lifeTokenCanvas, op)
+		if !open {
+			return
+		}
 
-		// 3-letter combo badge: typed letters turn green.
+		// 3-letter combo badge (open windows only): typed letters turn green.
 		bw, bh := float32(108), float32(40)
 		bx, by := cx-bw/2, cy-r*1.0-bh-22
 		vector.DrawFilledRect(screen, bx-4, by-4, bw+8, bh+8, color.RGBA{255, 255, 255, 230}, false)

@@ -372,6 +372,9 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 	if g.tryShootLifeToken(g.life.combo[0]) {
 		t.Fatalf("offscreen life token should not accept letters")
 	}
+	// Advance into the first open window.
+	g.life.age = lifeFirstOpen
+	g.updateLifeToken()
 	g.life.x = 640
 	c := g.life.combo
 	// Out-of-order letter does nothing.
@@ -394,6 +397,130 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 	}
 	if len(buildOneUpSFX()) == 0 {
 		t.Fatalf("one-up SFX empty")
+	}
+}
+
+func TestPowerUpsScheduleCatchAndDefeatGoats(t *testing.T) {
+	// Schedule: 1-3 orbs per level, spaced >= 6s, inside the level.
+	for lv := 1; lv <= 7; lv++ {
+		for k := 0; k < 20; k++ {
+			g := newPlayingGame()
+			g.level = lv
+			g.resetPowers()
+			n := len(g.pw.orbTimes)
+			if n < 1 || n > 3 {
+				t.Fatalf("L%d: expected 1-3 orbs, got %d", lv, n)
+			}
+			for i, s := range g.pw.orbTimes {
+				if s < 5 || s >= g.levelDuration()-4 {
+					t.Fatalf("L%d: orb time %d outside level", lv, s)
+				}
+				if i > 0 && s-g.pw.orbTimes[i-1] < 6 {
+					t.Fatalf("L%d: orbs too close %v", lv, g.pw.orbTimes)
+				}
+			}
+			if g.pw.kind != powerKind(lv-1) {
+				t.Fatalf("L%d: expected themed power %d, got %d", lv, lv-1, g.pw.kind)
+			}
+		}
+	}
+
+	// Catching the orb grants the level's power for 5s.
+	g := newPlayingGame()
+	g.level = 2
+	g.resetPowers()
+	g.seconds = g.pw.orbTimes[0]
+	g.updatePowers()
+	if !g.pw.orb.active {
+		t.Fatalf("orb should spawn at its scheduled second")
+	}
+	px, py := g.pinkiePos()
+	g.pw.orb.x, g.pw.orb.baseY, g.pw.orb.phase = px, py, 0
+	g.pw.orb.age = -1.7 // keep wobble near baseY
+	g.updatePowers()
+	if g.pw.ticks <= 0 || g.pw.kind != powerLaser {
+		t.Fatalf("expected laser power active, got ticks=%d kind=%d", g.pw.ticks, g.pw.kind)
+	}
+
+	// Range power (laser) defeats a goat ahead without contact; no life lost.
+	lives := g.lives
+	g.hater.x = px + 300
+	g.updatePowers()
+	if g.hater.x < 1400 || len(g.pw.fx) == 0 {
+		t.Fatalf("expected laser to zap the goat (respawned offscreen), got x=%v fx=%d", g.hater.x, len(g.pw.fx))
+	}
+
+	// Contact during any power is harmless (shield on L1).
+	g2 := newPlayingGame()
+	g2.pw.kind, g2.pw.ticks = powerShield, powerDurTicks
+	g2.hater.x, g2.hater.y = pinkieBaseX, pinkieBaseY
+	g2.checkHaterCollision()
+	if g2.phase != phasePlaying || g2.lives != lives {
+		t.Fatalf("shielded contact should not hurt: phase=%v lives=%d", g2.phase, g2.lives)
+	}
+	// Power expires after 5s.
+	for i := 0; i < powerDurTicks+1; i++ {
+		g2.updatePowers()
+	}
+	if g2.powerActive() {
+		t.Fatalf("power should expire after %d ticks", powerDurTicks)
+	}
+	for _, sfx := range [][]byte{buildSweepSFX(330, 1320, 0.35, 0), buildNoiseThudSFX()} {
+		if len(sfx) == 0 {
+			t.Fatalf("power SFX empty")
+		}
+	}
+}
+
+func TestLifeTokenFlipsThroughThreeWindows(t *testing.T) {
+	// Phase timeline: closed -> open w0 -> closed -> open w1 -> closed -> open w2 -> closed forever.
+	opens := map[int]bool{}
+	for a := 0.0; a < 9; a += stepSec {
+		open, w, fs, _ := lifePhase(a)
+		if fs < 0 || fs > 1.0001 {
+			t.Fatalf("flip scale out of range at %.2f: %v", a, fs)
+		}
+		if open {
+			opens[w] = true
+		}
+	}
+	if len(opens) != 3 || !opens[0] || !opens[1] || !opens[2] {
+		t.Fatalf("expected exactly 3 open windows, got %v", opens)
+	}
+	// Crossing the screen (~7.5s) must cover all three windows.
+	if end := lifeFirstOpen + 2*lifePeriod + lifeOpenDur; end > (worldW+90+140)/lifeTokenSpeed {
+		t.Fatalf("third window ends at %.2fs, after token leaves screen", end)
+	}
+
+	g := newPlayingGame()
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	g.life.age = lifeFirstOpen
+	g.updateLifeToken()
+	g.life.x = 640
+	c0 := g.life.combo
+	if !g.tryShootLifeToken(c0[0]) {
+		t.Fatalf("window 0 should accept its first letter")
+	}
+	// Flip closed: letters rejected, partial progress lost on the next window.
+	g.life.age = lifeFirstOpen + lifeOpenDur + lifeFlipDur + 0.1
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.tryShootLifeToken(c0[1]) {
+		t.Fatalf("closed (flipped) token should reject letters")
+	}
+	g.life.age = lifeFirstOpen + lifePeriod
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.life.window != 1 || g.life.hit != 0 || g.life.combo == c0 {
+		t.Fatalf("window 1 should have a fresh combo and reset progress: w=%d hit=%d combo=%q (was %q)", g.life.window, g.life.hit, g.life.combo, c0)
+	}
+	// After the third window the token stays closed.
+	g.life.age = lifeFirstOpen + 3*lifePeriod + 0.1
+	g.updateLifeToken()
+	g.life.x = 640
+	if g.tryShootLifeToken(g.life.combo[0]) {
+		t.Fatalf("token should stay closed after its third window")
 	}
 }
 
