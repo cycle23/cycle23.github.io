@@ -43,8 +43,24 @@ func (g *game) Update() error {
 		g.groundOffset += ambientSpeed * stepSec
 		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.resetRound(true)
+			g.sound.setMusicForLevel(g.level)
+			g.phase = phaseIntro
+			g.phaseTimer = introTicks
+			g.events = append(g.events, "intro")
+			g.sound.playEvents(g.events, g.level)
 			g.sound.playMusic()
 		}
+		return nil
+	}
+
+	if g.phase == phaseIntro {
+		g.frames++
+		g.groundOffset += ambientSpeed * stepSec
+		g.phaseTimer--
+		if g.phaseTimer <= 0 || jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+			g.phase = phasePlaying
+		}
+		g.sound.tick()
 		return nil
 	}
 
@@ -61,7 +77,7 @@ func (g *game) Update() error {
 		g.updatePlaying()
 	}
 
-	g.sound.playEvents(g.events)
+	g.sound.playEvents(g.events, g.level)
 	g.sound.tick()
 	if g.phase == phaseGameOver {
 		g.sound.stopMusic()
@@ -82,9 +98,12 @@ func isJumpHeld() bool {
 }
 
 func (g *game) updateLevelClear() {
+	g.frames++
+	g.groundOffset += ambientSpeed * stepSec
 	g.phaseTimer--
 	if g.phaseTimer <= 0 {
 		g.level++
+		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
 	}
 }
@@ -106,7 +125,6 @@ func (g *game) updateHit() {
 		return
 	}
 
-	g.score = 0
 	g.resetRound(false)
 }
 
@@ -137,7 +155,7 @@ func (g *game) advanceClock() bool {
 	}
 	g.pinkie.vy = jumpVY
 	g.phase = phaseLevelClear
-	g.phaseTimer = transitionTick
+	g.phaseTimer = levelClearTicks
 	g.events = append(g.events, "level_clear")
 	return true
 }
@@ -200,9 +218,10 @@ func (g *game) updateCoin() {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
 		g.roosterFlashTicks = 24
-		g.points += g.factor + 1
+		earned := g.factor + 1
+		g.points += earned
 		g.factor = g.points
-		g.score = g.points
+		g.score += earned
 		g.events = append(g.events, "coin")
 		if g.score > g.highScore {
 			g.highScore = g.score

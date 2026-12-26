@@ -6,10 +6,16 @@ type phase int
 
 const (
 	phaseTitle phase = iota
+	phaseIntro
 	phasePlaying
 	phaseLevelClear
 	phaseHit
 	phaseGameOver
+)
+
+const (
+	introTicks      = 210 // ~3.5s opening donkey intro (matches full VO line)
+	levelClearTicks = 230 // ~3.8s level-clear celebration (matches full VO line)
 )
 
 type entity struct {

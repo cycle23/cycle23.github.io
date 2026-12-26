@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg
 var embeddedAssets embed.FS
 
 const (
@@ -155,6 +155,7 @@ func loadAssets() *gameAssets {
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 	ga := &gameAssets{
+		packIdx: 2, // Default to Smooth (cartoon donkey + new background + smooth goat & rooster).
 		packs: []artPack{
 			{
 				label:      "Sticker",
