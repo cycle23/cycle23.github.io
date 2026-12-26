@@ -12,6 +12,15 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
+var (
+	inkColor        = color.RGBA{29, 36, 33, 255}
+	creamColor      = color.RGBA{246, 240, 220, 255}
+	mossColor       = color.RGBA{58, 92, 58, 255}
+	terracottaColor = color.RGBA{168, 59, 50, 255}
+	roosterYellow   = color.RGBA{255, 230, 0, 255}
+	slotCenters     = [5]float64{0.1492, 0.3258, 0.5021, 0.6792, 0.8558}
+)
+
 func (g *game) Draw(screen *ebiten.Image) {
 	ox, oy := g.shakeOffset()
 	g.drawBackground(screen, ox, oy)
@@ -64,8 +73,25 @@ func drawCenteredText(screen *ebiten.Image, face *text.GoTextFace, msg string, c
 	text.Draw(screen, msg, face, op)
 }
 
+func drawPillBadge(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, cy float64, bg, fg color.Color) {
+	var w, h float64
+	if face != nil {
+		w, h = text.Measure(msg, face, 0)
+	} else {
+		w, h = float64(len(msg)*7), 12
+	}
+	bw := float32(math.Max(30, w+16))
+	bh := float32(h + 10)
+	bx := float32(cx) - bw/2
+	by := float32(cy) - bh/2
+	// Dark sticker outline matching the scoreboard & rooster badge style.
+	vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, inkColor, false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, bg, false)
+	drawCenteredText(screen, face, msg, cx, cy, fg)
+}
+
 func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
-	screen.Fill(color.RGBA{29, 37, 71, 255})
+	screen.Fill(color.RGBA{200, 212, 209, 255})
 	if g.assets != nil && g.assets.clouds != nil {
 		drawAt(screen, g.assets.clouds, ox, oy)
 	}
@@ -73,11 +99,7 @@ func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiled(screen, g.assets.groundMap, g.groundOffset, float64(worldH-g.assets.groundMap.Bounds().Dy()), ox, oy)
 		return
 	}
-	vector.DrawFilledRect(screen, float32(ox), float32(groundY+oy), worldW, worldH-float32(groundY), color.RGBA{44, 140, 88, 255}, false)
-	stripeShift := math.Mod(g.groundOffset, 80)
-	for x := -stripeShift; x < worldW+80; x += 80 {
-		vector.DrawFilledRect(screen, float32(x+ox), float32(groundY+oy), 40, 14, color.RGBA{33, 110, 69, 255}, false)
-	}
+	vector.DrawFilledRect(screen, float32(ox), float32(groundY+oy), worldW, worldH-float32(groundY), color.RGBA{78, 110, 78, 255}, false)
 }
 
 func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
@@ -85,11 +107,11 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 	y := g.coin.y + oy
 	if g.assets != nil && g.assets.coin != nil {
 		drawAt(screen, g.assets.coin, x-36, y-36)
-		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y+48, color.RGBA{255, 209, 102, 255})
+		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.points), x, y+52, roosterYellow, inkColor)
 		return
 	}
-	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, color.RGBA{255, 209, 102, 255}, true)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y, color.RGBA{92, 67, 0, 255})
+	vector.DrawFilledCircle(screen, float32(x), float32(y), 28, roosterYellow, true)
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.points), x, y, inkColor)
 }
 
 func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
@@ -97,10 +119,10 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 	y := g.hater.y + oy
 	if g.assets != nil && g.assets.hater != nil {
 		drawAt(screen, g.assets.hater, x-48, y-36)
-		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+48, color.White)
+		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
 		return
 	}
-	vector.DrawFilledRect(screen, float32(x-42), float32(y-36), 84, 72, color.RGBA{239, 71, 111, 255}, false)
+	vector.DrawFilledRect(screen, float32(x-42), float32(y-36), 84, 72, terracottaColor, false)
 	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y, color.White)
 }
 
@@ -129,7 +151,7 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		op.GeoM.Scale(g.scaleX, g.scaleY)
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
-		drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-58, color.RGBA{244, 246, 251, 255})
+		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y-64, creamColor, inkColor)
 		return
 	}
 	pCol := color.RGBA{255, 102, 179, 255}
@@ -137,7 +159,7 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		pCol = color.RGBA{255, 153, 170, 255}
 	}
 	vector.DrawFilledRect(screen, float32(x-36), float32(y-36), 72, 72, pCol, false)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y, color.RGBA{27, 20, 38, 255})
+	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.seconds), x, y, inkColor)
 }
 
 func (g *game) labelFace() *text.GoTextFace {
@@ -148,22 +170,55 @@ func (g *game) labelFace() *text.GoTextFace {
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
-	audioState := "Audio: On [M]"
+	type stat struct {
+		label string
+		value string
+		clr   color.Color
+	}
+	stats := [5]stat{
+		{"SCORE", strconv.Itoa(g.score), mossColor},
+		{"HIGH", strconv.Itoa(g.highScore), inkColor},
+		{"LEVEL", strconv.Itoa(g.level), inkColor},
+		{"LIVES", strconv.Itoa(g.lives), terracottaColor},
+		{"FACTOR", strconv.Itoa(g.factor), terracottaColor},
+	}
+
+	if g.assets != nil && g.assets.scoreboard != nil {
+		b := g.assets.scoreboard.Bounds()
+		boardW, boardH := float64(b.Dx()), float64(b.Dy())
+		bx := (float64(worldW) - boardW) / 2
+		by := 8.0
+		drawAt(screen, g.assets.scoreboard, bx, by)
+
+		var lblFace, valFace *text.GoTextFace
+		if g.fonts != nil {
+			lblFace = g.fonts.hudLabel
+			valFace = g.fonts.hudValue
+		}
+		for i, st := range stats {
+			cx := bx + slotCenters[i]*boardW
+			drawCenteredText(screen, lblFace, st.label, cx, by+boardH*0.36, inkColor)
+			drawCenteredText(screen, valFace, st.value, cx, by+boardH*0.61, st.clr)
+		}
+	} else {
+		msg := fmt.Sprintf("Score: %d  High: %d  Level: %d  Lives: %d  Factor: %d",
+			g.score, g.highScore, g.level, g.lives, g.factor)
+		drawPillBadge(screen, g.labelFace(), msg, worldW/2, 32, creamColor, inkColor)
+	}
+
+	audioText := "AUDIO ON [M]"
+	audioBg := creamColor
+	var audioFg color.Color = inkColor
 	if g.sound.isMuted() {
-		audioState = "Audio: Muted [M]"
+		audioText = "MUTED [M]"
+		audioBg = terracottaColor
+		audioFg = color.White
 	}
-	msg := fmt.Sprintf(
-		"Score: %d   High: %d   Level: %d   Lives: %d   Factor: %d   %s",
-		g.score, g.highScore, g.level, g.lives, g.factor, audioState,
-	)
-	if g.fonts == nil || g.fonts.hud == nil {
-		ebitenutil.DebugPrintAt(screen, msg, 24, 18)
-		return
+	var badgeFace *text.GoTextFace
+	if g.fonts != nil {
+		badgeFace = g.fonts.hudLabel
 	}
-	op := &text.DrawOptions{}
-	op.GeoM.Translate(28, 18)
-	op.ColorScale.ScaleWithColor(color.RGBA{244, 246, 251, 255})
-	text.Draw(screen, msg, g.fonts.hud, op)
+	drawPillBadge(screen, badgeFace, audioText, worldW-86, 30, audioBg, audioFg)
 }
 
 func (g *game) overlayMessage() (string, string) {
@@ -186,13 +241,13 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 	if title == "" {
 		return
 	}
-	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{15, 18, 32, 140}, false)
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{20, 26, 24, 175}, false)
 
 	titleY := float64(worldH)/2 - 20
 	if g.phase == phaseTitle && g.assets != nil && g.assets.logo != nil {
 		b := g.assets.logo.Bounds()
-		drawAt(screen, g.assets.logo, float64(worldW-b.Dx())/2, 90)
-		titleY = 90 + float64(b.Dy()) + 56
+		drawAt(screen, g.assets.logo, float64(worldW-b.Dx())/2, 148)
+		titleY = 148 + float64(b.Dy()) + 52
 	}
 
 	var titleFace, subFace *text.GoTextFace
@@ -200,8 +255,8 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 		titleFace = g.fonts.title
 		subFace = g.fonts.subtitle
 	}
-	drawCenteredText(screen, titleFace, title, worldW/2, titleY, color.White)
+	drawCenteredText(screen, titleFace, title, worldW/2, titleY, creamColor)
 	if subtitle != "" {
-		drawCenteredText(screen, subFace, subtitle, worldW/2, titleY+52, color.RGBA{208, 215, 245, 255})
+		drawCenteredText(screen, subFace, subtitle, worldW/2, titleY+52, roosterYellow)
 	}
 }

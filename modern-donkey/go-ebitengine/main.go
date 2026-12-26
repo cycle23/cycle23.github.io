@@ -7,7 +7,13 @@ import (
 )
 
 func main() {
-	ebiten.SetWindowSize(worldW, worldH)
+	scale := 1.0
+	if mon := ebiten.Monitor(); mon != nil {
+		if s := mon.DeviceScaleFactor(); s > 0 {
+			scale = s
+		}
+	}
+	ebiten.SetWindowSize(int(float64(worldW)/scale), int(float64(worldH)/scale))
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowTitle("Refactor Donkey (Go + Ebitengine)")
 
