@@ -136,6 +136,57 @@ func TestHitToGameOver(t *testing.T) {
 	}
 }
 
+func TestStickerWrapRepeatCountsSeenAndPiles(t *testing.T) {
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	idx := -1
+	for i, p := range props {
+		if p.kind == propSign {
+			idx = i
+			break
+		}
+	}
+	place := func(sx float64) {
+		g.groundOffset = (props[idx].x - (sx + 180)) / layer9PropSpeed
+		g.updateStickers()
+	}
+	shoot := func() {
+		// Teleporting flips unrelated stickers that may share the letter; isolate the target.
+		for j := range g.stickers {
+			if j != idx {
+				g.stickers[j].flipped = false
+			}
+		}
+		if !g.tryShootSticker(g.stickers[idx].combo[0]) {
+			t.Fatalf("expected to shoot sign")
+		}
+	}
+	// First pass: appear on the right, flip in the trigger zone, get caught.
+	place(1200)
+	place(g.stickers[idx].flipTriggerX - 5)
+	shoot()
+	seenAfterFirst := g.roundSeenSigns
+	// Scroll it off to the left, then wrap it back in on the right as a fresh repeat.
+	place(-150)
+	place(-150 + parallaxSpan - 400) // wraps: sx jumps by most of the span
+	if g.stickers[idx].knocked || g.stickers[idx].flipped {
+		t.Fatalf("expected wrapped sticker to be fresh, got knocked=%v flipped=%v", g.stickers[idx].knocked, g.stickers[idx].flipped)
+	}
+	place(g.stickers[idx].flipTriggerX - 5)
+	// (Teleporting the scroll offset flips other signs too, so only require an increase.)
+	if !g.stickers[idx].flipped || g.roundSeenSigns <= seenAfterFirst {
+		t.Fatalf("expected repeat flip to count as seen again: %d -> %d", seenAfterFirst, g.roundSeenSigns)
+	}
+	shoot()
+	if g.roundSigns != 2 {
+		t.Fatalf("expected 2 signs caught, got %d", g.roundSigns)
+	}
+	// Both captures are the same sign: they share a pile key.
+	if k0, k1 := g.tallyStickerKey(0, 0), g.tallyStickerKey(0, 1); k0 == "" || k0 != k1 {
+		t.Fatalf("expected matching pile keys, got %q vs %q", k0, k1)
+	}
+}
+
 func TestHitResumesLevelClock(t *testing.T) {
 	g := newPlayingGame()
 	g.lives = 3

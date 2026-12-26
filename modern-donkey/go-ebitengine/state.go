@@ -50,6 +50,8 @@ type stickerState struct {
 	knockX       float64
 	knockRot     float64
 	knockSpin    float64
+	lastSX       float64
+	seenOnce     bool
 }
 
 func collectionPoints(n int) int {
@@ -104,6 +106,9 @@ type game struct {
 	roundGolden         bool
 	roundGoldenCount    int
 	roundGoldenUnlocked int
+	roundSeenSigns      int
+	roundSeenNature     int
+	roundSeenObjects    int
 	roundSignProps      []sceneProp
 	roundPeopleProps    []sceneProp
 	roundObjectProps    []sceneProp
@@ -192,6 +197,9 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundGolden = false
 	g.roundGoldenCount = 0
 	g.roundGoldenUnlocked = 0
+	g.roundSeenSigns = 0
+	g.roundSeenNature = 0
+	g.roundSeenObjects = 0
 	g.roundSignProps = g.roundSignProps[:0]
 	g.roundPeopleProps = g.roundPeopleProps[:0]
 	g.roundObjectProps = g.roundObjectProps[:0]

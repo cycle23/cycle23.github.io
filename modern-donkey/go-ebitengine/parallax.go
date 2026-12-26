@@ -262,27 +262,10 @@ func levelCategoryCounts(lv int) (signs, nature, objects int) {
 	return signs, nature, objects
 }
 
-// seenCategoryCounts counts the stickers that actually flipped up on screen this round, per category.
+// seenCategoryCounts returns how many stickers flipped up on screen this round, per category
+// (each flip counts, so stickers that come around again after the scene wraps count again).
 func (g *game) seenCategoryCounts() (signs, nature, objects int) {
-	lv := (g.level - 1) % len(levelPalettes)
-	if lv < 0 {
-		lv = 0
-	}
-	props := worldParallax.props[lv]
-	for i, p := range props {
-		if i >= len(g.stickers) || !g.stickers[i].flipped {
-			continue
-		}
-		switch p.kind {
-		case propSign:
-			signs++
-		case propPerson:
-			nature++
-		default:
-			objects++
-		}
-	}
-	return signs, nature, objects
+	return g.roundSeenSigns, g.roundSeenNature, g.roundSeenObjects
 }
 
 func newParallaxWorld() *parallaxWorld {
@@ -812,6 +795,14 @@ func (g *game) updateStickers() {
 	for i, p := range props {
 		st := &g.stickers[i]
 		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		// Scene wrapped: this sticker re-enters from the right as a fresh, catchable repeat.
+		if st.seenOnce && sx > st.lastSX+parallaxSpan/2 {
+			combo, trig := st.combo, st.flipTriggerX
+			golden := st.isGolden && !st.knocked // keep an uncaught unlocked gold key
+			*st = stickerState{flipTriggerX: trig, combo: combo, isGolden: golden}
+		}
+		st.lastSX = sx
+		st.seenOnce = true
 		if st.knocked {
 			st.knockX += st.knockVX * stepSec
 			st.knockY += st.knockVY * stepSec
@@ -822,6 +813,14 @@ func (g *game) updateStickers() {
 		if !st.flipped && sx <= st.flipTriggerX && sx >= 80 {
 			st.flipped = true
 			st.flipAnim = 0
+			switch p.kind {
+			case propSign:
+				g.roundSeenSigns++
+			case propPerson:
+				g.roundSeenNature++
+			default:
+				g.roundSeenObjects++
+			}
 		}
 		if st.flipped && st.flipAnim < 1.0 {
 			st.flipAnim += stepSec * 5.5
