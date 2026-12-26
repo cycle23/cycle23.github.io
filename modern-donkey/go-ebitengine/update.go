@@ -124,10 +124,7 @@ func isJumpHeld() bool {
 }
 
 func (g *game) applyRoundStickerScore() int {
-	bonus := collectionPoints(g.roundSigns) + collectionPoints(g.roundPeople) + collectionPoints(g.roundObjects)
-	if g.roundGolden {
-		bonus += 5
-	}
+	bonus := collectionPoints(g.roundSigns) + collectionPoints(g.roundPeople) + collectionPoints(g.roundObjects) + g.roundGoldenCount*5
 	if !g.roundBonusApplied {
 		g.roundBonusApplied = true
 		g.score += bonus
@@ -162,10 +159,7 @@ func (g *game) tallyRowCount(row int) int {
 	case 2:
 		return g.roundObjects
 	case 3:
-		if g.roundGolden {
-			return 1
-		}
-		return 0
+		return g.roundGoldenCount
 	case 4:
 		return g.roundRoosterCount
 	default:
@@ -583,6 +577,7 @@ func (g *game) updateCoin() {
 		g.score += earned
 		g.roundRoosterPts += earned
 		g.roundRoosterCount++
+		g.enableNextGoldenSticker()
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
 			g.classicFlip = !g.classicFlip

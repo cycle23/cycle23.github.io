@@ -211,6 +211,57 @@ type parallaxWorld struct {
 	props [7][]sceneProp
 }
 
+// _fg_ sprites verified visually to depict people, characters, faces, or animals (classified under NATURE).
+var natureFGSet = map[string]bool{
+	// L1 Folk
+	"l1_fg_01": true, "l1_fg_02": true, "l1_fg_03": true, "l1_fg_04": true,
+	"l1_fg_05": true, "l1_fg_06": true, "l1_fg_07": true, "l1_fg_08": true,
+	"l1_fg_09": true, "l1_fg_10": true, "l1_fg_11": true, "l1_fg_12": true,
+	"l1_fg_13": true, "l1_fg_14": true,
+	// L2 Synth
+	"l2_fg_01": true, "l2_fg_02": true, "l2_fg_03": true, "l2_fg_04": true,
+	"l2_fg_05": true, "l2_fg_06": true, "l2_fg_07": true, "l2_fg_08": true,
+	"l2_fg_20": true, "l2_fg_21": true,
+	// L3 GoldRush
+	"l3_fg_01": true, "l3_fg_02": true, "l3_fg_03": true, "l3_fg_04": true,
+	"l3_fg_05": true, "l3_fg_06": true, "l3_fg_07": true, "l3_fg_08": true,
+	"l3_fg_09": true,
+	// L4 Original / Psychedelic
+	"l4_fg_01": true, "l4_fg_02": true, "l4_fg_03": true, "l4_fg_04": true,
+	"l4_fg_05": true, "l4_fg_06": true, "l4_fg_07": true, "l4_fg_08": true,
+	"l4_fg_25": true,
+	// L5 Ragtime
+	"l5_fg_01": true, "l5_fg_02": true, "l5_fg_03": true, "l5_fg_04": true,
+	"l5_fg_05": true, "l5_fg_06": true, "l5_fg_07": true, "l5_fg_08": true,
+	"l5_fg_09": true,
+	// L6 FiddleHyb / Forest
+	"l6_fg_01": true, "l6_fg_02": true, "l6_fg_03": true, "l6_fg_04": true,
+	"l6_fg_05": true, "l6_fg_06": true, "l6_fg_07": true, "l6_fg_08": true,
+	"l6_fg_09": true, "l6_fg_10": true, "l6_fg_11": true, "l6_fg_12": true,
+	"l6_fg_25": true,
+	// L7 Polka / Alpine
+	"l7_fg_01": true, "l7_fg_02": true, "l7_fg_03": true, "l7_fg_04": true,
+	"l7_fg_05": true, "l7_fg_06": true, "l7_fg_07": true, "l7_fg_08": true,
+	"l7_fg_09": true, "l7_fg_10": true, "l7_fg_11": true, "l7_fg_12": true,
+}
+
+func levelCategoryCounts(lv int) (signs, nature, objects int) {
+	if lv < 0 || lv >= len(worldParallax.props) {
+		return 0, 0, 0
+	}
+	for _, p := range worldParallax.props[lv] {
+		switch p.kind {
+		case propSign:
+			signs++
+		case propPerson:
+			nature++
+		default:
+			objects++
+		}
+	}
+	return signs, nature, objects
+}
+
 func newParallaxWorld() *parallaxWorld {
 	pw := &parallaxWorld{}
 	for lv := 0; lv < 7; lv++ {
@@ -220,9 +271,9 @@ func newParallaxWorld() *parallaxWorld {
 
 		deck := make([]sceneProp, 0, len(stickers)+len(pal.signs))
 		for _, key := range stickers {
-			kind := propPerson
-			if strings.Contains(key, "_fg_") {
-				kind = propObject
+			kind := propObject
+			if !strings.Contains(key, "_fg_") || natureFGSet[key] {
+				kind = propPerson // NATURE (people, faces, characters, animals)
 			}
 			deck = append(deck, sceneProp{
 				kind:       kind,
@@ -671,20 +722,9 @@ func (g *game) initLevelStickers() {
 	rng := rand.New(rand.NewSource(int64(7919 + g.level*313 + g.score*17)))
 	g.stickers = make([]stickerState, len(props))
 
-	// Pick one propObject in the first 70% of the level as this level's special golden 2-letter object.
-	goldenCandidates := make([]int, 0, 16)
-	for i, p := range props {
-		if p.kind == propObject && p.x >= 900 && p.x <= 6200 {
-			goldenCandidates = append(goldenCandidates, i)
-		}
-	}
-	goldenIdx := -1
-	if len(goldenCandidates) > 0 {
-		goldenIdx = goldenCandidates[rng.Intn(len(goldenCandidates))]
-	}
-
 	for i := range props {
 		// Flip up between 1/3 (426) and 2/3 (853) of the way across the 1280px screen.
+		// Golden 2-key objects start disabled and unlock each time the player hits a rooster.
 		triggerX := float64(worldW)/3.0 + rng.Float64()*(float64(worldW)/3.0)
 		c1 := byte('A' + rng.Intn(26))
 		c2 := byte('A' + rng.Intn(26))
@@ -693,10 +733,48 @@ func (g *game) initLevelStickers() {
 		}
 		g.stickers[i] = stickerState{
 			flipTriggerX: triggerX,
-			isGolden:     i == goldenIdx,
 			combo:        [2]byte{c1, c2},
 		}
 	}
+}
+
+// enableNextGoldenSticker unlocks the next upcoming unflipped object as a glowing 2-letter golden key.
+func (g *game) enableNextGoldenSticker() bool {
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		return false
+	}
+	bestIdx := -1
+	bestX := math.MaxFloat64
+	fallbackIdx := -1
+	for i, p := range props {
+		st := &g.stickers[i]
+		if p.kind != propObject || st.isGolden || st.knocked {
+			continue
+		}
+		if fallbackIdx < 0 {
+			fallbackIdx = i
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if !st.flipped && sx > 260 && sx < bestX {
+			bestX = sx
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		bestIdx = fallbackIdx
+	}
+	if bestIdx < 0 {
+		return false
+	}
+	g.stickers[bestIdx].isGolden = true
+	g.stickers[bestIdx].comboHit = 0
+	g.roundGoldenUnlocked++
+	return true
 }
 
 func (g *game) updateStickers() {
@@ -787,8 +865,8 @@ func (g *game) tryShootSticker(ch byte) bool {
 		st.knockVY = -520
 		st.knockSpin = 11.5
 		g.roundGolden = true
-		pCopy := p
-		g.roundGoldenProp = &pCopy
+		g.roundGoldenCount++
+		g.roundGoldenProps = append(g.roundGoldenProps, p)
 		g.events = append(g.events, "ping_gold")
 		return true
 	}

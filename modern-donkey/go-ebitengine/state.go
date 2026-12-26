@@ -100,12 +100,14 @@ type game struct {
 	roundSigns        int
 	roundPeople       int
 	roundObjects      int
-	roundGolden       bool
-	roundSignProps    []sceneProp
-	roundPeopleProps  []sceneProp
-	roundObjectProps  []sceneProp
-	roundGoldenProp   *sceneProp
-	roundRoosterPts   int
+	roundGolden         bool
+	roundGoldenCount    int
+	roundGoldenUnlocked int
+	roundSignProps      []sceneProp
+	roundPeopleProps    []sceneProp
+	roundObjectProps    []sceneProp
+	roundGoldenProps    []sceneProp
+	roundRoosterPts     int
 	roundRoosterCount int
 	roundBonusApplied bool
 	tallyTicks        int
@@ -186,10 +188,12 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundPeople = 0
 	g.roundObjects = 0
 	g.roundGolden = false
+	g.roundGoldenCount = 0
+	g.roundGoldenUnlocked = 0
 	g.roundSignProps = g.roundSignProps[:0]
 	g.roundPeopleProps = g.roundPeopleProps[:0]
 	g.roundObjectProps = g.roundObjectProps[:0]
-	g.roundGoldenProp = nil
+	g.roundGoldenProps = g.roundGoldenProps[:0]
 	g.roundRoosterPts = 0
 	g.roundRoosterCount = 0
 	g.roundBonusApplied = false

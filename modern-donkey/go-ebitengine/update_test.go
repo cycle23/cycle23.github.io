@@ -141,7 +141,31 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 
 	g := newPlayingGame()
 	props := worldParallax.props[0]
-	// Find one normal sign and the golden 2-letter object.
+	// Verify visually-checked character/face sticker (l1_fg_03) is classified as NATURE (propPerson), not propObject.
+	foundFace := false
+	for _, p := range props {
+		if p.spriteName == "l1_fg_03" {
+			foundFace = true
+			if p.kind != propPerson {
+				t.Fatalf("expected l1_fg_03 (kid face) to be classified as propPerson (NATURE), got %v", p.kind)
+			}
+		}
+	}
+	if !foundFace {
+		t.Fatalf("expected l1_fg_03 in L1 props")
+	}
+
+	// Golden 2-key objects start disabled until a rooster is hit.
+	for i := range g.stickers {
+		if g.stickers[i].isGolden {
+			t.Fatalf("expected no golden objects enabled before first rooster hit (idx=%d)", i)
+		}
+	}
+	if !g.enableNextGoldenSticker() {
+		t.Fatalf("expected enableNextGoldenSticker to unlock a golden object")
+	}
+
+	// Find one normal sign and the newly unlocked golden 2-letter object.
 	signIdx, goldIdx := -1, -1
 	for i, p := range props {
 		if p.kind == propSign && signIdx < 0 {
@@ -201,14 +225,14 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 	if !g.tryShootSticker(c2) {
 		t.Fatalf("expected golden second letter %q to complete combo", c2)
 	}
-	if !g.stickers[goldIdx].knocked || !g.roundGolden || g.roundGoldenProp == nil {
-		t.Fatalf("expected golden knocked=true roundGolden=true prop!=nil, got knocked=%v gold=%v prop=%v", g.stickers[goldIdx].knocked, g.roundGolden, g.roundGoldenProp)
+	if !g.stickers[goldIdx].knocked || !g.roundGolden || g.roundGoldenCount != 1 || len(g.roundGoldenProps) != 1 {
+		t.Fatalf("expected golden knocked=true count=1 len=1, got knocked=%v count=%d len=%d", g.stickers[goldIdx].knocked, g.roundGoldenCount, len(g.roundGoldenProps))
 	}
 	if len(g.events) == 0 || g.events[0] != "ping_gold" {
 		t.Fatalf("expected ping_gold event, got %v", g.events)
 	}
 
-	// Verify tally scoring & idempotency: 1 sign (1) + 0 people (0) + 0 objects (0) + golden (5) = 6.
+	// Verify tally scoring & idempotency: 1 sign (1) + 0 nature (0) + 0 objects (0) + 1 golden (5) = 6.
 	bonus := g.applyRoundStickerScore()
 	if bonus != 6 || g.score != 6 {
 		t.Fatalf("expected bonus=6 score=6, got bonus=%d score=%d", bonus, g.score)

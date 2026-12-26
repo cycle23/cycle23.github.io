@@ -563,7 +563,7 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 		clr   color.Color
 	}{
 		{"SIGNS", g.roundSigns, creamColor},
-		{"PEOPLE", g.roundPeople, creamColor},
+		{"NATURE", g.roundPeople, creamColor},
 		{"OBJECTS", g.roundObjects, creamColor},
 	}
 	for i, r := range rows {
@@ -571,14 +571,16 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 		msg := fmt.Sprintf("%-7s %2d (+%d)", r.label, r.count, collectionPoints(r.count))
 		drawCenteredText(screen, face, msg, float64(x0+w/2), ry, r.clr)
 	}
-	// Dedicated golden 2-letter object row.
+	// Dedicated golden 2-letter object row (unlocked by hitting roosters).
 	gy := float64(y0) + 74
-	goldStr := "GOLD 2-KEY: 0/1"
+	goldStr := "GOLD: HIT ROOSTER"
 	goldClr := color.Color(color.RGBA{235, 200, 80, 220})
-	if g.roundGolden {
-		goldStr = "★ GOLD: 1/1 (+5)"
-		goldClr = color.RGBA{255, 238, 88, 255}
-		vector.DrawFilledRect(screen, x0+4, y0+63, w-8, 22, color.RGBA{92, 72, 14, 190}, false)
+	if g.roundGoldenUnlocked > 0 {
+		goldStr = fmt.Sprintf("★ GOLD: %d/%d (+%d)", g.roundGoldenCount, g.roundGoldenUnlocked, g.roundGoldenCount*5)
+		if g.roundGoldenCount > 0 {
+			goldClr = color.RGBA{255, 238, 88, 255}
+			vector.DrawFilledRect(screen, x0+4, y0+63, w-8, 22, color.RGBA{92, 72, 14, 190}, false)
+		}
 	}
 	drawCenteredText(screen, face, goldStr, float64(x0+w/2), gy, goldClr)
 }
@@ -809,8 +811,8 @@ func (g *game) drawMiniSticker(screen *ebiten.Image, row int, idx int, cx, cy, p
 		vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(10*popScale), creamColor, true)
 	case 3: // Golden 2-letter object sprite with yellow glow
 		vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(18*popScale), color.RGBA{255, 224, 48, 120}, true)
-		if g.roundGoldenProp != nil {
-			name := g.roundGoldenProp.spriteName
+		if idx < len(g.roundGoldenProps) {
+			name := g.roundGoldenProps[idx].spriteName
 			var img *ebiten.Image
 			if layers != nil && layers.props != nil {
 				img = layers.props[name]
@@ -888,13 +890,19 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	signPts := collectionPoints(g.roundSigns)
 	peoplePts := collectionPoints(g.roundPeople)
 	objPts := collectionPoints(g.roundObjects)
-	goldQty := 0
-	goldPts := 0
-	if g.roundGolden {
-		goldQty = 1
-		goldPts = 5
-	}
+	goldQty := g.roundGoldenCount
+	goldPts := goldQty * 5
 	roundTotal := g.roundRoosterPts + signPts + peoplePts + objPts + goldPts
+
+	lv := (g.level - 1) % len(levelPalettes)
+	if lv < 0 {
+		lv = 0
+	}
+	maxSigns, maxNature, maxObjects := levelCategoryCounts(lv)
+	goldSub := "HIT ROOSTER TO UNLOCK"
+	if g.roundGoldenUnlocked > 0 {
+		goldSub = fmt.Sprintf("OF %d (MAX %d)", g.roundGoldenUnlocked, g.roundGoldenUnlocked*5)
+	}
 
 	type tallyRow struct {
 		icon   string
@@ -906,10 +914,10 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		clr    color.Color
 	}
 	rows := []tallyRow{
-		{"sign", "SIGNS", "1•3•6•10...", g.roundSigns, signPts, false, creamColor},
-		{"person", "PEOPLE", "1•3•6•10...", g.roundPeople, peoplePts, false, creamColor},
-		{"object", "OBJECTS", "1•3•6•10...", g.roundObjects, objPts, false, creamColor},
-		{"gold", "GOLD 2-KEY", "BONUS +5", goldQty, goldPts, true, roosterYellow},
+		{"sign", "SIGNS", fmt.Sprintf("OF %d (MAX %d)", maxSigns, collectionPoints(maxSigns)), g.roundSigns, signPts, false, creamColor},
+		{"person", "NATURE", fmt.Sprintf("OF %d (MAX %d)", maxNature, collectionPoints(maxNature)), g.roundPeople, peoplePts, false, creamColor},
+		{"object", "OBJECTS", fmt.Sprintf("OF %d (MAX %d)", maxObjects, collectionPoints(maxObjects)), g.roundObjects, objPts, false, creamColor},
+		{"gold", "GOLD 2-KEY", goldSub, goldQty, goldPts, true, roosterYellow},
 		{"rooster", "ROOSTERS", "5× STREAK!", g.roundRoosterCount, g.roundRoosterPts, false, color.RGBA{168, 232, 168, 255}},
 	}
 
@@ -934,9 +942,7 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		if i < 3 {
 			shownPts = collectionPoints(revealed)
 		} else if i == 3 {
-			if revealed > 0 {
-				shownPts = 5
-			}
+			shownPts = revealed * 5
 		} else if r.qty > 0 {
 			shownPts = int(math.Round(float64(r.pts) * float64(revealed) / float64(r.qty)))
 		}
@@ -963,28 +969,29 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 		drawCenteredText(screen, subFace, r.label, float64(x0)+166, ry-7, r.clr)
 		drawCenteredText(screen, lblFace, r.sub, float64(x0)+166, ry+14, color.RGBA{204, 198, 178, 200})
 
-		// Collected sticker parade tray inside the row.
+		// Collected sticker parade tray: shrinks miniatures proportionally once > 7 so every sticker fits.
 		const trayX0 = float64(x0) + 272
 		const trayW = 280.0
 		vector.DrawFilledRect(screen, float32(trayX0), float32(ry)-20, float32(trayW), 40, color.RGBA{22, 28, 26, 170}, false)
-		maxShow := 7
-		showN := revealed
-		if showN > maxShow {
-			showN = maxShow
+		stepX := 36.0
+		fitScale := 1.0
+		if revealed > 7 {
+			stepX = (trayW - 18.0) / float64(revealed)
+			fitScale = math.Min(1.0, math.Max(0.30, stepX/32.0))
 		}
-		for k := 0; k < showN; k++ {
-			sx := trayX0 + 22 + float64(k)*36
-			popScale := 1.0
+		for k := 0; k < revealed; k++ {
+			sx := trayX0 + 18 + float64(k)*stepX
+			if revealed > 7 {
+				sx = trayX0 + 9 + stepX*(float64(k)+0.5)
+			}
+			popScale := fitScale
 			if rowActive && k == revealed-1 {
 				local := g.tallyRowTicks - revealed*9
 				if local < 6 {
-					popScale = 1.26 - float64(local)*0.04
+					popScale = fitScale * (1.26 - float64(local)*0.04)
 				}
 			}
 			g.drawMiniSticker(screen, i, k, sx, ry, popScale)
-		}
-		if revealed > maxShow {
-			drawPillBadge(screen, lblFace, fmt.Sprintf("+%d", revealed-maxShow), trayX0+trayW-22, ry, roosterYellow, inkColor)
 		}
 
 		topC, botC := darkTop, darkBot
