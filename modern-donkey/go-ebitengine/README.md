@@ -15,7 +15,7 @@ go build .        # produce standalone executable
 * `Enter` — Start / restart on title or game over
 * `M` — Toggle audio mute (music + SFX + voice)
 * `N` — Cheat key: skip directly to the next level (cycles across all 7 song-themed levels)
-* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = interpolated original photo donkey + smooth goat & rooster + 10-layer painted scenes; `Sticker` → `Original` → `Smooth`)
+* `G` / `Shift+G` — Cycle graphics pack forward/backward (starts on **`Smooth`** = cartoon donkey on L1–L6, smooth original photo donkey on final L7 `Original`, smooth goat & rooster + 10-layer painted scenes; `Sticker` → `Original` → `Smooth`)
 
 > Music, ambience, and per-level neural voiceovers are automatically paired per level (no manual `[B]`/`[S]`/`[V]` sound toggles in the current build).
 
@@ -35,7 +35,7 @@ Each level pairs its own music track, AudioGen ambient bed, **distinct neural vo
 | **L7** | `0.78×` | `assets/layers/l{fileID}_L7_near_{a,b}.png` | `32.0 s` | Near roadside grass, wildflowers & low walls (`y=556`, monotonic solid opacity) |
 | **L8** | `1.00×` | `assets/layers/l{fileID}_L8_path_{a,b}.png` | `30.0 s` | Flat overhead gouache road + undulating turf verges (`y = 632..720`, top `10 px` feathered) |
 | **L9** | `0.96×` | `assets/props/*.png` (196 unique stickers) + Go-rendered signs | `41.7 s` | **Zero repeats per level:** 28 unique foreground stickers + 12 unique tilted (`±7°`) multi-font wooden signs (`40` items/level, lazy-loaded per level) |
-| **L10** | gameplay | `render.go` | — | Smooth original donkey, goat, rooster + atmospheric particles + scoreboard, clock dial & countdown |
+| **L10** | gameplay | `render.go` | — | Cartoon donkey (L1–L6) / smooth original donkey (L7 finale), goat, rooster + atmospheric particles + scoreboard, clock dial & countdown |
 
 Layers L3–L8 and the 173 new Layer 9 stickers are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`); L2's 6 cloud sets are rendered via Antigravity **`image-generator`** (**Nano Banana**); and the 112 per-level voice clips (`assets/audio/lvlvo/*.ogg`) are synthesized with 7 distinct **`edge-tts`** neural voices (`Roger`, `Aria`, `Guy`, `Ryan`, `Davis`, `Conrad`, `Brian`) with per-level EQ/FX and `ffmpeg loudnorm`. L3–L7 enforce monotonic solid opacity below each column's skyline (`0%` interior holes, `0%` bottom gaps, `<= 3.5%` semi-transparent edge anti-aliasing), verified by `TestTenLayerAssetsDecodeAndSizes`.
 

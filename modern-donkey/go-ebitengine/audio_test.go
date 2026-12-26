@@ -244,3 +244,30 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		t.Fatalf("expected wrap to Sticker, got %s", ga.artLabel())
 	}
 }
+
+func TestSmoothDonkeySwitchesOnFinalLevel(t *testing.T) {
+	cartoonDash := loadEmbeddedPNG("assets/donkey-dash.png")
+	smoothDash := loadEmbeddedPNG("assets/smooth/donkey-dash.png")
+	ga := &gameAssets{
+		packIdx:          0,
+		smoothDonkeyDash: smoothDash,
+		themes:           make([]levelTheme, 7),
+		packs: []artPack{
+			{label: "Smooth", pinkieDash: cartoonDash},
+		},
+	}
+	for lv := 1; lv <= 6; lv++ {
+		ga.setLevelTheme(lv)
+		if ga.pinkieDash != cartoonDash {
+			t.Fatalf("level %d expected cartoon donkey, got smooth original", lv)
+		}
+	}
+	ga.setLevelTheme(7)
+	if ga.pinkieDash != smoothDash {
+		t.Fatalf("final level 7 expected smooth original donkey")
+	}
+	ga.setLevelTheme(8)
+	if ga.pinkieDash != cartoonDash {
+		t.Fatalf("wrapped level 8 (L1) expected cartoon donkey")
+	}
+}

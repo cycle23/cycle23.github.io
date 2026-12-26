@@ -58,21 +58,24 @@ type levelLayerSet struct {
 }
 
 type gameAssets struct {
-	packs      []artPack
-	themes     []levelTheme
-	layerCache [7]*levelLayerSet
-	props      map[string]*ebiten.Image
-	packIdx    int
-	levelIdx   int
-	clouds     *ebiten.Image
-	groundMap  *ebiten.Image
-	logo       *ebiten.Image
-	coin       *ebiten.Image
-	hater      *ebiten.Image
-	pinkieDash *ebiten.Image
-	pinkieJump *ebiten.Image
-	pinkieOops *ebiten.Image
-	scoreboard *ebiten.Image
+	packs            []artPack
+	themes           []levelTheme
+	layerCache       [7]*levelLayerSet
+	props            map[string]*ebiten.Image
+	smoothDonkeyDash *ebiten.Image
+	smoothDonkeyJump *ebiten.Image
+	smoothDonkeyOops *ebiten.Image
+	packIdx          int
+	levelIdx         int
+	clouds           *ebiten.Image
+	groundMap        *ebiten.Image
+	logo             *ebiten.Image
+	coin             *ebiten.Image
+	hater            *ebiten.Image
+	pinkieDash       *ebiten.Image
+	pinkieJump       *ebiten.Image
+	pinkieOops       *ebiten.Image
+	scoreboard       *ebiten.Image
 }
 
 func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
@@ -140,6 +143,18 @@ func (a *gameAssets) applyPack() {
 	a.pinkieDash = p.pinkieDash
 	a.pinkieJump = p.pinkieJump
 	a.pinkieOops = p.pinkieOops
+	// Under Smooth pack, use cartoon donkey on L1-L6 and switch to smooth original photo donkey on final L7 (Original).
+	if p.label == "Smooth" && len(a.themes) > 0 && a.levelIdx == len(a.themes)-1 {
+		if a.smoothDonkeyDash != nil {
+			a.pinkieDash = a.smoothDonkeyDash
+		}
+		if a.smoothDonkeyJump != nil {
+			a.pinkieJump = a.smoothDonkeyJump
+		}
+		if a.smoothDonkeyOops != nil {
+			a.pinkieOops = a.smoothDonkeyOops
+		}
+	}
 	a.scoreboard = p.scoreboard
 }
 
@@ -235,8 +250,11 @@ func loadAssets() *gameAssets {
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 
 	ga := &gameAssets{
-		packIdx: 2, // Default to Smooth (interpolated original photo donkey + smooth goat & rooster + 10-layer scenes).
-		props:   nil,
+		packIdx:          2, // Default to Smooth (cartoon donkey on L1-L6, smooth original photo donkey on final L7 Original).
+		props:            nil,
+		smoothDonkeyDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
+		smoothDonkeyJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
+		smoothDonkeyOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
 		themes: []levelTheme{
 			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},                                       // L1: Folk
 			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
@@ -279,9 +297,9 @@ func loadAssets() *gameAssets {
 				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/smooth/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),
-				pinkieDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
-				pinkieJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
-				pinkieOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
+				pinkieDash: stickerDash,
+				pinkieJump: stickerJump,
+				pinkieOops: stickerOops,
 				scoreboard: scoreboard,
 			},
 		},
