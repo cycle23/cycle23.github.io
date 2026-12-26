@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"math/rand"
@@ -284,6 +285,58 @@ func drawTiledStage(screen, img *ebiten.Image, offset, y, ox, oy, shadowDX, shad
 	}
 }
 
+// drawTiledStageClustered splits a parallax strip into nClusters natural-proportion stage flats
+// (scaled by scaleX to undo horizontal stretch) separated by open gapPx spaces so rear layers peek through.
+func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX float64, nClusters int, gapPx, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+	if img == nil || nClusters <= 0 {
+		return
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	srcClusterW := w / nClusters
+	if srcClusterW <= 0 {
+		return
+	}
+	drawClusterW := float64(srcClusterW) * scaleX
+	slotW := drawClusterW + gapPx
+	span := slotW * float64(nClusters)
+	if span <= 0 {
+		return
+	}
+	shift := math.Mod(math.Mod(offset, span)+span, span)
+
+	for base := -shift; base < worldW+span; base += span {
+		for i := 0; i < nClusters; i++ {
+			dx := base + float64(i)*slotW
+			if dx+drawClusterW < -24 || dx > worldW+24 {
+				continue
+			}
+			x0 := b.Min.X + i*srcClusterW
+			x1 := x0 + srcClusterW
+			if i == nClusters-1 {
+				x1 = b.Max.X
+			}
+			sub := img.SubImage(image.Rect(x0, b.Min.Y, x1, b.Max.Y)).(*ebiten.Image)
+			if shadowAlpha > 0 {
+				sop := &ebiten.DrawImageOptions{}
+				sop.Filter = ebiten.FilterLinear
+				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+				sop.GeoM.Scale(scaleX, 1.0)
+				sop.GeoM.Translate(dx+ox+shadowDX, y+oy+shadowDY)
+				screen.DrawImage(sub, sop)
+			}
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.GeoM.Scale(scaleX, 1.0)
+			op.GeoM.Translate(dx+ox, y+oy)
+			screen.DrawImage(sub, op)
+		}
+	}
+}
+
 func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha float32) {
 	if img == nil {
 		return
@@ -508,12 +561,12 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, ox, oy, -5, 8, 0.18)
 		// Layer 3 (0.12x): Far painted mountains/mesas/skyline with soft stage-flat shadow.
 		drawTiledStage(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, ox, oy, -4, -6, 0.22)
-		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops with stage-flat shadow.
-		drawTiledStage(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, ox, oy, -5, -7, 0.28)
-		// Layer 5 (0.38x): Midground full-sized painted buildings & terrain with crisp stage-flat shadow.
-		drawTiledStage(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, ox, oy, -6, -8, 0.34)
-		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches & gardens with stage-flat shadow.
-		drawTiledStage(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, ox, oy, -7, -9, 0.38)
+		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — clustered stage flats with open sky gaps.
+		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.80, 3, 240, ox, oy, -5, -7, 0.28)
+		// Layer 5 (0.38x): Midground full-sized painted buildings — natural proportions with open vista gaps.
+		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.74, 4, 280, ox, oy, -6, -8, 0.34)
+		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — clustered flats letting L4/L5 breathe.
+		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.74, 5, 320, ox, oy, -7, -9, 0.38)
 		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
 		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
 		// Layer 8 (1.00x): Seamless painted themed path strip aligned under groundY = 673.
