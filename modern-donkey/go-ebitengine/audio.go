@@ -3,10 +3,11 @@ package main
 import (
 	"bytes"
 	"io"
+	"log"
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
-	"github.com/hajimehoshi/ebiten/v2/audio/mp3"
+	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
 )
 
 const sampleRate = 44100
@@ -19,18 +20,21 @@ type gameAudio struct {
 	gameover []byte
 }
 
-func loadMP3Bytes(path string) []byte {
+func loadVorbisBytes(path string) []byte {
 	f, err := os.Open(path)
 	if err != nil {
+		log.Printf("audio: open %s failed: %v", path, err)
 		return nil
 	}
 	defer f.Close()
-	stream, err := mp3.DecodeWithSampleRate(sampleRate, f)
+	stream, err := vorbis.DecodeWithSampleRate(sampleRate, f)
 	if err != nil {
+		log.Printf("audio: decode %s failed: %v", path, err)
 		return nil
 	}
 	data, err := io.ReadAll(stream)
 	if err != nil {
+		log.Printf("audio: read %s failed: %v", path, err)
 		return nil
 	}
 	return data
@@ -40,15 +44,17 @@ func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	ga := &gameAudio{
 		ctx:      ctx,
-		coin:     loadMP3Bytes(mediaPath("sound", "coin.mp3")),
-		jump:     loadMP3Bytes(mediaPath("sound", "jump.mp3")),
-		gameover: loadMP3Bytes(mediaPath("sound", "gameover.mp3")),
+		coin:     loadVorbisBytes(mediaPath("sound", "coin.ogg")),
+		jump:     loadVorbisBytes(mediaPath("sound", "jump.ogg")),
+		gameover: loadVorbisBytes(mediaPath("sound", "gameover.ogg")),
 	}
-	if musicBytes := loadMP3Bytes(mediaPath("music", "coldwet.mp3")); musicBytes != nil {
+	if musicBytes := loadVorbisBytes(mediaPath("music", "coldwet.ogg")); musicBytes != nil {
 		loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
 		if player, err := ctx.NewPlayer(loop); err == nil {
 			player.SetVolume(0.25)
 			ga.music = player
+		} else {
+			log.Printf("audio: music player failed: %v", err)
 		}
 	}
 	return ga
