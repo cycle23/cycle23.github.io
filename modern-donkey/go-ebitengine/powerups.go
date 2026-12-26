@@ -470,7 +470,12 @@ func (g *game) drawTallyBonuses(screen *ebiten.Image, ribbonX0, ribbonX1, ribbon
 		if g.life.got {
 			vector.DrawFilledCircle(screen, lc-5, ribbonCY-10, 2.5, color.RGBA{255, 255, 255, 220}, true)
 		}
-		drawCenteredText(screen, face, label, float64(lc), float64(ribbonCY)+19, creamColor)
+		lx := float64(lc)
+		if face != nil {
+			w, _ := text.Measure(label, face, 0)
+			lx = math.Max(lx, float64(ribbonX0)+8+w/2)
+		}
+		drawCenteredText(screen, face, label, lx, float64(ribbonCY)+19, creamColor)
 	}
 
 	n := g.pw.orbsSeen
@@ -497,7 +502,13 @@ func (g *game) drawTallyBonuses(screen *ebiten.Image, ribbonX0, ribbonX1, ribbon
 	if g.pw.orbsCaught > 0 {
 		label = fmt.Sprintf("POWER %d/%d · %d GOATS", g.pw.orbsCaught, n, g.pw.goatsBeaten)
 	}
-	drawCenteredText(screen, face, label, float64(right-float32(n-1)*step/2), float64(ribbonCY)+19, def.glow)
+	// Keep the label inside the ribbon: centre under the orbs, then clamp to the right edge.
+	lx := float64(right - float32(n-1)*step/2)
+	if face != nil {
+		w, _ := text.Measure(label, face, 0)
+		lx = math.Min(lx, float64(ribbonX1)-8-w/2)
+	}
+	drawCenteredText(screen, face, label, lx, float64(ribbonCY)+19, def.glow)
 }
 
 // drawPowerAura renders the active power around the donkey plus a countdown bar.

@@ -22,6 +22,14 @@ var (
 )
 
 func (g *game) Draw(screen *ebiten.Image) {
+	switch g.phase {
+	case phaseFinale:
+		g.drawFinale(screen)
+		return
+	case phaseTrophy:
+		g.drawTrophyRoom(screen)
+		return
+	}
 	ox, oy := g.shakeOffset()
 	g.drawBackground(screen, ox, oy)
 	g.drawCoin(screen, ox, oy)
@@ -849,6 +857,19 @@ func (g *game) tallyStickerKey(row, idx int) string {
 // drawTallySign draws a sign's actual board (same font, colours, and tilt as in-game) so its words
 // stay legible in the tally. Boards are cached per text since they are rebuilt every frame otherwise.
 func (g *game) drawTallySign(screen *ebiten.Image, p sceneProp, cx, cy, sc float64) {
+	board := g.signBoardImage(p)
+	b := board.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	op.GeoM.Scale(sc, sc)
+	op.GeoM.Rotate(p.angle * 0.6)
+	op.GeoM.Translate(cx, cy)
+	screen.DrawImage(board, op)
+}
+
+// signBoardImage returns (and caches) a sign's board image in its own font and colours.
+func (g *game) signBoardImage(p sceneProp) *ebiten.Image {
 	if g.signBoardCache == nil {
 		g.signBoardCache = map[string]*ebiten.Image{}
 	}
@@ -870,14 +891,7 @@ func (g *game) drawTallySign(screen *ebiten.Image, p sceneProp, cx, cy, sc float
 		drawCenteredText(board, face, p.text, float64(bw+4)/2, float64(bh+4)/2, st.fg)
 		g.signBoardCache[p.text] = board
 	}
-	b := board.Bounds()
-	op := &ebiten.DrawImageOptions{}
-	op.Filter = ebiten.FilterLinear
-	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
-	op.GeoM.Scale(sc, sc)
-	op.GeoM.Rotate(p.angle * 0.6)
-	op.GeoM.Translate(cx, cy)
-	screen.DrawImage(board, op)
+	return board
 }
 
 // drawMiniSticker draws a collected sticker in the tally tray. popT in [0,1] blends from the tray

@@ -169,8 +169,8 @@ func TestHitToGameOver(t *testing.T) {
 	for i := 0; i < transitionTick+5 && g.phase == phaseHit; i++ {
 		g.updateHit()
 	}
-	if g.phase != phaseGameOver || g.highScore != 7 {
-		t.Fatalf("expected phaseGameOver with highScore=7, got phase=%v high=%d", g.phase, g.highScore)
+	if g.phase != phaseFinale || g.finaleWon || g.highScore != 7 {
+		t.Fatalf("expected losing finale with highScore=7, got phase=%v won=%v high=%d", g.phase, g.finaleWon, g.highScore)
 	}
 }
 
@@ -572,6 +572,85 @@ func TestLifeTokenWeavesThroughLayers(t *testing.T) {
 	g.classicFlip = true
 	if g.lifeDepth() != lifeDepthFront {
 		t.Fatalf("classic mode should draw the heart in front")
+	}
+}
+
+func TestRunFinaleAndTrophyRoom(t *testing.T) {
+	g := newPlayingGame()
+	props := worldParallax.props[0]
+	var sign, nat sceneProp
+	for _, p := range props {
+		if p.kind == propSign && sign.text == "" {
+			sign = p
+		}
+		if p.kind == propPerson && nat.spriteName == "" {
+			nat = p
+		}
+	}
+	// Round 1: two of the same sign, one nature, 3 roosters, a power, and the 1UP.
+	g.roundSignProps = []sceneProp{sign, sign}
+	g.roundPeopleProps = []sceneProp{nat}
+	g.roundRoosterCount = 3
+	g.pw.orbsCaught = 1
+	g.life.got = true
+	g.commitRoundToRun()
+	g.commitRoundToRun() // idempotent per round
+	if len(g.run.signs) != 2 || len(g.run.nature) != 1 || g.run.roosters != 3 || len(g.run.powers) != 1 || g.run.hearts != 1 {
+		t.Fatalf("unexpected run totals: %+v", g.run)
+	}
+	// Next round keeps run totals and can commit again.
+	g.resetRound(false)
+	if len(g.run.signs) != 2 || g.run.committed {
+		t.Fatalf("run totals should persist across levels and reset the commit flag")
+	}
+
+	// Winning the final level opens the finale.
+	g.level = 7
+	g.phase = phaseLevelTally
+	g.tallyRow = 5
+	g.tallyTicks = 20
+	g.updateLevelTally(true)
+	if g.phase != phaseFinale || !g.finaleWon {
+		t.Fatalf("expected winning finale after final level, got phase=%v won=%v", g.phase, g.finaleWon)
+	}
+	if g.finaleTotal() != 2+1+3+1+1 {
+		t.Fatalf("expected 8 finale items, got %d", g.finaleTotal())
+	}
+	// First press finishes filling, second opens the trophy room.
+	for i := 0; i < 12; i++ {
+		g.updateFinale(false)
+	}
+	g.updateFinale(true)
+	if g.finaleTicks < finaleFillTicks || g.phase != phaseFinale {
+		t.Fatalf("first press should complete the fill")
+	}
+	g.updateFinale(true)
+	if g.phase != phaseTrophy {
+		t.Fatalf("second press should open the trophy room, got %v", g.phase)
+	}
+	// Distinct trophies: sign (x2), nature, power, heart, roosters (x3) = 5.
+	if len(g.trophies) != 5 {
+		t.Fatalf("expected 5 distinct trophies, got %d", len(g.trophies))
+	}
+	for _, tr := range g.trophies {
+		if tr.caption == "ROOSTERS" && tr.count != 3 {
+			t.Fatalf("rooster trophy should count 3, got %d", tr.count)
+		}
+	}
+	// Space skips through every trophy, then returns to the title.
+	for i := 0; i < 5*40 && !g.trophiesDone(); i++ {
+		g.updateTrophyRoom(true)
+	}
+	if !g.trophiesDone() {
+		t.Fatalf("expected to reach the end of the trophy room")
+	}
+	g.updateTrophyRoom(true)
+	if g.phase != phaseTitle {
+		t.Fatalf("expected title after trophy room, got %v", g.phase)
+	}
+
+	if c, r, cell := packGrid(12, 600, 300); c*r < 12 || cell <= 0 {
+		t.Fatalf("packGrid failed: %d x %d cell %.1f", c, r, cell)
 	}
 }
 
