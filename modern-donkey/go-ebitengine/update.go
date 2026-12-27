@@ -71,7 +71,7 @@ func (g *game) Update() error {
 	}
 	if g.exitConfirm {
 		if inpututil.IsKeyJustPressed(ebiten.KeyY) || exitConfirmButtonHit() == "yes" {
-			return ebiten.Termination
+			return exitGame()
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) || exitConfirmButtonHit() == "no" {
 			g.exitConfirm = false
