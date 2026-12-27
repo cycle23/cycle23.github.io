@@ -193,6 +193,7 @@ func newGame() *game {
 		coinAlpha:    1,
 		goatScale:    1,
 		achievements: loadAchievements(),
+		mobileMode:   isMobileBrowser(),
 	}
 }
 
