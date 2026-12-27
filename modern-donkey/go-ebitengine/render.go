@@ -93,12 +93,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawPowerAura(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
-	if g.controls().isMobile() {
-		// Always-available top-left [X] hold target to trigger exit confirmation.
-		vector.DrawFilledRect(screen, 10, 10, 34, 34, color.RGBA{20, 20, 28, 170}, false)
-		vector.StrokeLine(screen, 18, 18, 36, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
-		vector.StrokeLine(screen, 36, 18, 18, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
-	}
+	g.controls().drawOverlayChrome(g, screen)
 }
 
 func (g *game) Layout(int, int) (int, int) {
@@ -394,34 +389,6 @@ func (g *game) labelFace() *text.GoTextFace {
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
-	if g.controls().isMobile() {
-		// Top-right volume controls: row 1 [-][+], gap, row 2 wide [MUTE/UNMUTE].
-		for _, b := range [2]struct {
-			label string
-			x     float32
-		}{
-			{"-", float32(worldW - 148)},
-			{"+", float32(worldW - 76)},
-		} {
-			vector.DrawFilledRect(screen, b.x-2, 10, 68, 48, color.RGBA{255, 232, 120, 220}, false)
-			vector.DrawFilledRect(screen, b.x, 12, 64, 44, color.RGBA{28, 36, 56, 225}, false)
-			drawCenteredText(screen, g.labelFace(), b.label, float64(b.x+32), 34, color.White)
-		}
-		muteLbl := "MUTE"
-		if g.sound != nil && g.sound.muted {
-			muteLbl = "UNMUTE"
-		}
-		mx, my, mw, mh := float32(worldW-148), float32(66), float32(136), float32(40)
-		vector.DrawFilledRect(screen, mx-2, my-2, mw+4, mh+4, color.RGBA{255, 232, 120, 220}, false)
-		vector.DrawFilledRect(screen, mx, my, mw, mh, color.RGBA{28, 36, 56, 225}, false)
-		drawCenteredText(screen, g.labelFace(), muteLbl, float64(mx+mw/2), float64(my+mh/2), color.White)
-	}
-	if g.controls().isMobile() && (g.phase == phasePlaying || g.phase == phaseIntro) {
-		bx, by, bw, bh := float32(worldW-210), float32(worldH-68), float32(190), float32(52)
-		vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, color.RGBA{255, 232, 120, 230}, false)
-		vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{28, 36, 56, 225}, false)
-		drawCenteredText(screen, g.labelFace(), "SKIP LEVEL >>", float64(bx+bw/2), float64(by+bh/2), color.White)
-	}
 	type stat struct {
 		label string
 		value string
@@ -458,21 +425,11 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		drawPillBadge(screen, g.labelFace(), msg, worldW/2, 32, creamColor, inkColor)
 	}
 
-	volPct := int(math.Round(g.sound.masterVolume() * 100))
-	audioText := fmt.Sprintf("VOL %d%% [-/=/0]", volPct)
-	audioBg := creamColor
-	var audioFg color.Color = inkColor
-	if g.sound.isMuted() || volPct == 0 {
-		audioText = "MUTED [0]"
-		audioBg = terracottaColor
-		audioFg = color.White
-	}
 	var badgeFace *text.GoTextFace
 	if g.fonts != nil {
 		badgeFace = g.fonts.hudLabel
 	}
-	drawPillBadge(screen, badgeFace, audioText, worldW-108, 30, audioBg, audioFg)
-	drawPillBadge(screen, badgeFace, "[1] SKIP LVL", 94, worldH-24, creamColor, inkColor)
+	g.controls().drawHudChrome(g, screen, badgeFace)
 
 	// Top-left sticker collection card by type (+ dedicated golden object row).
 	if !g.classicFlip && (g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear) {

@@ -406,7 +406,7 @@ func (g *game) updateTrophyRoom(advance bool) {
 		return
 	}
 	g.trophyTicks++
-	if advance && g.trophyTicks < trophyShowTicks-20 {
+	if advance && g.trophyTicks >= 20 && g.trophyTicks < trophyShowTicks-20 {
 		// Skip ahead: jump into a short fade-out.
 		g.trophyTicks = trophyShowTicks - 20
 	}

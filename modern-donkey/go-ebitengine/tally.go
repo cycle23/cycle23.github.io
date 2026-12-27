@@ -579,11 +579,6 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 			pileCount[s]++
 		}
 		nSlots := len(pileCount)
-		if i == 0 && nSlots > 8 {
-			// Collapse large L7 badge/sticker counts into one neat icon + xN multiplier.
-			drawCenteredText(screen, lblFace, fmt.Sprintf("x%d", revealed), trayX0+84, ry, creamColor)
-			revealed = 1
-		}
 		fitScale := 1.0
 		var slotXs []float64
 		if i == 0 {

@@ -222,7 +222,6 @@ func (g *game) spawnGoatMelodyPhrase() {
 	durScale := [5]float64{0.62, 0.82, 1.02, 1.26, 1.50}
 	durTicks := [5]int{22, 34, 52, 84, 120}
 	melodyMidi := [15]int32{57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81}
-	bassMidi := [5]int32{38, 33, 36, 35, 31}
 	m := g.songMeasure % len(score)
 	g.songMeasure++
 	if m >= 40 && m <= 42 {
@@ -239,50 +238,99 @@ func (g *game) spawnGoatMelodyPhrase() {
 	} else if m >= 50 && m < 57 {
 		keyShift = +2
 	}
+	type chord struct{ bass, cello, viola int32 }
+	var prog [8]chord
+	switch {
+	case m >= 43 && m < 50:
+		prog = [8]chord{
+			{41, 56, 65}, {37, 53, 61}, {34, 53, 62}, {36, 52, 64},
+			{41, 53, 68}, {39, 55, 63}, {37, 56, 65}, {36, 55, 64},
+		}
+	case m >= 50 && m < 57:
+		prog = [8]chord{
+			{34, 53, 62}, {36, 55, 64}, {38, 57, 65}, {33, 55, 64},
+			{34, 58, 65}, {31, 55, 62}, {33, 52, 61}, {38, 57, 65},
+		}
+	default:
+		prog = [8]chord{
+			{38, 53, 62}, {34, 53, 62}, {31, 55, 62}, {33, 52, 61},
+			{41, 53, 65}, {36, 55, 64}, {31, 53, 62}, {33, 55, 61},
+		}
+	}
+	chd := prog[m%8]
+
+	leadCh := int32(0)
+	switch {
+	case m <= 3:
+		leadCh = 2 // Cello opening
+	case m <= 7:
+		leadCh = 1 // Viola answer
+	case m >= 18 && m <= 21:
+		leadCh = 2 // Violin rests; Cello carries build
+	case m >= 34 && m <= 37:
+		leadCh = 1 // Violin rests; Viola releases tension
+	case m >= 47 && m <= 51:
+		leadCh = 2 // Violin rests during reprise echoes
+	}
+
 	phrase := score[m]
 	for k, nt := range phrase {
 		if nt.step < 0 {
 			curX += durGap[nt.dur]
 			continue
 		}
-		ch := int32(0)
 		midi := melodyMidi[nt.step] + keyShift
-		if m <= 3 {
-			ch = 1
-			midi -= 5
-		} else if m <= 7 {
-			ch = 1
-		} else if nt.dur == 0 {
-			ch = 4
-		} else if m%2 == 1 && nt.step < 5 {
-			ch = 1
+		switch leadCh {
+		case 2:
+			midi -= 14
+		case 1:
+			midi -= 7
+			if midi > 72 {
+				midi -= 12
+			}
+		case 0:
+			if midi > 81 {
+				midi -= 12
+			}
 		}
-		if ch == 0 && ((m >= 8 && m <= 15) || (m >= 26 && m <= 33)) && nt.step >= 7 {
-			midi += 12
-		}
-		vel := int32(78)
+		vel := int32(82)
 		if nt.dur == 0 {
-			vel = 72
+			vel = 76
 		} else if nt.dur >= 3 {
 			vel = 96
 		}
 		g.extraGoats = append(g.extraGoats, entity{
 			x: curX, y: 637 - float64(nt.step)*32.0, vx: vx, scale: durScale[nt.dur],
-			ch: ch, midi: midi, vel: vel, dur: durTicks[nt.dur],
+			ch: leadCh, midi: midi, vel: vel, dur: durTicks[nt.dur],
 		})
 		if k%2 == 0 && m >= 16 && m < 56 {
-			bd := (m + k/2) % 5
-			bassShift := keyShift
-			if m >= 18 && m < 30 {
-				bassShift = -5
+			bassNote := chd.bass
+			if k%4 == 2 {
+				bassNote += 7
+				if bassNote > 50 {
+					bassNote -= 12
+				}
+			}
+			celloNote := chd.cello
+			if k%4 == 2 {
+				celloNote += 3
+				if m >= 26 && m <= 33 {
+					celloNote += 4
+				}
 			}
 			g.extraGoats = append(g.extraGoats, entity{
-				x: curX, y: 637 - float64(bd)*24.0, vx: vx, scale: durScale[3],
-				ch: 3, midi: bassMidi[bd] + bassShift, vel: 102, dur: durTicks[2],
+				x: curX, y: 637 - float64(m%8)*20.0, vx: vx, scale: durScale[3],
+				ch: 3, midi: bassNote, vel: 102, dur: durTicks[2],
 			})
 			g.extraGoats = append(g.extraGoats, entity{
-				x: curX, y: 637 - float64(bd+3)*24.0, vx: vx, scale: durScale[2],
-				ch: 2, midi: bassMidi[bd] + 12 + bassShift, vel: 94, dur: durTicks[2],
+				x: curX, y: 580 - float64(m%8)*20.0, vx: vx, scale: durScale[2],
+				ch: 2, midi: celloNote, vel: 92, dur: durTicks[2],
+			})
+		}
+		if ((m >= 4 && m <= 7) || (m >= 16 && m <= 25) || (m >= 34 && m <= 37) || (m >= 46 && m <= 52)) && k%2 == 1 {
+			g.extraGoats = append(g.extraGoats, entity{
+				x: curX, y: 520, vx: vx, scale: 0.6,
+				ch: 4, midi: chd.viola, vel: 86, dur: 28,
 			})
 		}
 		curX += durGap[nt.dur]

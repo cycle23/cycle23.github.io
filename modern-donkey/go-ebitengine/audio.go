@@ -1053,6 +1053,10 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "swirl_fadeout":
 			a.pendingSwirls = nil
 			a.swirlFading = true
+		case "rooster_tinkle_in":
+			a.playOneShot(buildTinkleSFX(true), 0.38)
+		case "rooster_tinkle_out":
+			a.playOneShot(buildTinkleSFX(false), 0.38)
 		case "one_up":
 			a.playOneShot(a.oneUpSFX, 0.60)
 		case "life_appear":
@@ -1284,6 +1288,36 @@ func buildSweepSFX(f0, f1, dur float64, style int) []byte {
 		lo, hi := byte(s), byte(s>>8)
 		off := i * 4
 		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+	}
+	return buf
+}
+
+func buildTinkleSFX(reverse bool) []byte {
+	// 4-note sparkling chime (~0.48s): ascending on warp out, descending (reverse) on warp back in.
+	notes := [4]float64{1046.5, 1318.5, 1568.0, 2093.0} // C6, E6, G6, C7
+	if reverse {
+		notes = [4]float64{2093.0, 1568.0, 1318.5, 1046.5}
+	}
+	const durSec = 0.48
+	total := int(float64(sampleRate) * durSec)
+	buf := make([]byte, total*4)
+	for i := 0; i < total; i++ {
+		t := float64(i) / float64(sampleRate)
+		var s float64
+		for k, f := range notes {
+			nt := t - float64(k)*0.07
+			if nt < 0 {
+				continue
+			}
+			env := math.Exp(-nt * 11.0)
+			if nt < 0.005 {
+				env *= nt / 0.005
+			}
+			s += (math.Sin(2*math.Pi*f*nt)*0.7 + math.Sin(4*math.Pi*f*nt)*0.3) * env
+		}
+		v := int16(math.Max(-1, math.Min(1, s*0.32)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
 	}
 	return buf
 }

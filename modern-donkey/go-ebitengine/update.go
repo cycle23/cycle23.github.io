@@ -799,6 +799,7 @@ func (g *game) updateCoin() {
 				}
 				// Spawn orbs immediately on flip so one is ready right away.
 				g.spawnPowerOrb()
+				g.events = append(g.events, "rooster_tinkle_in")
 				g.syncClassicMode()
 			} else if g.classicMinTicks <= 0 {
 				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat and fades swirls!
@@ -806,6 +807,7 @@ func (g *game) updateCoin() {
 				g.goatScale = math.Min(1.85, g.goatScale+0.16)
 				g.swirlIntensity = 0
 				g.events = append(g.events, "swirl_fadeout")
+				g.events = append(g.events, "rooster_tinkle_out")
 				g.syncClassicMode()
 			}
 		}

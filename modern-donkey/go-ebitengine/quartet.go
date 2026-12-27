@@ -65,10 +65,10 @@ func (s *quartetStream) Read(p []byte) (int, error) {
 	}
 	s.synth.Render(s.left, s.right)
 	for i := 0; i < frames; i++ {
-		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 2.2
-		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 2.2
-		l := int16(math.Max(-1, math.Min(1, lv)) * 32767)
-		r := int16(math.Max(-1, math.Min(1, rv)) * 32767)
+		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 2.9
+		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 2.9
+		l := int16(math.Tanh(lv) * 32767)
+		r := int16(math.Tanh(rv) * 32767)
 		binary.LittleEndian.PutUint16(p[i*4:], uint16(l))
 		binary.LittleEndian.PutUint16(p[i*4+2:], uint16(r))
 	}
@@ -103,7 +103,11 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 	}
 	pan := [5]int32{32, 54, 76, 98, 48}
 	for ch := int32(0); ch < 4; ch++ {
-		synth.ProcessMidiMessage(ch, 0xC0, 40+ch, 0)
+		prog := 40 + ch
+		if ch == 1 {
+			prog = 40 // avoid Patch 41's buzzy loop & 8.18Hz LFO
+		}
+		synth.ProcessMidiMessage(ch, 0xC0, prog, 0)
 		synth.ProcessMidiMessage(ch, 0xB0, 10, pan[ch])
 		synth.ProcessMidiMessage(ch, 0xB0, 91, reverb)
 	}
@@ -113,20 +117,20 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 
 	sr := &quartetStream{
 		synth:   synth,
-		eqBassL: newQPeakingEQ(110, 0.9, +3.5),
-		eqBassR: newQPeakingEQ(110, 0.9, +3.5),
-		eqCutL:  newQPeakingEQ(240, 1.0, -4.5),
-		eqCutR:  newQPeakingEQ(240, 1.0, -4.5),
-		eqWoodL: newQPeakingEQ(680, 1.1, +9.0),
-		eqWoodR: newQPeakingEQ(680, 1.1, +9.0),
-		eqAirL:  newQPeakingEQ(2400, 1.1, +3.5),
-		eqAirR:  newQPeakingEQ(2400, 1.1, +3.5),
+		eqBassL: newQPeakingEQ(120, 0.9, +2.5),
+		eqBassR: newQPeakingEQ(120, 0.9, +2.5),
+		eqCutL:  newQPeakingEQ(260, 1.0, +1.5),
+		eqCutR:  newQPeakingEQ(260, 1.0, +1.5),
+		eqWoodL: newQPeakingEQ(720, 1.2, -1.5),
+		eqWoodR: newQPeakingEQ(720, 1.2, -1.5),
+		eqAirL:  newQPeakingEQ(2400, 1.1, +1.2),
+		eqAirR:  newQPeakingEQ(2400, 1.1, +1.2),
 	}
 	p, err := ctx.NewPlayer(sr)
 	if err != nil {
 		return nil
 	}
-	p.SetBufferSize(40 * time.Millisecond)
+	p.SetBufferSize(140 * time.Millisecond)
 	return &quartetEngine{player: p, stream: sr}
 }
 
@@ -140,9 +144,14 @@ func (q *quartetEngine) tick() {
 		if q.lastMidi[ch] > 0 {
 			q.noteAge[ch]++
 			age := q.noteAge[ch]
-			if ch < 4 && age > 10 && age <= 95 {
-				expr := 112 - (age-10)*80/85
-				q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, int32(expr))
+			if ch < 4 {
+				if age <= 10 {
+					expr := 86 + age*26/10
+					q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, int32(expr))
+				} else if age > 18 && age <= 140 {
+					expr := 112 - (age-18)*28/122
+					q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, int32(expr))
+				}
 			}
 			if q.noteDur[ch] > 0 && age >= q.noteDur[ch] {
 				q.stream.synth.NoteOff(ch, q.lastMidi[ch])
