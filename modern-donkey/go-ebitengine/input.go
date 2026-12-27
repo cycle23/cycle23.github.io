@@ -80,6 +80,31 @@ func isJumpHeld() bool {
 		len(ebiten.TouchIDs()) > 0
 }
 
+func exitConfirmButtonHit() string {
+	by := float32(worldH/2) - 75
+	check := func(x, y int) string {
+		fx, fy := float32(x), float32(y)
+		if fy >= by+80 && fy <= by+128 {
+			if fx >= worldW/2-140 && fx <= worldW/2-20 {
+				return "yes"
+			}
+			if fx >= worldW/2+20 && fx <= worldW/2+140 {
+				return "no"
+			}
+		}
+		return ""
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if res := check(ebiten.TouchPosition(id)); res != "" {
+			return res
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		return check(ebiten.CursorPosition())
+	}
+	return ""
+}
+
 func isTopLeftExitHeld() bool {
 	inBox := func(x, y int) bool {
 		return x >= 6 && x <= 50 && y >= 6 && y <= 50

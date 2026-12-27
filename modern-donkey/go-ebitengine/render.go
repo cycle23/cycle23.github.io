@@ -33,8 +33,15 @@ func (g *game) Draw(screen *ebiten.Image) {
 			if g.fonts != nil {
 				titleF, lblF = g.fonts.subtitle, g.fonts.label
 			}
-			drawCenteredText(screen, titleF, "EXIT GAME?", worldW/2, float64(by)+52, roosterYellow)
-			drawCenteredText(screen, lblF, "Y: YES, EXIT   -   N / ESC: CANCEL", worldW/2, float64(by)+104, creamColor)
+			drawCenteredText(screen, titleF, "EXIT GAME?", worldW/2, float64(by)+42, roosterYellow)
+			yx, yy, yw, yh := float32(worldW/2-140), by+80, float32(120), float32(48)
+			nx, ny, nw, nh := float32(worldW/2+20), by+80, float32(120), float32(48)
+			vector.DrawFilledRect(screen, yx, yy, yw, yh, color.RGBA{168, 48, 52, 240}, false)
+			vector.StrokeRect(screen, yx, yy, yw, yh, 2, roosterYellow, false)
+			drawCenteredText(screen, lblF, "YES", float64(yx+yw/2), float64(yy+yh/2), color.White)
+			vector.DrawFilledRect(screen, nx, ny, nw, nh, color.RGBA{46, 62, 82, 240}, false)
+			vector.StrokeRect(screen, nx, ny, nw, nh, 2, creamColor, false)
+			drawCenteredText(screen, lblF, "NO", float64(nx+nw/2), float64(ny+nh/2), color.White)
 		}
 	}()
 	switch g.phase {

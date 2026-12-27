@@ -52,13 +52,10 @@ func (g *game) Update() error {
 		g.exitConfirm = !g.exitConfirm
 	}
 	if g.exitConfirm {
-		if inpututil.IsKeyJustPressed(ebiten.KeyY) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyY) || exitConfirmButtonHit() == "yes" {
 			return ebiten.Termination
 		}
-		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-			g.exitConfirm = false
-		}
-		if isAnyTapOrStartPressed(false) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) || exitConfirmButtonHit() == "no" {
 			g.exitConfirm = false
 		}
 		return nil
