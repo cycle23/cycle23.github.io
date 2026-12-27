@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mobile WASM Test</title></head>
+<body style="margin:0;background:#0d1117;overflow:hidden">
+<script src="wasm_exec.js"></script>
+<script>
+const go = new Go();
+WebAssembly.instantiateStreaming(fetch("app.wasm?v=" + Date.now()), go.importObject).then(r => go.run(r.instance));
+</script>
+</body>
+</html>
