@@ -341,7 +341,11 @@ func (g *game) defeatGoat(idx int) {
 	g.pw.fx = append(g.pw.fx, f)
 	g.pw.goatsBeaten++
 	g.run.beatenGoats = append(g.run.beatenGoats, kind)
-	g.roundGoatPts += 25
+	if g.isFinalLevel() {
+		g.roundGoatPts++
+	} else {
+		g.roundGoatPts += 25
+	}
 	if g.isFinalLevel() {
 		if idx >= 0 && idx < len(g.extraGoats) && g.extraGoats[idx].midi > 0 && g.classicFlip && g.sound != nil && g.sound.quartet != nil {
 			eg := g.extraGoats[idx]
