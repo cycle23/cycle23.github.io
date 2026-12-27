@@ -304,6 +304,14 @@ func (g *game) drawLifeTokenBody(screen *ebiten.Image, depth int, ox, oy float64
 		if depth != lifeDepthFront && g.fonts != nil && g.fonts.hudLabel != nil {
 			face = g.fonts.hudLabel
 		}
+		if g.mobileMode {
+			clr := color.RGBA{255, 236, 120, uint8(255 * dalpha)}
+			if lt.hit > 0 {
+				clr = color.RGBA{112, 236, 128, uint8(255 * dalpha)}
+			}
+			drawCenteredText(screen, face, "3x", float64(bx+bw/2), float64(by+bh/2), clr)
+			return
+		}
 		for i := 0; i < 3; i++ {
 			clr := color.RGBA{255, 236, 120, uint8(255 * dalpha)}
 			if i < lt.hit {

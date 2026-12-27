@@ -1034,8 +1034,20 @@ func (g *game) drawStickerTargetBadge(screen *ebiten.Image, cx, cy float64, st *
 		if st.comboHit >= 1 {
 			c1Clr = color.RGBA{112, 230, 128, 255}
 		}
+		if g.mobileMode {
+			label := "2x"
+			clr := color.Color(color.RGBA{255, 232, 72, 255})
+			if st.comboHit >= 1 {
+				clr = color.RGBA{112, 230, 128, 255}
+			}
+			drawCenteredText(screen, face, label, cx, cy, clr)
+			return
+		}
 		drawCenteredText(screen, face, string(st.combo[0]), cx-13, cy, c1Clr)
 		drawCenteredText(screen, face, string(st.combo[1]), cx+13, cy, c2Clr)
+		return
+	}
+	if g.mobileMode {
 		return
 	}
 	r := float32(17)

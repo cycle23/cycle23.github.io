@@ -24,6 +24,20 @@ func (g *game) Update() error {
 				}
 			}
 		}
+		if g.mobileMode {
+			for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+				tx, ty := ebiten.TouchPosition(id)
+				if !g.tryTapTarget(tx, ty) {
+					jumpPressed = true
+				}
+			}
+			if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+				tx, ty := ebiten.CursorPosition()
+				if g.tryTapTarget(tx, ty) {
+					jumpPressed = false
+				}
+			}
+		}
 	}
 
 	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
@@ -204,7 +218,46 @@ func isJumpJustPressed() bool {
 func isJumpHeld() bool {
 	return ebiten.IsKeyPressed(ebiten.KeySpace) ||
 		ebiten.IsKeyPressed(ebiten.KeyArrowUp) ||
-		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) ||
+		len(ebiten.TouchIDs()) > 0
+}
+
+func (g *game) tryTapTarget(tx, ty int) bool {
+	if g.life.active && g.life.hit < 3 {
+		if math.Abs(float64(tx)-g.life.x) <= 65 && math.Abs(float64(ty)-g.life.y) <= 65 {
+			if g.tryShootLifeToken(g.life.combo[g.life.hit]) {
+				return true
+			}
+		}
+	}
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		return false
+	}
+	for i, p := range props {
+		st := &g.stickers[i]
+		if !st.flipped || st.knocked {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if sx < -20 || sx > worldW+20 {
+			continue
+		}
+		if math.Abs(float64(tx)-sx) <= 65 && math.Abs(float64(ty)-(groundY-60)) <= 100 {
+			idx := 0
+			if st.isGolden && st.comboHit < 2 {
+				idx = st.comboHit
+			}
+			if g.tryShootSticker(st.combo[idx]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (g *game) applyRoundStickerScore() int {
