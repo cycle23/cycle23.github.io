@@ -634,15 +634,19 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
 		// Layer 3 (0.12x): Far painted mountains/mesas/skyline — 3 sculpted clusters with wide 300px vista gaps (y=280..572).
 		drawTiledStageClustered(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, 0.72, layer3FarScaleY, 3, 300, ox, oy, -4, -6, 0.22)
+		g.drawGoldenStickersAtDepth(screen, layers, 3, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 3, ox, oy)
 		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — taller Y-scale with open sky gaps.
 		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.48, 3, 240, ox, oy, -5, -7, 0.28)
+		g.drawGoldenStickersAtDepth(screen, layers, 4, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 4, ox, oy)
 		// Layer 5 (0.38x): Midground full-sized painted buildings — taller Y-scale so barns/doors feel upright.
 		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.70, 1.42, 4, 280, ox, oy, -6, -8, 0.34)
+		g.drawGoldenStickersAtDepth(screen, layers, 5, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 5, ox, oy)
 		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — taller Y-scale above L7.
 		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.70, 1.34, 5, 320, ox, oy, -7, -9, 0.38)
+		g.drawGoldenStickersAtDepth(screen, layers, 6, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 6, ox, oy)
 		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
 		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
@@ -667,7 +671,8 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		var st *stickerState
 		if i < len(g.stickers) {
 			st = &g.stickers[i]
-			if st.hidden {
+			if st.hidden || st.isGolden {
+				// Golden 2-letter stickers live in background depths 3-6, never front Layer 9.
 				continue
 			}
 		}
@@ -791,9 +796,81 @@ func (g *game) enableNextGoldenSticker() bool {
 		return false
 	}
 	g.stickers[bestIdx].isGolden = true
+	g.stickers[bestIdx].goldDepth = 3 + rand.Intn(4) // depths 3..6
+	g.stickers[bestIdx].flipTriggerX = float64(worldW) * 0.88 // flip right as it enters from the right
 	g.stickers[bestIdx].comboHit = 0
 	g.roundGoldenUnlocked++
 	return true
+}
+
+func goldDepthScale(depth int) (scale, baseY float64) {
+	switch depth {
+	case 3:
+		return 0.40, 345
+	case 4:
+		return 0.48, 375
+	case 5:
+		return 0.56, 405
+	default:
+		return 0.66, 435
+	}
+}
+
+func (g *game) drawGoldenStickersAtDepth(screen *ebiten.Image, layers *levelLayerSet, depth int, ox, oy float64) {
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	scMult, baseY := goldDepthScale(depth)
+	for i, p := range props {
+		if i >= len(g.stickers) {
+			break
+		}
+		st := &g.stickers[i]
+		if !st.isGolden || st.goldDepth != depth || st.hidden {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180 + ox
+		if sx < -240 || sx > worldW+240 {
+			continue
+		}
+		drawX, drawY := sx, baseY+oy
+		scaleY, rot := 1.0, 0.0
+		if st.knocked {
+			drawX += st.knockX
+			drawY += st.knockY
+			rot = st.knockRot
+			if drawY > worldH+260 {
+				continue
+			}
+		} else if st.flipped {
+			a := st.flipAnim
+			if a < 0.7 {
+				scaleY = 0.15 + (a/0.7)*0.97
+			} else {
+				scaleY = 1.12 - ((a-0.7)/0.3)*0.12
+			}
+			rot = 0.24 * math.Sin(float64(g.frames)*0.07+float64(i))
+		} else {
+			scaleY = 0.20
+		}
+		if st.flipped && !st.knocked {
+			pulse := float32(0.75 + 0.25*math.Sin(float64(g.frames)*0.22))
+			vector.DrawFilledCircle(screen, float32(drawX), float32(drawY-40*scMult), float32(46*scMult)*pulse, color.RGBA{255, 224, 48, 80}, true)
+		}
+		var img *ebiten.Image
+		if layers != nil && layers.props != nil {
+			img = layers.props[p.spriteName]
+		}
+		if img == nil && g.assets != nil && g.assets.props != nil {
+			img = g.assets.props[p.spriteName]
+		}
+		g.drawPropSpriteTransformed(screen, img, drawX, drawY, p.scale*scMult, scaleY, rot)
+		if st.flipped && !st.knocked && st.flipAnim >= 0.35 {
+			g.drawStickerTargetBadge(screen, drawX, drawY-88*scMult, st)
+		}
+	}
 }
 
 func (g *game) updateStickers() {
@@ -941,17 +1018,24 @@ func (g *game) tryShootSticker(ch byte) bool {
 func (g *game) drawStickerTargetBadge(screen *ebiten.Image, cx, cy float64, st *stickerState) {
 	face := g.labelFace()
 	if st.isGolden {
-		// Two-letter glowing yellow combo pill.
-		bw, bh := float32(68), float32(34)
+		// Medium two-letter glowing yellow pill; letters flash on >=33% of the time.
+		bw, bh := float32(58), float32(28)
 		x0, y0 := float32(cx)-bw/2, float32(cy)-bh/2
-		vector.DrawFilledRect(screen, x0-3, y0-3, bw+6, bh+6, color.RGBA{255, 224, 48, 220}, false)
-		vector.DrawFilledRect(screen, x0, y0, bw, bh, color.RGBA{36, 28, 12, 240}, false)
-		c1Clr := color.Color(color.RGBA{255, 232, 72, 255})
+		vector.DrawFilledRect(screen, x0-2, y0-2, bw+4, bh+4, color.RGBA{255, 224, 48, 210}, false)
+		vector.DrawFilledRect(screen, x0, y0, bw, bh, color.RGBA{28, 22, 10, 240}, false)
+		t := float64(g.frames) * stepSec
+		lit := math.Sin(t*4.0+st.flipTriggerX*0.03) > 0.0 || math.Sin(t*2.1+float64(st.goldDepth)*1.9) > 0.35
+		c1Clr := color.Color(color.RGBA{48, 40, 20, 255})
+		c2Clr := color.Color(color.RGBA{48, 40, 20, 255})
+		if lit {
+			c1Clr = color.RGBA{255, 232, 72, 255}
+			c2Clr = color.RGBA{255, 232, 72, 255}
+		}
 		if st.comboHit >= 1 {
 			c1Clr = color.RGBA{112, 230, 128, 255}
 		}
-		drawCenteredText(screen, face, string(st.combo[0]), cx-15, cy, c1Clr)
-		drawCenteredText(screen, face, string(st.combo[1]), cx+15, cy, color.RGBA{255, 232, 72, 255})
+		drawCenteredText(screen, face, string(st.combo[0]), cx-13, cy, c1Clr)
+		drawCenteredText(screen, face, string(st.combo[1]), cx+13, cy, c2Clr)
 		return
 	}
 	r := float32(17)

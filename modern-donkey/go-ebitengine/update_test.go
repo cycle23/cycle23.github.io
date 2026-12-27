@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func TestPingScaleBankTunedAndQuiet(t *testing.T) {
@@ -466,8 +468,17 @@ func TestPowerUpsScheduleCatchAndDefeatGoats(t *testing.T) {
 	lives := g.lives
 	g.hater.x = px + 300
 	g.updatePowers()
-	if g.hater.x < 1400 || len(g.pw.fx) == 0 || g.pw.goatsBeaten != 1 {
-		t.Fatalf("expected laser to zap the goat (respawned offscreen), got x=%v fx=%d beaten=%d", g.hater.x, len(g.pw.fx), g.pw.goatsBeaten)
+	if g.hater.x < 1400 || len(g.pw.fx) == 0 || g.pw.goatsBeaten != 1 || g.roundGoatPts != 25 {
+		t.Fatalf("expected laser to zap goat (+25 roundGoatPts), got x=%v fx=%d beaten=%d goatPts=%d", g.hater.x, len(g.pw.fx), g.pw.goatsBeaten, g.roundGoatPts)
+	}
+	// Goat bonus is added to total score after the tally's short delay with casino_bell.
+	g.phase = phaseLevelTally
+	g.tallyRow = 5
+	g.tallyRowTicks = 27
+	g.events = g.events[:0]
+	g.updateLevelTally(false)
+	if !g.goatBonusApplied || g.score < 25 {
+		t.Fatalf("expected goatBonusApplied=true and score>=25, got applied=%v score=%d", g.goatBonusApplied, g.score)
 	}
 
 	// Contact during any power is harmless (shield on L1).
@@ -625,8 +636,12 @@ func TestRunFinaleAndTrophyRoom(t *testing.T) {
 		t.Fatalf("first press should complete the fill")
 	}
 	g.updateFinale(true)
+	if g.phase != phaseAchievements {
+		t.Fatalf("second press should open achievements, got %v", g.phase)
+	}
+	g.updateAchievements(true)
 	if g.phase != phaseTrophy {
-		t.Fatalf("second press should open the trophy room, got %v", g.phase)
+		t.Fatalf("space on achievements should open the trophy room, got %v", g.phase)
 	}
 	// Distinct trophies: sign (x2), nature, power, heart, roosters (x3) = 5.
 	if len(g.trophies) != 5 {
@@ -645,9 +660,23 @@ func TestRunFinaleAndTrophyRoom(t *testing.T) {
 		t.Fatalf("expected to reach the end of the trophy room")
 	}
 	g.updateTrophyRoom(true)
-	if g.phase != phaseTitle {
-		t.Fatalf("expected title after trophy room, got %v", g.phase)
+	if g.phase != phaseDonkeyOutro {
+		t.Fatalf("expected donkey outro after trophy room, got %v", g.phase)
 	}
+	g.outroTicks = 132
+	g.updateDonkeyOutro(false)
+	if g.phase != phaseTitle {
+		t.Fatalf("expected title after donkey outro, got %v", g.phase)
+	}
+
+	if spriteLevel("l3_fg_10", 1) != 3 || spriteLevel("l5_fg_02", 1) != 4 || spriteLevel("l4_fg_01", 1) != 7 {
+		t.Fatalf("unexpected spriteLevel mapping")
+	}
+
+	// Verify drawTrophyBackLayer does not panic with DrawRectShader.
+	off := ebiten.NewImage(worldW, worldH)
+	bg := ebiten.NewImage(128, 64)
+	drawTrophyBackLayer(off, bg, 10, 0.22)
 
 	if c, r, cell := packGrid(12, 600, 300); c*r < 12 || cell <= 0 {
 		t.Fatalf("packGrid failed: %d x %d cell %.1f", c, r, cell)
@@ -673,8 +702,8 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 	g.coinAlpha = 1
 	g.coinCaught = false
 	g.updateCoin()
-	if !g.classicFlip || g.powerActive() {
-		t.Fatalf("expected classicFlip=true without free rainbow power, got flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
+	if !g.classicFlip || !g.powerActive() || g.pw.ticks != 180 {
+		t.Fatalf("expected classicFlip=true with 3s (180 ticks) swirl power, got flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
 	}
 	g.spawnPowerOrb()
 	px, py := g.pinkiePos()
@@ -711,8 +740,12 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 		g.updateGoatPile(false)
 	}
 	g.updateGoatPile(true)
+	if g.phase != phaseAchievements {
+		t.Fatalf("expected phaseAchievements after skipping goat pile, got %v", g.phase)
+	}
+	g.updateAchievements(true)
 	if g.phase != phaseTrophy {
-		t.Fatalf("expected phaseTrophy after skipping goat pile, got %v", g.phase)
+		t.Fatalf("expected phaseTrophy after achievements, got %v", g.phase)
 	}
 }
 
@@ -1045,7 +1078,8 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 	if !g.classicFlip || g.goatScale != 1.0 {
 		t.Fatalf("expected classicFlip=true goatScale=1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
 	}
-	// Second rooster hit -> returns to modern psychedelic (classicFlip = false) & goat grows!
+	// Second rooster hit (after 12s minimum classic time) -> returns to modern psychedelic & goat grows!
+	g.classicMinTicks = 0
 	g.respawnCoin(g.points)
 	g.coin.x = pinkieBaseX
 	g.coin.y = pinkieBaseY

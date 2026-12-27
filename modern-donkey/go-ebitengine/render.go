@@ -22,6 +22,21 @@ var (
 )
 
 func (g *game) Draw(screen *ebiten.Image) {
+	defer func() {
+		if g.exitConfirm {
+			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 12, 195}, false)
+			const bw, bh = float32(460), float32(150)
+			bx, by := float32(worldW/2)-bw/2, float32(worldH/2)-bh/2
+			vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 30, 28, 250}, false)
+			vector.StrokeRect(screen, bx, by, bw, bh, 3, roosterYellow, false)
+			var titleF, lblF *text.GoTextFace
+			if g.fonts != nil {
+				titleF, lblF = g.fonts.subtitle, g.fonts.label
+			}
+			drawCenteredText(screen, titleF, "EXIT GAME?", worldW/2, float64(by)+52, roosterYellow)
+			drawCenteredText(screen, lblF, "Y: YES, EXIT   -   N / ESC: CANCEL", worldW/2, float64(by)+104, creamColor)
+		}
+	}()
 	switch g.phase {
 	case phaseFinale:
 		g.drawFinale(screen)
@@ -29,12 +44,39 @@ func (g *game) Draw(screen *ebiten.Image) {
 	case phaseGoatPile:
 		g.drawGoatPile(screen)
 		return
+	case phaseAchievements:
+		g.drawAchievementsScreen(screen)
+		return
 	case phaseTrophy:
 		g.drawTrophyRoom(screen)
+		return
+	case phaseDonkeyOutro:
+		g.drawDonkeyOutro(screen)
 		return
 	}
 	ox, oy := g.shakeOffset()
 	g.drawBackground(screen, ox, oy)
+	// Trippy swirly light pattern in L7 classic mode, intensifying with goat-hit swirls.
+	if g.isFinalLevel() && g.classicFlip && g.swirlIntensity > 0.02 {
+		t := float64(g.frames) * stepSec
+		inten := math.Min(1.5, g.swirlIntensity)
+		rings := 4 + int(inten*4)
+		cols := [3]color.RGBA{{0, 236, 236, 0}, {255, 92, 196, 0}, {255, 232, 72, 0}}
+		for i := 0; i < rings; i++ {
+			ang := t*(1.4+0.4*inten) + float64(i)*math.Pi/float64(rings)*2
+			rx := float32(worldW/2) + float32(math.Cos(ang)*(180+120*inten))
+			ry := float32(worldH/2) + float32(math.Sin(ang*1.3)*(110+70*inten))
+			r := float32(90 + 140*inten + 40*math.Sin(t*3+float64(i)))
+			c := cols[i%3]
+			c.A = uint8(32 * inten)
+			vector.StrokeCircle(screen, rx, ry, r, float32(6+6*inten), c, true)
+		}
+		// Full-screen shifting psychedelic color-palette wash scaled by swirl intensity.
+		pal := [5]color.RGBA{{255, 64, 196, 0}, {0, 236, 236, 0}, {160, 255, 64, 0}, {160, 72, 255, 0}, {255, 224, 56, 0}}
+		wash := pal[int(t*2.4+inten*2)%len(pal)]
+		wash.A = uint8(math.Min(85, 24+34*inten))
+		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, wash, false)
+	}
 	g.drawCoin(screen, ox, oy)
 	g.drawHater(screen, ox, oy)
 	g.drawExtras(screen, ox, oy)
@@ -165,6 +207,16 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 
 	x := g.coin.x + ox
 	y := g.coin.y + oy
+	// Extra multi-color sparkles when in L7 classic mode (the rooster that switches it back).
+	if g.isFinalLevel() && g.classicFlip && g.coinAlpha > 0.02 {
+		t := float64(g.frames) * stepSec
+		cols := [3]color.RGBA{{255, 240, 80, 230}, {0, 236, 236, 230}, {255, 110, 200, 230}}
+		for i := 0; i < 8; i++ {
+			a := t*4.2 + float64(i)*math.Pi/4
+			d := 42 + 12*math.Sin(t*7+float64(i))
+			vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), 3.5, cols[i%3], true)
+		}
+	}
 	if g.roosterFlashTicks > 0 {
 		t := float64(g.roosterFlashTicks) / 24.0
 		r := float32(42 + (1-t)*24)
@@ -196,11 +248,17 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 }
 
 func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
+	if g.isFinalLevel() && g.classicFlip {
+		return
+	}
 	x := g.hater.x + ox
 	y := g.hater.y + oy
 	sc := g.goatScale
 	if sc <= 0 {
 		sc = 1
+	}
+	if g.isFinalLevel() && g.classicFlip {
+		sc = math.Max(sc, 2.25)
 	}
 	if g.assets != nil && g.assets.hater != nil {
 		// Same goat asset animated for windup (squash & telegraph) and charge (stretch, lean, speed lines).
@@ -382,7 +440,8 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		if rem := g.levelDuration() - g.seconds; rem >= 1 && rem <= 5 && g.fonts != nil && g.fonts.title != nil {
 			sub := float64(g.frames%60) / 60.0
 			urgency := float64(6 - rem) // 1 on "5" .. 5 on "1"
-			peak := 4.8 + 0.4*urgency   // 5.2x on "5" .. 6.8x on "1"
+			peaks := [5]float64{5.0, 6.4, 8.2, 10.5, 14.5}
+			peak := peaks[5-rem] // final "1" bursts out of the scene
 
 			var scale float64
 			if sub < 0.14 {
@@ -1021,6 +1080,46 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	drawCenteredText(screen, lblFace, "COLLECTED", float64(x0)+415, float64(y0)+94, color.RGBA{214, 206, 182, 220})
 	drawCenteredText(screen, lblFace, "QTY", float64(x0)+625, float64(y0)+94, color.RGBA{214, 206, 182, 220})
 	drawCenteredText(screen, lblFace, "POINTS", float64(x0)+765, float64(y0)+94, color.RGBA{214, 206, 182, 220})
+	if g.goatBonusApplied && g.roundGoatPts > 0 {
+		// Casino-bell goat bonus sticker popping out beside POINTS.
+		pop := math.Max(0, float64(g.tallyRowTicks-28))
+		sc := 1.0
+		if pop < 10 {
+			sc = 1.45 - 0.045*pop
+		}
+		msg := fmt.Sprintf("+%d!", g.roundGoatPts)
+		bx, by := float64(x0)+822, float64(y0)+94
+		hw, hh, bev := float32(34*sc), float32(13*sc), float32(5*sc)
+		drawBevelRect := func(pad float32, clr color.Color) {
+			w, h, b := hw-pad, hh-pad, bev-pad*0.4
+			if b < 1 {
+				b = 1
+			}
+			cx, cy := float32(bx), float32(by)
+			var p vector.Path
+			p.MoveTo(cx-w+b, cy-h)
+			p.LineTo(cx+w-b, cy-h)
+			p.LineTo(cx+w, cy-h+b)
+			p.LineTo(cx+w, cy+h-b)
+			p.LineTo(cx+w-b, cy+h)
+			p.LineTo(cx-w+b, cy+h)
+			p.LineTo(cx-w, cy+h-b)
+			p.LineTo(cx-w, cy-h+b)
+			p.Close()
+			vs, is := p.AppendVerticesAndIndicesForFilling(nil, nil)
+			r, g, bl, a := clr.RGBA()
+			for i := range vs {
+				vs[i].ColorR = float32(r) / 65535
+				vs[i].ColorG = float32(g) / 65535
+				vs[i].ColorB = float32(bl) / 65535
+				vs[i].ColorA = float32(a) / 65535
+			}
+			screen.DrawTriangles(vs, is, whitePixel, nil)
+		}
+		drawBevelRect(0, inkColor)
+		drawBevelRect(2*float32(sc), roosterYellow)
+		drawCenteredText(screen, lblFace, msg, bx, by, inkColor)
+	}
 
 	signPts := collectionPoints(g.roundSigns)
 	peoplePts := collectionPoints(g.roundPeople)
@@ -1130,6 +1229,11 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 			pileCount[s]++
 		}
 		nSlots := len(pileCount)
+		if i > 0 && nSlots > 8 {
+			// Collapse large L7 badge/sticker counts into one neat icon + xN multiplier.
+			drawCenteredText(screen, lblFace, fmt.Sprintf("x%d", revealed), trayX0+84, ry, creamColor)
+			revealed = 1
+		}
 		fitScale := 1.0
 		var slotXs []float64
 		if i == 0 {
@@ -1153,13 +1257,19 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 				total += widths[s]
 			}
 			if total > trayW-12 {
-				fitScale = math.Max(0.30, (trayW-12)/total)
+				fitScale = math.Max(0.18, (trayW-12)/total)
 			}
 			x := trayX0 + 6
 			for s := range pileCount {
 				w := widths[s] * fitScale
 				slotXs = append(slotXs, x+w/2)
 				x += w
+			}
+			// Clamp slot positions inside the tray so large counts never spill out.
+			for s := range slotXs {
+				if slotXs[s] > trayX0+trayW-14 {
+					slotXs[s] = trayX0 + trayW - 14
+				}
 			}
 		}
 		for k := 0; k < revealed; k++ {

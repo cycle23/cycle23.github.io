@@ -54,7 +54,7 @@ type powerDef struct {
 var powerDefs = [7]powerDef{
 	{"HAY-BALE SHIELD", 0, color.RGBA{132, 196, 92, 255}, color.RGBA{238, 214, 120, 255}, "pw_boing"},
 	{"STRING LASER", 520, color.RGBA{236, 72, 196, 255}, color.RGBA{120, 236, 255, 255}, "pw_zap"},
-	{"GOLD LASSO", 380, color.RGBA{224, 168, 52, 255}, color.RGBA{255, 232, 140, 255}, "pw_boing"},
+	{"GOLD LASSO", 380, color.RGBA{224, 168, 52, 255}, color.RGBA{255, 232, 140, 255}, "pw_lasso"},
 	{"PIANO DROP", 430, color.RGBA{196, 44, 52, 255}, color.RGBA{250, 244, 228, 255}, "pw_crash"},
 	{"FIDDLE SHOCKWAVE", 300, color.RGBA{214, 112, 40, 255}, color.RGBA{255, 200, 120, 255}, "pw_boing"},
 	{"YODEL FREEZE", 360, color.RGBA{92, 176, 236, 255}, color.RGBA{230, 248, 255, 255}, "pw_freeze"},
@@ -89,10 +89,11 @@ type goatFx struct {
 }
 
 type powerState struct {
-	orbTimes []int
-	nextOrb  int
-	orb      powerOrb
-	kind     powerKind
+	orbTimes    []int
+	nextOrb     int
+	orb         powerOrb
+	extraOrbs   []powerOrb
+	kind        powerKind
 	ticks    int
 	fx       []goatFx
 	gotFlash int
@@ -100,6 +101,7 @@ type powerState struct {
 	orbsSeen    int
 	orbsCaught  int
 	goatsBeaten int
+	classicCd   int // cooldown ticks between bonus orbs in L7 classic mode
 }
 
 func (g *game) levelPower() powerKind {
@@ -202,7 +204,41 @@ func (g *game) updatePowers() {
 		pw.nextOrb++
 		g.spawnPowerOrb()
 	}
-	px, _ := g.pinkiePos()
+	// In L7 classic (flipped) mode only, keep 3 orbs bobbing in and out simultaneously.
+	if g.isFinalLevel() && g.classicFlip {
+		activeCount := 0
+		if pw.orb.active {
+			activeCount++
+		}
+		for _, eo := range pw.extraOrbs {
+			if eo.active {
+				activeCount++
+			}
+		}
+		if activeCount < 3 {
+			pw.classicCd++
+			if pw.classicCd >= 55 {
+				pw.classicCd = 0
+				if !pw.orb.active {
+					g.spawnPowerOrb()
+				} else {
+					eo := powerOrb{
+						active:  true,
+						anchorX: pinkieBaseX + 40 + rand.Float64()*180,
+						baseY:   orbHoverY + (rand.Float64()-0.5)*50,
+						phase:   rand.Float64() * 2 * math.Pi,
+					}
+					eo.x = eo.anchorX + 120
+					eo.y = -50
+					pw.extraOrbs = append(pw.extraOrbs, eo)
+					pw.orbsSeen++
+				}
+			}
+		} else {
+			pw.classicCd = 0
+		}
+	}
+	px, py := g.pinkiePos()
 	if o := &pw.orb; o.active {
 		o.age += stepSec
 		x, y, gone := o.pos()
@@ -213,15 +249,43 @@ func (g *game) updatePowers() {
 			g.catchOrbIfTouching()
 		}
 	}
+	keptOrbs := pw.extraOrbs[:0]
+	for i := range pw.extraOrbs {
+		eo := &pw.extraOrbs[i]
+		if !eo.active {
+			continue
+		}
+		eo.age += stepSec
+		x, y, gone := eo.pos()
+		eo.x, eo.y = x, y
+		if gone {
+			continue
+		}
+		if intersectsAABB(eo.x, eo.y, hitbox{w: orbR * 2, h: orbR * 2}, px, py, donkeyBox) {
+			pw.kind = g.levelPower()
+			pw.ticks = g.powerDuration()
+			pw.gotFlash = 40
+			pw.orbsCaught++
+			g.events = append(g.events, "power_up")
+			continue
+		}
+		keptOrbs = append(keptOrbs, *eo)
+	}
+	pw.extraOrbs = keptOrbs
 
 	if pw.ticks > 0 {
 		pw.ticks--
-		if rng := powerDefs[pw.kind].rng; rng > 0 {
-			if d := g.hater.x - px; d > 20 && d < rng {
+		if rng := powerDefs[pw.kind].rng; rng > 0 || (g.isFinalLevel() && g.classicFlip) {
+			lo := 20.0
+			if g.isFinalLevel() && g.classicFlip {
+				rng = math.Max(rng, 420)
+				lo = -80.0
+			}
+			if d := g.hater.x - px; d > lo && d < rng {
 				g.defeatGoat(-1)
 			}
 			for i := len(g.extraGoats) - 1; i >= 0; i-- {
-				if d := g.extraGoats[i].x - px; d > 20 && d < rng {
+				if d := g.extraGoats[i].x - px; d > lo && d < rng {
 					g.defeatGoat(i)
 				}
 			}
@@ -277,7 +341,21 @@ func (g *game) defeatGoat(idx int) {
 	g.pw.fx = append(g.pw.fx, f)
 	g.pw.goatsBeaten++
 	g.run.beatenGoats = append(g.run.beatenGoats, kind)
-	g.events = append(g.events, powerDefs[kind].sound)
+	g.roundGoatPts += 25
+	if g.isFinalLevel() {
+		if idx >= 0 && idx < len(g.extraGoats) && g.extraGoats[idx].midi > 0 && g.classicFlip && g.sound != nil && g.sound.quartet != nil {
+			eg := g.extraGoats[idx]
+			g.sound.quartet.playNote(eg.ch, eg.midi, eg.vel, eg.dur)
+		} else {
+			deg := int(math.Max(0, math.Min(23, math.Round((637-y)/20.0))))
+			g.events = append(g.events, fmt.Sprintf("symph_%02d", deg))
+		}
+	} else {
+		if g.isFinalLevel() && !g.classicFlip {
+			g.events = append(g.events, "pw_swirl_mid")
+		}
+		g.events = append(g.events, powerDefs[kind].sound)
+	}
 
 	if idx < 0 {
 		g.hater = newHater(g.factor)
@@ -371,26 +449,38 @@ func fillPath(screen *ebiten.Image, p *vector.Path, clr color.RGBA) {
 func (g *game) drawPowerOrbAndFx(screen *ebiten.Image, ox, oy float64) {
 	t := float64(g.frames) * stepSec
 	if o := g.pw.orb; o.active {
-		def := powerDefs[g.levelPower()]
-		cx, cy := float32(o.x+ox), float32(o.y+oy)
-		pulse := float32(1 + 0.10*math.Sin(t*6))
-		r := float32(orbR) * pulse
-		glow := def.glow
-		glow.A = 70
-		vector.DrawFilledCircle(screen, cx, cy, r*1.9, glow, true)
-		for i := 0; i < 5; i++ {
-			a := t*2.6 + float64(i)*2*math.Pi/5
-			sx := cx + float32(math.Cos(a))*r*1.5
-			sy := cy + float32(math.Sin(a))*r*1.5
-			vector.DrawFilledCircle(screen, sx, sy, 2.8, color.White, true)
-		}
-		vector.DrawFilledCircle(screen, cx, cy, r+3, inkColor, true)
-		vector.DrawFilledCircle(screen, cx, cy, r, def.core, true)
-		vector.DrawFilledCircle(screen, cx-r*0.10, cy-r*0.10, r*0.78, color.RGBA{255, 255, 255, 40}, true)
-		g.drawPowerSymbol(screen, g.levelPower(), cx, cy, r)
-		vector.DrawFilledCircle(screen, cx-r*0.42, cy-r*0.45, r*0.16, color.RGBA{255, 255, 255, 220}, true)
+		g.drawSinglePowerOrb(screen, o, ox, oy, t)
 	}
+	for _, eo := range g.pw.extraOrbs {
+		if eo.active {
+			g.drawSinglePowerOrb(screen, eo, ox, oy, t)
+		}
+	}
+	g.drawPowerFx(screen, ox, oy)
+}
 
+func (g *game) drawSinglePowerOrb(screen *ebiten.Image, o powerOrb, ox, oy, t float64) {
+	def := powerDefs[g.levelPower()]
+	cx, cy := float32(o.x+ox), float32(o.y+oy)
+	pulse := float32(1 + 0.10*math.Sin(t*6+o.phase))
+	r := float32(orbR) * pulse
+	glow := def.glow
+	glow.A = 70
+	vector.DrawFilledCircle(screen, cx, cy, r*1.9, glow, true)
+	for i := 0; i < 5; i++ {
+		a := t*2.6 + float64(i)*2*math.Pi/5 + o.phase
+		sx := cx + float32(math.Cos(a))*r*1.5
+		sy := cy + float32(math.Sin(a))*r*1.5
+		vector.DrawFilledCircle(screen, sx, sy, 2.8, color.White, true)
+	}
+	vector.DrawFilledCircle(screen, cx, cy, r+3, inkColor, true)
+	vector.DrawFilledCircle(screen, cx, cy, r, def.core, true)
+	vector.DrawFilledCircle(screen, cx-r*0.10, cy-r*0.10, r*0.78, color.RGBA{255, 255, 255, 40}, true)
+	g.drawPowerSymbol(screen, g.levelPower(), cx, cy, r)
+	vector.DrawFilledCircle(screen, cx-r*0.42, cy-r*0.45, r*0.16, color.RGBA{255, 255, 255, 220}, true)
+}
+
+func (g *game) drawPowerFx(screen *ebiten.Image, ox, oy float64) {
 	px, py := g.pinkiePos()
 	for _, f := range g.pw.fx {
 		p := float64(f.t) / 90.0
@@ -492,8 +582,21 @@ func (g *game) drawTallyBonuses(screen *ebiten.Image, ribbonX0, ribbonX1, ribbon
 		return
 	}
 	def := powerDefs[g.levelPower()]
-	const step = 34
 	right := ribbonX1 - 24
+	if n > 4 {
+		// Collapse large orb counts into one neat circle + caught/seen label so it never bleeds across the header.
+		cx, cy := right-36, ribbonCY-6
+		vector.DrawFilledCircle(screen, cx, cy, 14, inkColor, true)
+		if g.pw.orbsCaught > 0 {
+			vector.DrawFilledCircle(screen, cx, cy, 12, def.core, true)
+			g.drawPowerSymbol(screen, g.levelPower(), cx, cy, 12)
+		} else {
+			vector.DrawFilledCircle(screen, cx, cy, 12, color.RGBA{72, 68, 82, 255}, true)
+		}
+		drawCenteredText(screen, face, fmt.Sprintf("%d/%d", g.pw.orbsCaught, n), float64(cx+28), float64(cy), creamColor)
+		return
+	}
+	const step = 34
 	for i := 0; i < n; i++ {
 		cx := right - float32(n-1-i)*step
 		cy := ribbonCY - 6

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 210" width="960" height="210" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <rect width="960" height="210" rx="12" fill="#0d1117"/>
+  <rect x="12" y="12" width="936" height="186" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+  <text x="480" y="42" text-anchor="middle" fill="#f2c94c" font-size="16" font-weight="700">Game Phase &amp; Level Progression</text>
+
+  <g font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="30" y="76" width="105" height="44" rx="8" fill="#21262d" stroke="#58a6ff" stroke-width="1.6"/>
+    <text x="82" y="102" fill="#f0f6fc">phaseTitle</text>
+
+    <rect x="160" y="76" width="115" height="44" rx="8" fill="#21262d" stroke="#3fb950" stroke-width="1.6"/>
+    <text x="217" y="96" fill="#f0f6fc">phasePlaying</text>
+    <text x="217" y="112" fill="#8b949e" font-size="10">Levels 1–7</text>
+
+    <rect x="300" y="76" width="115" height="44" rx="8" fill="#21262d" stroke="#d29922" stroke-width="1.6"/>
+    <text x="357" y="96" fill="#f0f6fc">phaseLevelTally</text>
+    <text x="357" y="112" fill="#8b949e" font-size="10">Flip-Board</text>
+
+    <rect x="440" y="76" width="105" height="44" rx="8" fill="#21262d" stroke="#f78166" stroke-width="1.6"/>
+    <text x="492" y="102" fill="#f0f6fc">phaseFinale</text>
+
+    <rect x="570" y="76" width="115" height="44" rx="8" fill="#21262d" stroke="#f78166" stroke-width="1.6"/>
+    <text x="627" y="102" fill="#f0f6fc">phaseGoatPile</text>
+
+    <rect x="710" y="76" width="120" height="44" rx="8" fill="#21262d" stroke="#f2c94c" stroke-width="1.6"/>
+    <text x="770" y="96" fill="#f0f6fc">Achievements</text>
+    <text x="770" y="112" fill="#8b949e" font-size="10">&lt;-&gt; Trophy (Tab)</text>
+
+    <rect x="850" y="76" width="82" height="44" rx="8" fill="#21262d" stroke="#8b949e" stroke-width="1.6"/>
+    <text x="891" y="102" fill="#f0f6fc">Outro</text>
+  </g>
+
+  <path d="M135 98 L160 98 M275 98 L300 98 M415 98 L440 98 M545 98 L570 98 M685 98 L710 98 M830 98 L850 98" stroke="#8b949e" stroke-width="1.8" fill="none"/>
+  <path d="M357 120 L357 148 L217 148 L217 120" stroke="#3fb950" stroke-width="1.4" stroke-dasharray="4 3" fill="none"/>
+  <text x="287" y="164" text-anchor="middle" fill="#3fb950" font-size="10">Next Level (L2–L7)</text>
+</svg>

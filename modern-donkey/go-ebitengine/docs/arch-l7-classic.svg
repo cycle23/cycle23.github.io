@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 280" width="960" height="280" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <rect width="960" height="280" rx="12" fill="#0d1117"/>
+  <rect x="12" y="12" width="936" height="256" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+  <text x="480" y="42" text-anchor="middle" fill="#f2c94c" font-size="16" font-weight="700">Level 7 Special Mode: Classic Flip &amp; 1:1 Quartet Pipeline</text>
+
+  <rect x="36" y="88" width="165" height="64" rx="8" fill="#21262d" stroke="#58a6ff" stroke-width="1.8"/>
+  <text x="118" y="114" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">L7 Default Mode</text>
+  <text x="118" y="132" text-anchor="middle" fill="#8b949e" font-size="10">classicFlip = false</text>
+
+  <rect x="245" y="88" width="195" height="64" rx="8" fill="#21262d" stroke="#f2c94c" stroke-width="1.8"/>
+  <text x="342" y="112" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">Classic Mode Active</text>
+  <text x="342" y="129" text-anchor="middle" fill="#8b949e" font-size="10">powerWarp locked on, hater hidden</text>
+  <text x="342" y="143" text-anchor="middle" fill="#3fb950" font-size="10">classicMinTicks = 3s–8s</text>
+
+  <rect x="485" y="88" width="210" height="64" rx="8" fill="#21262d" stroke="#3fb950" stroke-width="1.8"/>
+  <text x="590" y="112" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">spawnGoatMelodyPhrase()</text>
+  <text x="590" y="129" text-anchor="middle" fill="#8b949e" font-size="10">64-measure score at -205 px/s</text>
+  <text x="590" y="143" text-anchor="middle" fill="#8b949e" font-size="10">exact ch, midi, vel, dur per goat</text>
+
+  <rect x="735" y="88" width="190" height="64" rx="8" fill="#21262d" stroke="#d29922" stroke-width="1.8"/>
+  <text x="830" y="112" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">quartetEngine (40ms)</text>
+  <text x="830" y="129" text-anchor="middle" fill="#8b949e" font-size="10">GeneralUser-GS.sf2 + 4-band EQ</text>
+  <text x="830" y="143" text-anchor="middle" fill="#8b949e" font-size="10">Violin, Viola, Cello, Bass, Pizz</text>
+
+  <path d="M201 120 L245 120 M440 120 L485 120 M695 120 L735 120" stroke="#8b949e" stroke-width="1.8" fill="none"/>
+  <text x="223" y="110" text-anchor="middle" fill="#f2c94c" font-size="10">Rooster</text>
+
+  <!-- Return path -->
+  <path d="M342 152 L342 204 L118 204 L118 152" stroke="#f78166" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+  <text x="230" y="222" text-anchor="middle" fill="#f78166" font-size="11">Exit Rooster (classicMinTicks &lt;= 0) -> quartet.stopAll(), goatScale += 0.16</text>
+</svg>

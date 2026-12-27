@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
 var embeddedAssets embed.FS
 
 // levelLayerFileID maps logical level index (0..6, with Original as final Level 7)

@@ -47,6 +47,37 @@ func (g *game) Update() error {
 		return nil
 	}
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyF4) || inpututil.IsKeyJustPressed(ebiten.KeyF10) {
+		g.exitConfirm = !g.exitConfirm
+	}
+	if g.exitConfirm {
+		if inpututil.IsKeyJustPressed(ebiten.KeyY) {
+			return ebiten.Termination
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.exitConfirm = false
+		}
+		return nil
+	}
+
+	if g.isFinalLevel() && g.classicFlip {
+		if g.sound != nil && g.sound.quartet != nil {
+			g.sound.quartet.tick()
+		}
+		g.pw.kind = powerWarp
+		if g.pw.ticks < 60 {
+			g.pw.ticks = 60 // keep swirl/rainbow power active the entire time in classic mode
+		}
+		xr := 0.0
+		for _, eg := range g.extraGoats {
+			if eg.x > xr {
+				xr = eg.x
+			}
+		}
+		if xr < 2200 {
+			g.spawnGoatMelodyPhrase()
+		}
+	}
 	if g.shakeTicks > 0 {
 		g.shakeTicks--
 	}
@@ -54,17 +85,38 @@ func (g *game) Update() error {
 		g.roosterFlashTicks--
 	}
 
-	if g.phase == phaseFinale || g.phase == phaseGoatPile || g.phase == phaseTrophy {
+	if g.phase == phaseFinale || g.phase == phaseGoatPile || g.phase == phaseAchievements || g.phase == phaseTrophy || g.phase == phaseDonkeyOutro {
+		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.sound.stopAllVO()
+			g.sound.stopMusic()
+			if g.phase == phaseDonkeyOutro {
+				g.phase = phaseTitle
+			} else {
+				g.enterDonkeyOutro()
+			}
+			return nil
+		}
 		advance := jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter)
 		switch g.phase {
 		case phaseFinale:
 			g.updateFinale(advance)
 		case phaseGoatPile:
 			g.updateGoatPile(advance)
-		default:
+		case phaseAchievements:
+			g.updateAchievements(advance)
+		case phaseTrophy:
 			g.updateTrophyRoom(advance)
+		case phaseDonkeyOutro:
+			g.updateDonkeyOutro(advance)
 		}
-		g.sound.playEvents(g.events, g.level)
+		if g.isFinalLevel() && g.phase == phasePlaying {
+		for _, ev := range g.events {
+			if ev != "hoof" {
+				g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+			}
+		}
+	}
+	g.sound.playEvents(g.events, g.level)
 		g.sound.tick()
 		return nil
 	}
@@ -79,7 +131,14 @@ func (g *game) Update() error {
 			g.phase = phaseIntro
 			g.phaseTimer = introTicks
 			g.events = append(g.events, "intro")
-			g.sound.playEvents(g.events, g.level)
+			if g.isFinalLevel() && g.phase == phasePlaying {
+		for _, ev := range g.events {
+			if ev != "hoof" {
+				g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+			}
+		}
+	}
+	g.sound.playEvents(g.events, g.level)
 			g.sound.playMusic()
 		}
 		return nil
@@ -121,6 +180,13 @@ func (g *game) Update() error {
 		g.updatePlaying()
 	}
 
+	if g.isFinalLevel() && g.phase == phasePlaying {
+		for _, ev := range g.events {
+			if ev != "hoof" {
+				g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+			}
+		}
+	}
 	g.sound.playEvents(g.events, g.level)
 	g.sound.tick()
 	if g.phase == phaseGameOver {
@@ -169,6 +235,19 @@ func (g *game) updateLevelClear() {
 	}
 }
 
+func (g *game) applyGoatBonus() {
+	if g.goatBonusApplied || g.roundGoatPts <= 0 {
+		return
+	}
+	g.goatBonusApplied = true
+	g.score += g.roundGoatPts
+	if g.score > g.highScore {
+		g.highScore = g.score
+		saveHighScore(g.highScore)
+	}
+	g.events = append(g.events, "casino_bell")
+}
+
 func (g *game) tallyRowCount(row int) int {
 	switch row {
 	case 0:
@@ -201,6 +280,9 @@ func (g *game) updateLevelTally(advancePressed bool) {
 			g.events = append(g.events, "tally_done")
 			return
 		}
+		if g.roundGoatPts > 0 && !g.goatBonusApplied {
+			g.applyGoatBonus()
+		}
 		if g.isFinalLevel() {
 			// Cleared the final level: the run is won.
 			g.enterFinale(true)
@@ -217,6 +299,9 @@ func (g *game) updateLevelTally(advancePressed bool) {
 	}
 
 	if g.tallyRow >= 5 {
+		if g.roundGoatPts > 0 && !g.goatBonusApplied && g.tallyRowTicks >= 28 {
+			g.applyGoatBonus()
+		}
 		return
 	}
 
@@ -296,6 +381,12 @@ func (g *game) updatePlaying() {
 	g.updateExtras()
 	g.updateLifeToken()
 	g.updatePowers()
+	if g.swirlIntensity > 0 {
+		g.swirlIntensity = math.Max(0, g.swirlIntensity-0.0025)
+	}
+	if g.classicMinTicks > 0 {
+		g.classicMinTicks--
+	}
 	if g.frames%60 == 30 || (g.isFinalLevel() && g.classicFlip && g.frames%20 == 10) {
 		g.rollExtraSpawns()
 	}
@@ -485,8 +576,12 @@ func (g *game) updateHater() {
 
 func (g *game) respawnCoin(points int) {
 	g.coin = newCoin(points)
+	delay := g.respawnDelaySec()
+	if g.isFinalLevel() && !g.classicFlip {
+		delay *= 0.67 // ~50% more frequent trigger rooster to enter classic mode
+	}
 	// Random pause before the next rooster appears (starts further offscreen).
-	g.coin.x += math.Abs(g.coin.vx) * g.levelSpeedScale() * g.respawnDelaySec()
+	g.coin.x += math.Abs(g.coin.vx) * g.levelSpeedScale() * delay
 	g.coinBaseX = g.coin.x
 	g.coinBaseY = 360
 	g.coinAge = 0
@@ -689,12 +784,23 @@ func (g *game) updateCoin() {
 		g.enableNextGoldenSticker()
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
-			g.classicFlip = !g.classicFlip
 			if !g.classicFlip {
-				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat!
+				g.classicFlip = true
+				g.classicMinTicks = 180 + rand.Intn(301) // 3s-8s minimum in classic mode
+				if g.pw.ticks < 180 {
+					g.pw.ticks = 180 // at least 3s of already-activated swirl power
+				}
+				// Spawn orbs immediately on flip so one is ready right away.
+				g.spawnPowerOrb()
+				g.syncClassicMode()
+			} else if g.classicMinTicks <= 0 {
+				// Returning from classic 2015 mode to modern psychedelic L7 grows the goat and fades swirls!
+				g.classicFlip = false
 				g.goatScale = math.Min(1.85, g.goatScale+0.16)
+				g.swirlIntensity = 0
+				g.events = append(g.events, "swirl_fadeout")
+				g.syncClassicMode()
 			}
-			g.syncClassicMode()
 		}
 		if g.score > g.highScore {
 			g.highScore = g.score

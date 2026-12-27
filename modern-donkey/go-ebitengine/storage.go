@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -12,7 +14,7 @@ func highScorePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "refactor-donkey", "highscore.txt"), nil
+	return filepath.Join(dir, "refactor-donkey", "highscore_pr22.txt"), nil
 }
 
 func loadHighScoreFrom(path string) int {
@@ -51,4 +53,12 @@ func saveHighScore(score int) {
 		return
 	}
 	_ = saveHighScoreTo(path, score)
+}
+
+func loadAchievements() map[string]string {
+	return loadAchievementsDesktop()
+}
+
+func saveAchievements(m map[string]string) {
+	saveAchievementsDesktop(m)
 }

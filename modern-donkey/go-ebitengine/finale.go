@@ -7,6 +7,7 @@ import (
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
@@ -45,8 +46,10 @@ type specialItem struct {
 }
 
 type trophy struct {
-	caption string
-	count   int
+	caption  string
+	voiceKey string // optional assets/audio/trophyvo/<voiceKey>.ogg
+	count    int
+	level   int // 1..7 level where this item appeared (drives VO, music, and back-layer fade)
 	gold    bool
 	draw    func(g *game) *ebiten.Image // resolved lazily (assets may be nil in tests)
 }
@@ -67,7 +70,7 @@ type runStats struct {
 
 type fallingGoat struct {
 	kind    powerKind
-	x, y    float64
+	x, y, z float64
 	targetY float64
 	vy      float64
 	rot     float64
@@ -220,169 +223,56 @@ func (g *game) updateFinale(advance bool) {
 		g.enterGoatPile()
 		return
 	}
-	g.enterTrophyRoom()
+	g.enterAchievements()
 }
 
-// ---------- goat pile animation (between finale and trophy room) ----------
-
-func (g *game) enterGoatPile() {
-	g.phase = phaseGoatPile
-	g.goatPileTicks = 0
-	g.goatPileVoiced = false
-	n := len(g.run.beatenGoats)
-	g.goatPile = make([]fallingGoat, n)
-	for i, k := range g.run.beatenGoats {
-		// Build a pyramid-ish mound in the center of the floor.
-		row := 0
-		rem := i
-		width := 8
-		for rem >= width && width > 3 {
-			rem -= width
-			row++
-			width--
-		}
-		cx := float64(worldW)/2 + (float64(rem)-float64(width-1)/2)*92 + (rand.Float64()-0.5)*36
-		ty := 636.0 - float64(row)*48 + (rand.Float64()-0.5)*14
-		g.goatPile[i] = fallingGoat{
-			kind:    k,
-			x:       cx,
-			y:       -90 - rand.Float64()*90,
-			targetY: ty,
-			rot:     (rand.Float64() - 0.5) * 0.7,
-			spin:    (rand.Float64() - 0.5) * 8.0,
-			delay:   i * 7,
-			frame:   i * 5,
-		}
-	}
+func (g *game) enterAchievements() {
+	g.evaluateAchievements()
+	g.phase = phaseAchievements
 }
 
-func (g *game) updateGoatPile(advance bool) {
+func (g *game) updateAchievements(advance bool) {
 	g.frames++
-	g.goatPileTicks++
-	allLanded := true
-	for i := range g.goatPile {
-		fg := &g.goatPile[i]
-		if g.goatPileTicks < fg.delay {
-			allLanded = false
-			continue
+	if g.trophyPausedInAch {
+		if inpututil.IsKeyJustPressed(ebiten.KeyTab) || advance {
+			g.trophyPausedInAch = false
+			g.phase = phaseTrophy
 		}
-		if fg.landed {
-			continue
-		}
-		allLanded = false
-		fg.vy += 1650 * stepSec
-		fg.y += fg.vy * stepSec
-		fg.rot += fg.spin * stepSec
-		if fg.y >= fg.targetY {
-			fg.y = fg.targetY
-			fg.vy = 0
-			fg.spin = 0
-			fg.landed = true
-			g.events = append(g.events, "goat_pile_sound")
-		}
-	}
-	if allLanded && !g.goatPileVoiced {
-		g.goatPileVoiced = true
-		g.events = append(g.events, "goat_pile_vo")
-	}
-	if advance && g.goatPileTicks >= 18 {
-		g.enterTrophyRoom()
 		return
 	}
-	if allLanded && g.goatPileTicks > len(g.goatPile)*7+90 && !g.sound.anyVOPlaying() {
+	if advance {
 		g.enterTrophyRoom()
-	}
-}
-
-func (g *game) drawGoatPile(screen *ebiten.Image) {
-	screen.Fill(color.RGBA{18, 22, 24, 255})
-	var titleFace, lblFace *text.GoTextFace
-	if g.fonts != nil {
-		titleFace, lblFace = g.fonts.title, g.fonts.label
-	}
-	// Floor line.
-	vector.DrawFilledRect(screen, 0, 668, worldW, 52, color.RGBA{42, 54, 46, 255}, false)
-	vector.DrawFilledRect(screen, 0, 666, worldW, 4, roosterYellow, false)
-
-	drawCenteredText(screen, titleFace, fmt.Sprintf("%d GOATS DEFEATED", len(g.goatPile)), worldW/2, 58, roosterYellow)
-	if g.goatPileVoiced {
-		var subFace *text.GoTextFace
-		if g.fonts != nil {
-			subFace = g.fonts.subtitle
-		}
-		drawCenteredText(screen, subFace, fmt.Sprintf("YOU KILLED %d GOATS! YOU ARE SOME KIND OF DONKEY!", len(g.goatPile)), worldW/2, 108, creamColor)
-		drawCenteredText(screen, lblFace, "cock'll do, 'll do, 'll do...", worldW/2, 140, color.RGBA{255, 210, 120, 235})
-	}
-	drawCenteredText(screen, lblFace, "PRESS SPACE FOR TROPHIES", worldW/2, 694, creamColor)
-
-	t := float64(g.frames) * stepSec
-	for i := range g.goatPile {
-		fg := &g.goatPile[i]
-		if g.goatPileTicks < fg.delay {
-			continue
-		}
-		x, y := fg.x, fg.y
-		sx, sy, rot := 1.0, 1.0, fg.rot
-		tint := [3]float32{1, 1, 1}
-
-		// Visual signature showing how each goat died as it falls into the pile.
-		switch fg.kind {
-		case powerShield:
-			for s := 0; s < 3; s++ {
-				a := t*5 + float64(s)*2*math.Pi/3
-				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*28), float32(y-44+math.Sin(a)*8), 4, roosterYellow, true)
-			}
-		case powerLaser:
-			tint = [3]float32{0.65, 1.5, 1.9}
-			for s := 0; s < 4; s++ {
-				a := float64(s)*math.Pi/2 + t*9
-				vector.StrokeLine(screen, float32(x+math.Cos(a)*16), float32(y+math.Sin(a)*14), float32(x+math.Cos(a)*46), float32(y+math.Sin(a)*34), 2.5, color.RGBA{236, 72, 196, 220}, true)
-			}
-		case powerLasso:
-			vector.StrokeCircle(screen, float32(x), float32(y-4), 32, 3, color.RGBA{196, 146, 72, 240}, true)
-		case powerPiano:
-			sx, sy = 1.35, 0.36
-			rot = 0
-			vector.DrawFilledRect(screen, float32(x-42), float32(y-24), 84, 14, color.RGBA{34, 24, 20, 235}, false)
-			vector.DrawFilledRect(screen, float32(x-38), float32(y-14), 76, 5, creamColor, false)
-		case powerShock:
-			vector.StrokeCircle(screen, float32(x), float32(y), 40+float32(6*math.Sin(t*12+float64(i))), 2.5, color.RGBA{255, 180, 90, 185}, true)
-		case powerFreeze:
-			tint = [3]float32{0.6, 0.95, 1.55}
-			vector.DrawFilledRect(screen, float32(x-46), float32(y-38), 92, 76, color.RGBA{190, 232, 255, 115}, false)
-			vector.StrokeRect(screen, float32(x-46), float32(y-38), 92, 76, 2, color.White, false)
-		case powerWarp:
-			hues := [4]color.RGBA{{255, 90, 120, 200}, {255, 224, 72, 200}, {80, 230, 140, 200}, {120, 160, 255, 200}}
-			for s := 0; s < 4; s++ {
-				a := t*4 + float64(s)*math.Pi/2 + float64(i)
-				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*34), float32(y+math.Sin(a)*24), 5.5, hues[s], true)
-			}
-			tint = [3]float32{1.2, 0.85, 1.35}
-		}
-
-		if g.assets != nil && g.assets.hater != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.Filter = ebiten.FilterLinear
-			op.GeoM.Translate(-48, -36)
-			op.GeoM.Scale(sx, sy)
-			op.GeoM.Rotate(rot)
-			op.GeoM.Translate(x, y)
-			op.ColorScale.Scale(tint[0], tint[1], tint[2], 1)
-			screen.DrawImage(g.assets.haterFrame(fg.frame), op)
-		} else {
-			vector.DrawFilledRect(screen, float32(x-36*sx), float32(y-28*sy), float32(72*sx), float32(56*sy), terracottaColor, false)
-		}
 	}
 }
 
 // ---------- trophy room ----------
 
+// spriteLevel infers which logical level (1..7) a sprite key belongs to.
+func spriteLevel(key string, fallback int) int {
+	switch {
+	case len(key) >= 3 && key[:3] == "l1_":
+		return 1
+	case len(key) >= 3 && key[:3] == "l2_":
+		return 2
+	case len(key) >= 3 && key[:3] == "l3_":
+		return 3
+	case len(key) >= 3 && key[:3] == "l4_":
+		return 7
+	case len(key) >= 3 && key[:3] == "l5_":
+		return 4
+	case len(key) >= 3 && key[:3] == "l6_":
+		return 5
+	case len(key) >= 3 && key[:3] == "l7_":
+		return 6
+	}
+	if fallback < 1 {
+		return 1
+	}
+	return ((fallback - 1) % 7) + 1
+}
+
 func (g *game) buildTrophies() []trophy {
 	var out []trophy
-	type agg struct {
-		t   trophy
-		idx int
-	}
 	byKey := map[string]int{}
 	add := func(key string, t trophy) {
 		if i, ok := byKey[key]; ok {
@@ -390,34 +280,37 @@ func (g *game) buildTrophies() []trophy {
 			return
 		}
 		t.count = 1
+		if t.level < 1 {
+			t.level = ((g.level - 1) % 7) + 1
+		}
 		byKey[key] = len(out)
 		out = append(out, t)
 	}
 	for _, p := range g.run.signs {
 		p := p
-		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
+		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", level: 1 + len(p.text)%7, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
 	}
 	for _, p := range g.run.nature {
 		p := p
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.objects {
 		p := p
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.golds {
 		p := p
-		add("gold:"+p.spriteName, trophy{caption: "GOLD " + stickerDisplayName(p.spriteName), gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add("gold:"+p.spriteName, trophy{caption: "GOLD " + stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, k := range g.run.powers {
 		k := k
-		add(fmt.Sprintf("power:%d", k), trophy{caption: powerDefs[k].name, draw: func(g *game) *ebiten.Image { return powerOrbImage(g, k) }})
+		add(fmt.Sprintf("power:%d", k), trophy{caption: powerDefs[k].name, voiceKey: fmt.Sprintf("power_%d", k), level: int(k) + 1, draw: func(g *game) *ebiten.Image { return powerOrbImage(g, k) }})
 	}
 	for i := 0; i < g.run.hearts; i++ {
-		add("heart", trophy{caption: "EXTRA LIFE", draw: func(g *game) *ebiten.Image { return heartImage() }})
+		add("heart", trophy{caption: "EXTRA LIFE", level: g.level, draw: func(g *game) *ebiten.Image { return heartImage() }})
 	}
 	for i := 0; i < g.run.roosters; i++ {
-		add("rooster", trophy{caption: "ROOSTERS", draw: func(g *game) *ebiten.Image {
+		add("rooster", trophy{caption: "ROOSTERS", level: g.level, draw: func(g *game) *ebiten.Image {
 			if g.assets != nil && g.assets.coin != nil {
 				return g.assets.coinFrame(g.frames)
 			}
@@ -427,25 +320,54 @@ func (g *game) buildTrophies() []trophy {
 	return out
 }
 
+func (g *game) announceCurrentTrophy() {
+	if g.trophiesDone() {
+		return
+	}
+	tr := g.trophies[g.trophyOrder[g.trophyIdx]]
+	g.sound.setMusicForLevel(tr.level)
+	g.sound.playTrophyVO(tr.level, tr.voiceKey)
+}
+
 func (g *game) enterTrophyRoom() {
 	g.phase = phaseTrophy
 	g.trophies = g.buildTrophies()
 	g.trophyOrder = rand.Perm(len(g.trophies))
 	g.trophyIdx = 0
 	g.trophyTicks = 0
+	g.l7ReplayIdx = 0
+	g.l7ReplayTick = 0
 	g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
 	if len(g.trophies) > 0 {
 		g.events = append(g.events, "life_appear")
+		g.announceCurrentTrophy()
 	}
 }
 
 func (g *game) trophiesDone() bool { return g.trophyIdx >= len(g.trophies) }
 
 func (g *game) updateTrophyRoom(advance bool) {
+	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
+		g.trophyPausedInAch = true
+		g.phase = phaseAchievements
+		return
+	}
 	g.frames++
+	// Quietly replay recorded Level 7 audio events underneath the trophy room.
+	if len(g.l7Events) > 0 {
+		g.l7ReplayTick++
+		for g.l7ReplayIdx < len(g.l7Events) && g.l7Events[g.l7ReplayIdx].tick <= g.l7ReplayTick {
+			g.events = append(g.events, "replay_"+g.l7Events[g.l7ReplayIdx].ev)
+			g.l7ReplayIdx++
+		}
+		if g.l7ReplayIdx >= len(g.l7Events) {
+			g.l7ReplayIdx = 0
+			g.l7ReplayTick = 0
+		}
+	}
 	if g.trophiesDone() {
 		if advance {
-			g.phase = phaseTitle
+			g.enterDonkeyOutro()
 		}
 		return
 	}
@@ -460,6 +382,7 @@ func (g *game) updateTrophyRoom(advance bool) {
 		g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
 		if !g.trophiesDone() {
 			g.events = append(g.events, "life_appear")
+			g.announceCurrentTrophy()
 		} else {
 			g.events = append(g.events, "tally_done")
 		}
@@ -721,6 +644,82 @@ func drawImage3D(screen, img *ebiten.Image, cx, cy, targetH, angle float64, alph
 	screen.DrawTriangles(vs, is, img, &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterLinear})
 }
 
+var grayShader = func() *ebiten.Shader {
+	s, err := ebiten.NewShader([]byte(`//kage:unit pixels
+package main
+var Alpha float
+func Fragment(dstPos vec4, srcPos vec2, color vec4) vec4 {
+	c := imageSrc0At(srcPos)
+	l := dot(c.rgb, vec3(0.299, 0.587, 0.114))
+	return vec4(l, l, l, c.a) * Alpha
+}
+`))
+	if err != nil {
+		return nil
+	}
+	return s
+}()
+
+func drawTrophyBackLayer(screen, img *ebiten.Image, offset float64, alpha float32) {
+	if img == nil {
+		return
+	}
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	if w <= 0 || h <= 0 {
+		return
+	}
+	drawW := w * 2.0
+	shift := math.Mod(math.Mod(offset, drawW)+drawW, drawW)
+	for x := -shift; x < worldW+drawW; x += drawW {
+		if grayShader != nil {
+			op := &ebiten.DrawRectShaderOptions{}
+			op.Images[0] = img
+			op.Uniforms = map[string]any{"Alpha": alpha}
+			op.GeoM.Scale(2.0, 2.0)
+			op.GeoM.Translate(x, -h*0.35)
+			screen.DrawRectShader(b.Dx(), b.Dy(), grayShader, op)
+		} else {
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.GeoM.Scale(2.0, 2.0)
+			op.GeoM.Translate(x, -h*0.35)
+			op.ColorScale.Scale(0.45, 0.45, 0.45, alpha)
+			screen.DrawImage(img, op)
+		}
+	}
+}
+
+func (g *game) enterDonkeyOutro() {
+	g.phase = phaseDonkeyOutro
+	g.outroTicks = 0
+}
+
+func (g *game) updateDonkeyOutro(advance bool) {
+	g.frames++
+	g.outroTicks++
+	if (advance && g.outroTicks >= 12) || g.outroTicks >= 132 {
+		g.phase = phaseTitle
+	}
+}
+
+func (g *game) drawDonkeyOutro(screen *ebiten.Image) {
+	screen.Fill(color.RGBA{14, 16, 18, 255})
+	t := float64(g.frames) * stepSec
+	pulse := 5.4 + 0.85*math.Sin(t*8.0)
+	vector.DrawFilledCircle(screen, worldW/2, worldH/2, float32(190+35*math.Sin(t*8.0)), color.RGBA{255, 224, 90, 48}, true)
+	if g.assets != nil && g.assets.pinkieOops != nil {
+		b := g.assets.pinkieOops.Bounds()
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+		op.GeoM.Scale(pulse, pulse)
+		op.GeoM.Rotate(0.08 * math.Sin(t*6.0))
+		op.GeoM.Translate(worldW/2, worldH/2)
+		screen.DrawImage(g.assets.pinkieOops, op)
+	}
+}
+
 func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{8, 10, 12, 255})
 	var titleFace, subFace, lblFace *text.GoTextFace
@@ -765,6 +764,28 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		alpha = 0
 	}
 
+	// Main landscape (bg_*.png) + clouds matching this trophy's level, 2x expanded in B&W and faded behind the spotlight.
+	if g.assets != nil && tr.level >= 1 {
+		lvIdx := (tr.level - 1) % 7
+		var bgImg *ebiten.Image
+		if lvIdx < len(g.assets.themes) && g.assets.themes[lvIdx].sky != nil {
+			bgImg = g.assets.themes[lvIdx].sky
+		}
+		layers := g.assets.levelLayers(lvIdx)
+		if bgImg == nil && layers != nil && layers.far != nil {
+			bgImg = layers.far
+		}
+		if bgImg == nil {
+			bgImg = g.assets.clouds
+		}
+		if bgImg != nil {
+			drawTrophyBackLayer(screen, bgImg, t*10, 0.22*alpha)
+		}
+		if layers != nil && layers.clouds != nil {
+			drawTiledAlpha(screen, layers.clouds, t*18, 0, 0, 0, 0.18*alpha)
+		}
+	}
+
 	// Spotlight: layered cone from above + pool of light on the floor.
 	for i, wd := range []float32{300, 220, 140} {
 		var p vector.Path
@@ -792,5 +813,5 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		cap = fmt.Sprintf("%s  \u00d7%d", cap, tr.count)
 	}
 	drawCenteredText(screen, subFace, cap, cx, float64(floorY)+48, color.RGBA{255, 236, 160, uint8(255 * alpha)})
-	drawCenteredText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   \u00b7   SPACE: NEXT", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, color.RGBA{200, 196, 180, 220})
+	drawCenteredText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   \u00b7   SPACE: NEXT   \u00b7   ESC: RESTART", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, color.RGBA{200, 196, 180, 220})
 }

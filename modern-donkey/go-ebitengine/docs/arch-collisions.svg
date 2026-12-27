@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <rect width="960" height="360" rx="12" fill="#0d1117"/>
+  <rect x="12" y="12" width="936" height="336" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+  <text x="480" y="42" text-anchor="middle" fill="#f2c94c" font-size="16" font-weight="700">Game Loop &amp; Object Collision State Transitions (update.go)</text>
+
+  <!-- Tick entry -->
+  <rect x="370" y="64" width="220" height="42" rx="8" fill="#21262d" stroke="#58a6ff" stroke-width="1.8"/>
+  <text x="480" y="89" text-anchor="middle" fill="#f0f6fc" font-size="13" font-weight="600">60 Hz Update() Tick</text>
+
+  <!-- Branches -->
+  <rect x="36" y="146" width="195" height="64" rx="8" fill="#21262d" stroke="#f78166" stroke-width="1.6"/>
+  <text x="133" y="170" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">checkHaterCollision()</text>
+  <text x="133" y="188" text-anchor="middle" fill="#8b949e" font-size="10">AABB vs goatBox * goatScale</text>
+
+  <rect x="266" y="146" width="195" height="64" rx="8" fill="#21262d" stroke="#f2c94c" stroke-width="1.6"/>
+  <text x="363" y="170" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">updateCoin() / Rooster</text>
+  <text x="363" y="188" text-anchor="middle" fill="#8b949e" font-size="10">Streak, Score, L7 classicFlip</text>
+
+  <rect x="496" y="146" width="195" height="64" rx="8" fill="#21262d" stroke="#3fb950" stroke-width="1.6"/>
+  <text x="593" y="170" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">updatePowerups()</text>
+  <text x="593" y="188" text-anchor="middle" fill="#8b949e" font-size="10">catchOrbIfTouching + Sweep</text>
+
+  <rect x="726" y="146" width="198" height="64" rx="8" fill="#21262d" stroke="#d29922" stroke-width="1.6"/>
+  <text x="825" y="170" text-anchor="middle" fill="#f0f6fc" font-size="12" font-weight="600">Stickers &amp; 1UP Heart</text>
+  <text x="825" y="188" text-anchor="middle" fill="#8b949e" font-size="10">1-Key / 2-Key Gold / 3-Key 1UP</text>
+
+  <path d="M480 106 L480 126 M480 126 L133 126 L133 146 M480 126 L363 126 L363 146 M480 126 L593 126 L593 146 M480 126 L825 126 L825 146" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+
+  <!-- Outcomes -->
+  <rect x="36" y="252" width="195" height="68" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1.4"/>
+  <text x="133" y="274" text-anchor="middle" fill="#3fb950" font-size="11" font-weight="600">powerActive() -> defeatGoat()</text>
+  <text x="133" y="292" text-anchor="middle" fill="#f78166" font-size="11" font-weight="600">else -> lives-- / oopsTicks</text>
+  <text x="133" y="308" text-anchor="middle" fill="#8b949e" font-size="10">0 lives -> phaseFinale</text>
+
+  <rect x="266" y="252" width="195" height="68" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1.4"/>
+  <text x="363" y="274" text-anchor="middle" fill="#f0f6fc" font-size="11" font-weight="600">+roosterValue() &amp; streak++</text>
+  <text x="363" y="292" text-anchor="middle" fill="#f2c94c" font-size="11" font-weight="600">L7 -> toggle classicFlip</text>
+  <text x="363" y="308" text-anchor="middle" fill="#8b949e" font-size="10">unlocks next 2-key gold</text>
+
+  <rect x="496" y="252" width="195" height="68" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1.4"/>
+  <text x="593" y="274" text-anchor="middle" fill="#f0f6fc" font-size="11" font-weight="600">Orb -> pw.ticks = 450 (900 L7)</text>
+  <text x="593" y="292" text-anchor="middle" fill="#3fb950" font-size="11" font-weight="600">Sweep extraGoats &amp; hater</text>
+  <text x="593" y="308" text-anchor="middle" fill="#8b949e" font-size="10">+25 pts &amp; beatenGoats[]</text>
+
+  <rect x="726" y="252" width="198" height="68" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1.4"/>
+  <text x="825" y="274" text-anchor="middle" fill="#f0f6fc" font-size="11" font-weight="600">Key match -> roundSigns/Obj</text>
+  <text x="825" y="292" text-anchor="middle" fill="#d29922" font-size="11" font-weight="600">3-key (available) -> lives++</text>
+  <text x="825" y="308" text-anchor="middle" fill="#8b949e" font-size="10">ping_0..9 scale tone</text>
+
+  <path d="M133 210 L133 252 M363 210 L363 252 M593 210 L593 252 M825 210 L825 252" stroke="#8b949e" stroke-width="1.4" fill="none"/>
+</svg>

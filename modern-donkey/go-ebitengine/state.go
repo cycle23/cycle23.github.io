@@ -18,7 +18,9 @@ const (
 	phaseGameOver
 	phaseFinale
 	phaseGoatPile
+	phaseAchievements
 	phaseTrophy
+	phaseDonkeyOutro
 )
 
 type goatBehavior int
@@ -39,8 +41,11 @@ const (
 )
 
 type entity struct {
-	x, y   float64
-	vx, vy float64
+	x, y          float64
+	vx, vy        float64
+	scale         float64
+	ch, midi, vel int32
+	dur           int
 }
 
 type stickerState struct {
@@ -48,6 +53,7 @@ type stickerState struct {
 	flipped      bool
 	flipAnim     float64
 	isGolden     bool
+	goldDepth    int // 3..6 parallax depth when unlocked (never front Layer 9)
 	combo        [2]byte
 	comboHit     int
 	knocked      bool
@@ -104,6 +110,7 @@ type game struct {
 	goatPassCount     int
 	goatScale         float64
 	classicFlip       bool
+	classicMinTicks   int // minimum 12s (720 ticks) in L7 classic mode before rooster can flip back
 	jumpsUsed         int
 	jumpBuffer        float64
 	jumpHeld          bool
@@ -124,6 +131,8 @@ type game struct {
 	roundRoosterPts     int
 	roundRoosterCount int
 	roundRoosterSeen  int
+	roundGoatPts      int
+	goatBonusApplied  bool
 	streak            int // consecutive rooster catches; sets the rooster prize value
 	roundRoosterRunOf []int // run index of each rooster caught this round (same index = same streak)
 	coinEntered       bool
@@ -141,7 +150,18 @@ type game struct {
 	trophyOrder       []int
 	trophyIdx         int
 	trophyTicks       int
+	trophyPausedInAch bool
+	exitConfirm       bool
+	songMeasure       int
+	mobileMode        bool
 	trophyJitter      [2]float64
+	outroTicks        int
+	swirlIntensity    float64
+	achievements      map[string]string
+	runAchievements   map[string]bool
+	l7Events          []l7Event
+	l7ReplayIdx       int
+	l7ReplayTick      int
 	signBoardCache    map[string]*ebiten.Image
 	roundBonusApplied bool
 	tallyTicks        int
@@ -152,6 +172,11 @@ type game struct {
 	assets       *gameAssets
 	sound        *gameAudio
 	fonts        *gameFonts
+}
+
+type l7Event struct {
+	tick int
+	ev   string
 }
 
 func newGame() *game {
@@ -165,8 +190,9 @@ func newGame() *game {
 		coin:      newCoin(0),
 		coinBaseX: 1600,
 		coinBaseY: 385,
-		coinAlpha: 1,
-		goatScale: 1,
+		coinAlpha:    1,
+		goatScale:    1,
+		achievements: loadAchievements(),
 	}
 }
 
@@ -239,6 +265,8 @@ func (g *game) resetRound(resetRun bool) {
 	g.roundRoosterPts = 0
 	g.roundRoosterCount = 0
 	g.roundRoosterSeen = 0
+	g.roundGoatPts = 0
+	g.goatBonusApplied = false
 	g.streak = 0
 	g.roundRoosterRunOf = g.roundRoosterRunOf[:0]
 	g.coinEntered = false
