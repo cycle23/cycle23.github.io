@@ -86,6 +86,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawPowerAura(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
+	// Always-available top-left [X] hold target to trigger exit confirmation.
+	vector.DrawFilledRect(screen, 10, 10, 34, 34, color.RGBA{20, 20, 28, 170}, false)
+	vector.StrokeLine(screen, 18, 18, 36, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
+	vector.StrokeLine(screen, 36, 18, 18, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
 }
 
 func (g *game) Layout(int, int) (int, int) {

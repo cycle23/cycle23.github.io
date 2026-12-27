@@ -80,6 +80,19 @@ func isJumpHeld() bool {
 		len(ebiten.TouchIDs()) > 0
 }
 
+func isTopLeftExitHeld() bool {
+	inBox := func(x, y int) bool {
+		return x >= 6 && x <= 50 && y >= 6 && y <= 50
+	}
+	if ids := ebiten.TouchIDs(); len(ids) > 0 {
+		return inBox(ebiten.TouchPosition(ids[0]))
+	}
+	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		return inBox(ebiten.CursorPosition())
+	}
+	return false
+}
+
 func isSkipLevelButtonHit() bool {
 	inRect := func(x, y int) bool {
 		fx, fy := float32(x), float32(y)

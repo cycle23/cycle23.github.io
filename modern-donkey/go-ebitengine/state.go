@@ -157,6 +157,7 @@ type game struct {
 	achZoomCard       int
 	achHoldCard       int
 	achHoldTicks      int
+	exitHoldTicks     int
 	trophyJitter      [2]float64
 	outroTicks        int
 	swirlIntensity    float64

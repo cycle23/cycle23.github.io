@@ -40,6 +40,14 @@ func (g *game) Update() error {
 		g.controls().handlePlayingInput(g, &jumpPressed)
 	}
 
+	if isTopLeftExitHeld() {
+		g.exitHoldTicks++
+		if g.exitHoldTicks == 24 {
+			g.exitConfirm = true
+		}
+	} else {
+		g.exitHoldTicks = 0
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF4) || inpututil.IsKeyJustPressed(ebiten.KeyF10) {
 		g.exitConfirm = !g.exitConfirm
 	}
@@ -48,6 +56,9 @@ func (g *game) Update() error {
 			return ebiten.Termination
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.exitConfirm = false
+		}
+		if isAnyTapOrStartPressed(false) {
 			g.exitConfirm = false
 		}
 		return nil
