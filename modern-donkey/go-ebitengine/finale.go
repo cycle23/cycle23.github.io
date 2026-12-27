@@ -233,6 +233,29 @@ func (g *game) enterAchievements() {
 
 func (g *game) updateAchievements(advance bool) {
 	g.frames++
+	if g.achZoomCard > 0 {
+		if advance || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.achZoomCard = 0
+		}
+		return
+	}
+	if card := heldAchievementCard(); card > 0 {
+		if g.achHoldCard == card {
+			g.achHoldTicks++
+			if g.achHoldTicks >= 18 {
+				g.achZoomCard = card
+				g.achHoldCard = 0
+				g.achHoldTicks = 0
+				return
+			}
+		} else {
+			g.achHoldCard = card
+			g.achHoldTicks = 1
+		}
+		return
+	}
+	g.achHoldCard = 0
+	g.achHoldTicks = 0
 	if g.trophyPausedInAch {
 		if inpututil.IsKeyJustPressed(ebiten.KeyTab) || advance {
 			g.trophyPausedInAch = false

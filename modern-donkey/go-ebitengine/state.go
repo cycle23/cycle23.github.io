@@ -154,6 +154,9 @@ type game struct {
 	exitConfirm       bool
 	songMeasure       int
 	mobileMode        bool
+	achZoomCard       int
+	achHoldCard       int
+	achHoldTicks      int
 	trophyJitter      [2]float64
 	outroTicks        int
 	swirlIntensity    float64

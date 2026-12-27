@@ -133,6 +133,38 @@ func (g *game) evaluateAchievements() {
 	}
 }
 
+func heldAchievementCard() int {
+	var px, py int
+	held := false
+	if ids := ebiten.TouchIDs(); len(ids) > 0 {
+		px, py = ebiten.TouchPosition(ids[0])
+		held = true
+	} else if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		px, py = ebiten.CursorPosition()
+		held = true
+	}
+	if !held {
+		return 0
+	}
+	const cols, rows = 5, 6
+	const x0, y0 = 28.0, 82.0
+	const cellW, cellH = 242.0, 96.0
+	fx, fy := float64(px), float64(py)
+	if fx < x0 || fy < y0 {
+		return 0
+	}
+	c := int((fx - x0) / cellW)
+	r := int((fy - y0) / cellH)
+	if c < 0 || c >= cols || r < 0 || r >= rows {
+		return 0
+	}
+	idx := r*cols + c
+	if idx < 0 || idx >= len(allAchievements) {
+		return 0
+	}
+	return idx + 1
+}
+
 func (g *game) drawAchievementsScreen(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{16, 20, 22, 255})
 	var titleFace, lblFace *text.GoTextFace
@@ -202,6 +234,7 @@ func (g *game) drawAchievementsScreen(screen *ebiten.Image) {
 		achPrompt = "TAB / SPACE: RESUME TROPHY ROOM   -   ESC: RESTART"
 	}
 	drawPillBadge(screen, lblFace, achPrompt, worldW/2, 686, roosterYellow, inkColor)
+	g.drawAchievementZoom(screen, titleFace, lblFace)
 }
 
 // drawAchievementEmblem renders a distinct geometric emblem for each of the 30 achievements.
@@ -247,4 +280,39 @@ func drawAchievementEmblem(screen *ebiten.Image, idx int, cx, cy, r float32, clr
 			vector.DrawFilledCircle(screen, cx+float32(math.Cos(a))*r*0.42, cy+float32(math.Sin(a))*r*0.42, 3.2, fg, true)
 		}
 	}
+}
+
+func (g *game) drawAchievementZoom(screen *ebiten.Image, titleFace, lblFace *text.GoTextFace) {
+	if g.achZoomCard <= 0 || g.achZoomCard > len(allAchievements) {
+		return
+	}
+	idx := g.achZoomCard - 1
+	a := allAchievements[idx]
+	got := g.achievements[a.id] != ""
+	tierColors := [4]color.RGBA{
+		{186, 124, 64, 255},
+		{184, 198, 212, 255},
+		{255, 216, 56, 255},
+		{212, 112, 255, 255},
+	}
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{0, 0, 0, 185}, false)
+	bw, bh := float32(680), float32(340)
+	bx, by := float32(worldW/2)-bw/2, float32(worldH/2)-bh/2
+	border := color.RGBA{96, 104, 100, 255}
+	if got {
+		border = tierColors[a.tier%4]
+	}
+	vector.DrawFilledRect(screen, bx-4, by-4, bw+8, bh+8, border, false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{26, 34, 32, 250}, false)
+	drawAchievementEmblem(screen, idx, float32(worldW/2), by+78, 42, border, got)
+	drawCenteredText(screen, titleFace, a.name, worldW/2, float64(by+156), roosterYellow)
+	drawCenteredText(screen, lblFace, a.desc, worldW/2, float64(by+214), creamColor)
+	status := "LOCKED"
+	statusClr := color.RGBA{160, 160, 160, 255}
+	if got {
+		status = "UNLOCKED"
+		statusClr = color.RGBA{112, 236, 128, 255}
+	}
+	drawCenteredText(screen, lblFace, status, worldW/2, float64(by+264), statusClr)
+	drawCenteredText(screen, lblFace, "Tap anywhere to close", worldW/2, float64(by+308), color.RGBA{190, 190, 190, 220})
 }
