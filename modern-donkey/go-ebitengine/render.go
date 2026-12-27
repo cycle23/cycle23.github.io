@@ -394,6 +394,25 @@ func (g *game) labelFace() *text.GoTextFace {
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
+	if g.controls().isMobile() {
+		// Top-right volume/mute buttons (-, MUTE, +).
+		btns := [3]struct {
+			label string
+			x     float32
+		}{
+			{"-", float32(worldW - 216)},
+			{"MUTE", float32(worldW - 148)},
+			{"+", float32(worldW - 72)},
+		}
+		if g.sound != nil && g.sound.muted {
+			btns[1].label = "UNMUTE"
+		}
+		for _, b := range btns {
+			vector.DrawFilledRect(screen, b.x-2, 10, 64, 48, color.RGBA{255, 232, 120, 220}, false)
+			vector.DrawFilledRect(screen, b.x, 12, 60, 44, color.RGBA{28, 36, 56, 225}, false)
+			drawCenteredText(screen, g.labelFace(), b.label, float64(b.x+30), 34, color.White)
+		}
+	}
 	if g.controls().isMobile() && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		bx, by, bw, bh := float32(worldW-210), float32(worldH-68), float32(190), float32(52)
 		vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, color.RGBA{255, 232, 120, 230}, false)

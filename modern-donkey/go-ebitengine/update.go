@@ -24,6 +24,19 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
 	}
+	if g.controls().isMobile() {
+		switch mobileVolumeButtonHit() {
+		case "down":
+			g.sound.adjustVolume(-0.10)
+			return nil
+		case "mute":
+			g.sound.toggleMute()
+			return nil
+		case "up":
+			g.sound.adjustVolume(0.10)
+			return nil
+		}
+	}
 	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
 		g.classicFlip = false

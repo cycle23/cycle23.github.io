@@ -133,7 +133,7 @@ func (g *game) spawnExtraGoat() {
 // spawnGoatMelodyPhrase spawns the next measure of the 64-measure symphony-scroll
 // composition 1:1 as goats (single notes in M0-15, full quartet M16-39, 500px walk-down M40-42, solo Violin M56-63).
 func (g *game) spawnGoatMelodyPhrase() {
-	if g.controls().isMobile() && len(g.extraGoats) >= 18 {
+	if g.controls().isMobile() && len(g.extraGoats) >= 10 {
 		return
 	}
 	xr := 0.0
