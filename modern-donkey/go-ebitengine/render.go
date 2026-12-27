@@ -232,7 +232,8 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 			scale = 1.0 + 0.25*(float64(g.roosterFlashTicks)/24.0)
 		}
 		op.GeoM.Translate(-36, -36)
-		op.GeoM.Scale(scale, scale)
+		sc := g.controls().spriteScale()
+		op.GeoM.Scale(scale*sc, scale*sc)
 		op.GeoM.Translate(x, y)
 		if g.coinAlpha < 1 {
 			op.ColorScale.ScaleAlpha(g.coinAlpha)
@@ -288,7 +289,8 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 		op.Filter = ebiten.FilterLinear
 		// Pivot around hooves at bottom-center (48, 72) so growing/squashing stays planted on groundY.
 		op.GeoM.Translate(-48, -72)
-		op.GeoM.Scale(sx, sy)
+		sc := g.controls().spriteScale()
+		op.GeoM.Scale(sx*sc, sy*sc)
 		op.GeoM.Rotate(rot)
 		op.GeoM.Translate(x, y+36)
 		screen.DrawImage(g.assets.haterFrame(animFrames), op)
@@ -356,7 +358,8 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		op.Filter = ebiten.FilterLinear
 		// Pivot squash-and-stretch around Pinkie's feet.
 		op.GeoM.Translate(-53, -96)
-		op.GeoM.Scale(g.scaleX, g.scaleY)
+		sc := g.controls().spriteScale()
+		op.GeoM.Scale(g.scaleX*sc, g.scaleY*sc)
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
 		g.drawClockBadge(screen, x, y-70)
@@ -508,7 +511,8 @@ func (g *game) drawHud(screen *ebiten.Image) {
 
 			op := &text.DrawOptions{}
 			op.GeoM.Translate(-w/2, -h/2)
-			op.GeoM.Scale(scale, scale)
+			sc := g.controls().spriteScale()
+		op.GeoM.Scale(scale*sc, scale*sc)
 			op.GeoM.Rotate(rot)
 			op.GeoM.Translate(cx, cy)
 			op.ColorScale.ScaleWithColor(fillClr)

@@ -13,12 +13,14 @@ type controlScheme interface {
 	titlePrompt() (string, string)
 	showSingleStickerBadge() bool
 	isMobile() bool
+	spriteScale() float64
 }
 
 type desktopControls struct{}
 
 func (desktopControls) isMobile() bool               { return false }
 func (desktopControls) showSingleStickerBadge() bool { return true }
+func (desktopControls) spriteScale() float64         { return 1.0 }
 func (desktopControls) titlePrompt() (string, string) {
 	return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
 }
@@ -38,6 +40,7 @@ type mobileControls struct{}
 
 func (mobileControls) isMobile() bool               { return true }
 func (mobileControls) showSingleStickerBadge() bool { return false }
+func (mobileControls) spriteScale() float64         { return 1.22 }
 func (mobileControls) titlePrompt() (string, string) {
 	return "Refactor Donkey (Go + Ebitengine)", "Tap the Screen to Start (Tap Stickers / Donkey)"
 }
