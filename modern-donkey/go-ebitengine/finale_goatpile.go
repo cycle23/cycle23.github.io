@@ -15,18 +15,17 @@ import (
 // ---------- goat pile animation (between finale and trophy room) ----------
 
 func (g *game) enterGoatPile() {
-	if g.controls().isMobile() {
-		g.goatPile = nil
-		g.enterTrophyRoom()
-		return
-	}
 	g.phase = phaseGoatPile
 	g.goatPileTicks = 0
 	g.goatPileVoiced = false
 	n := len(g.run.beatenGoats)
+	maxVis := 120
+	if g.controls().isMobile() {
+		maxVis = 60
+	}
 	visN := n
-	if visN > 120 {
-		visN = 120
+	if visN > maxVis {
+		visN = maxVis
 	}
 	g.goatPile = make([]fallingGoat, visN)
 	for i := 0; i < visN; i++ {
