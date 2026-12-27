@@ -38,6 +38,11 @@ func (g *game) Update() error {
 		}
 	}
 	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+		if g.isFinalLevel() {
+			g.phase = phaseGameOver
+			g.sound.stopMusic()
+			return nil
+		}
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
