@@ -24,7 +24,7 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
 	}
-	if (inpututil.IsKeyJustPressed(ebiten.Key1) || isSkipLevelButtonHit()) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
