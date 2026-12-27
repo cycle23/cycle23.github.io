@@ -84,15 +84,15 @@ func mobileVolumeButtonHit() string {
 	check := func(x, y int) string {
 		fx, fy := float32(x), float32(y)
 		if fy >= 10 && fy <= 58 {
-			if fx >= worldW-218 && fx <= worldW-154 {
+			if fx >= worldW-150 && fx <= worldW-82 {
 				return "down"
 			}
-			if fx >= worldW-150 && fx <= worldW-86 {
-				return "mute"
-			}
-			if fx >= worldW-74 && fx <= worldW-10 {
+			if fx >= worldW-78 && fx <= worldW-10 {
 				return "up"
 			}
+		}
+		if fy >= 64 && fy <= 108 && fx >= worldW-150 && fx <= worldW-10 {
+			return "mute"
 		}
 		return ""
 	}

@@ -395,23 +395,26 @@ func (g *game) labelFace() *text.GoTextFace {
 
 func (g *game) drawHud(screen *ebiten.Image) {
 	if g.controls().isMobile() {
-		// Top-right volume/mute buttons (-, MUTE, +).
-		btns := [3]struct {
+		// Top-right volume controls: row 1 [-][+], gap, row 2 wide [MUTE/UNMUTE].
+		for _, b := range [2]struct {
 			label string
 			x     float32
 		}{
-			{"-", float32(worldW - 216)},
-			{"MUTE", float32(worldW - 148)},
-			{"+", float32(worldW - 72)},
+			{"-", float32(worldW - 148)},
+			{"+", float32(worldW - 76)},
+		} {
+			vector.DrawFilledRect(screen, b.x-2, 10, 68, 48, color.RGBA{255, 232, 120, 220}, false)
+			vector.DrawFilledRect(screen, b.x, 12, 64, 44, color.RGBA{28, 36, 56, 225}, false)
+			drawCenteredText(screen, g.labelFace(), b.label, float64(b.x+32), 34, color.White)
 		}
+		muteLbl := "MUTE"
 		if g.sound != nil && g.sound.muted {
-			btns[1].label = "UNMUTE"
+			muteLbl = "UNMUTE"
 		}
-		for _, b := range btns {
-			vector.DrawFilledRect(screen, b.x-2, 10, 64, 48, color.RGBA{255, 232, 120, 220}, false)
-			vector.DrawFilledRect(screen, b.x, 12, 60, 44, color.RGBA{28, 36, 56, 225}, false)
-			drawCenteredText(screen, g.labelFace(), b.label, float64(b.x+30), 34, color.White)
-		}
+		mx, my, mw, mh := float32(worldW-148), float32(66), float32(136), float32(40)
+		vector.DrawFilledRect(screen, mx-2, my-2, mw+4, mh+4, color.RGBA{255, 232, 120, 220}, false)
+		vector.DrawFilledRect(screen, mx, my, mw, mh, color.RGBA{28, 36, 56, 225}, false)
+		drawCenteredText(screen, g.labelFace(), muteLbl, float64(mx+mw/2), float64(my+mh/2), color.White)
 	}
 	if g.controls().isMobile() && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		bx, by, bw, bh := float32(worldW-210), float32(worldH-68), float32(190), float32(52)
