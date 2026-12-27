@@ -520,10 +520,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 func (g *game) overlayMessage() (string, string) {
 	switch g.phase {
 	case phaseTitle:
-		if g.mobileMode {
-			return "Refactor Donkey (Go + Ebitengine)", "Tap the Screen to Start (Tap Stickers / Donkey)"
-		}
-		return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
+		return g.controls().titlePrompt()
 	case phaseIntro:
 		return "YOU GOT 30s!", "Get them roosters — look out for goats!"
 	case phaseLevelClear:
@@ -531,10 +528,11 @@ func (g *game) overlayMessage() (string, string) {
 	case phaseHit:
 		return "Ouch!", ""
 	case phaseGameOver:
-		if g.mobileMode {
-			return fmt.Sprintf("Game Over — Score %d", g.score), "Tap the Screen to Play Again"
+		_, sub := g.controls().titlePrompt()
+		if g.controls().isMobile() {
+			sub = "Tap the Screen to Play Again"
 		}
-		return fmt.Sprintf("Game Over — Score %d", g.score), "Press Space / ArrowUp or Click to Play"
+		return fmt.Sprintf("Game Over — Score %d", g.score), sub
 	default:
 		return "", ""
 	}
