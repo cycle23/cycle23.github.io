@@ -652,36 +652,26 @@ func (g *game) drawBigDonkeyCutscene(screen *ebiten.Image) {
 }
 
 func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
-	const x0, y0, w, h float32 = 12, 10, 178, 92
-	vector.DrawFilledRect(screen, x0-2, y0-2, w+4, h+4, inkColor, false)
-	vector.DrawFilledRect(screen, x0, y0, w, h, color.RGBA{26, 32, 30, 215}, false)
-
-	rows := [3]struct {
-		label string
+	numFace := face
+	if g.fonts != nil && g.fonts.subtitle != nil {
+		numFace = g.fonts.subtitle
+	}
+	items := [4]struct {
+		kind  string
 		count int
 		clr   color.Color
 	}{
-		{"SIGNS", g.roundSigns, creamColor},
-		{"NATURE", g.roundPeople, creamColor},
-		{"OBJECTS", g.roundObjects, creamColor},
+		{"sign", g.roundSigns, creamColor},
+		{"person", g.roundPeople, creamColor},
+		{"object", g.roundObjects, creamColor},
+		{"gold", g.roundGoldenCount, roosterYellow},
 	}
-	for i, r := range rows {
-		ry := float64(y0) + 14 + float64(i)*19
-		msg := fmt.Sprintf("%-7s %2d (+%d)", r.label, r.count, collectionPoints(r.count))
-		drawCenteredText(screen, face, msg, float64(x0+w/2), ry, r.clr)
+	for i, it := range items {
+		cx := 84.0 + float64(i)*105.0
+		cy := 34.0
+		drawTallyIcon(screen, g, it.kind, cx, cy)
+		drawCenteredText(screen, numFace, fmt.Sprintf("%d", it.count), cx+40, cy, it.clr)
 	}
-	// Dedicated golden 2-letter object row (unlocked by hitting roosters).
-	gy := float64(y0) + 74
-	goldStr := "GOLD: HIT ROOSTER"
-	goldClr := color.Color(color.RGBA{235, 200, 80, 220})
-	if g.roundGoldenUnlocked > 0 {
-		goldStr = fmt.Sprintf("★ GOLD: %d/%d (+%d)", g.roundGoldenCount, g.roundGoldenUnlocked, g.roundGoldenCount*5)
-		if g.roundGoldenCount > 0 {
-			goldClr = color.RGBA{255, 238, 88, 255}
-			vector.DrawFilledRect(screen, x0+4, y0+63, w-8, 22, color.RGBA{92, 72, 14, 190}, false)
-		}
-	}
-	drawCenteredText(screen, face, goldStr, float64(x0+w/2), gy, goldClr)
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {
