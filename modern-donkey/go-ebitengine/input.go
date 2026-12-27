@@ -22,7 +22,7 @@ func (desktopControls) isMobile() bool               { return false }
 func (desktopControls) showSingleStickerBadge() bool { return true }
 func (desktopControls) spriteScale() float64         { return 1.0 }
 func (desktopControls) titlePrompt() (string, string) {
-	return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
+	return "Donkey Get Goat Got", "Press Space / ArrowUp or Click to Play"
 }
 
 func (desktopControls) handlePlayingInput(g *game, _ *bool) {
@@ -42,7 +42,7 @@ func (mobileControls) isMobile() bool               { return true }
 func (mobileControls) showSingleStickerBadge() bool { return false }
 func (mobileControls) spriteScale() float64         { return 1.22 }
 func (mobileControls) titlePrompt() (string, string) {
-	return "Refactor Donkey (Go + Ebitengine)", "Tap the Screen to Start (Tap Stickers / Donkey)"
+	return "Donkey Get Goat Got", "Tap the Screen to Start (Tap Stickers / Donkey)"
 }
 
 func (mobileControls) handlePlayingInput(g *game, jumpPressed *bool) {
