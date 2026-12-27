@@ -96,7 +96,7 @@ func isTopLeftExitHeld() bool {
 func isSkipLevelButtonHit() bool {
 	inRect := func(x, y int) bool {
 		fx, fy := float32(x), float32(y)
-		return fx >= 20 && fx <= 210 && fy >= worldH-68 && fy <= worldH-16
+		return fx >= worldW-210 && fx <= worldW-20 && fy >= worldH-68 && fy <= worldH-16
 	}
 	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
 		if inRect(ebiten.TouchPosition(id)) {
