@@ -14,11 +14,6 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
-	// During active play, delegate target/jump input to the active controlScheme (desktop vs. mobile).
-	if g.phase == phasePlaying {
-		g.controls().handlePlayingInput(g, &jumpPressed)
-	}
-
 	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
 	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		g.sound.toggleMute()
@@ -29,7 +24,7 @@ func (g *game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
 	}
-	if inpututil.IsKeyJustPressed(ebiten.Key1) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+	if (inpututil.IsKeyJustPressed(ebiten.Key1) || isSkipLevelButtonHit()) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		g.level++
 		g.classicFlip = false
 		g.goatScale = 1
@@ -38,6 +33,11 @@ func (g *game) Update() error {
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
 		return nil
+	}
+
+	// During active play, delegate target/jump input to the active controlScheme (desktop vs. mobile).
+	if g.phase == phasePlaying {
+		g.controls().handlePlayingInput(g, &jumpPressed)
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyF4) || inpututil.IsKeyJustPressed(ebiten.KeyF10) {

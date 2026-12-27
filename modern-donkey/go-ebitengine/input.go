@@ -80,6 +80,24 @@ func isJumpHeld() bool {
 		len(ebiten.TouchIDs()) > 0
 }
 
+func isSkipLevelButtonHit() bool {
+	inRect := func(x, y int) bool {
+		fx, fy := float32(x), float32(y)
+		return fx >= 20 && fx <= 210 && fy >= worldH-68 && fy <= worldH-16
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if inRect(ebiten.TouchPosition(id)) {
+			return true
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if inRect(ebiten.CursorPosition()) {
+			return true
+		}
+	}
+	return false
+}
+
 func isAnyTapOrStartPressed(jumpPressed bool) bool {
 	return jumpPressed ||
 		inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||

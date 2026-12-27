@@ -381,6 +381,12 @@ func (g *game) labelFace() *text.GoTextFace {
 }
 
 func (g *game) drawHud(screen *ebiten.Image) {
+	if g.phase == phasePlaying || g.phase == phaseIntro {
+		bx, by, bw, bh := float32(20), float32(worldH-68), float32(190), float32(52)
+		vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, color.RGBA{255, 232, 120, 230}, false)
+		vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{28, 36, 56, 225}, false)
+		drawCenteredText(screen, g.labelFace(), "SKIP LEVEL >>", float64(bx+bw/2), float64(by+bh/2), color.White)
+	}
 	type stat struct {
 		label string
 		value string
