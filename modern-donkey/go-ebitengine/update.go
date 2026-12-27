@@ -96,7 +96,7 @@ func (g *game) Update() error {
 			}
 			return nil
 		}
-		advance := jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter)
+		advance := jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || len(inpututil.AppendJustPressedTouchIDs(nil)) > 0
 		switch g.phase {
 		case phaseFinale:
 			g.updateFinale(advance)
