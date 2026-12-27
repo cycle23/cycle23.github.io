@@ -93,22 +93,21 @@
       loadingEl.classList.add("hidden");
       go.run(instance);
 
-      // Auto-enter fullscreen on mobile landscape (requires a user gesture).
+      // Auto-enter fullscreen and lock landscape on mobile (requires a user gesture).
       const isTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
       if (isTouch) {
-        const tryLandscapeFS = () => {
-          const isLandscape = window.innerWidth > window.innerHeight;
-          if (isLandscape && !document.fullscreenElement && document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen().catch(() => {});
-          }
+        const tryLandscapeFS = async () => {
+          try {
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+              await document.documentElement.requestFullscreen();
+            }
+            if (screen.orientation && screen.orientation.lock) {
+              await screen.orientation.lock("landscape");
+            }
+          } catch (_) {}
         };
         window.addEventListener("pointerdown", tryLandscapeFS, { passive: true });
         window.addEventListener("touchend", tryLandscapeFS, { passive: true });
-        window.addEventListener("resize", () => {
-          if (window.innerWidth <= window.innerHeight && document.fullscreenElement && document.exitFullscreen) {
-            document.exitFullscreen().catch(() => {});
-          }
-        });
       }
     })();
   </script>
