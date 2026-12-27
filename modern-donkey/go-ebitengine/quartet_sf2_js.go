@@ -2,22 +2,7 @@
 
 package main
 
-import (
-	"net/http"
-	"io"
-)
+import _ "embed"
 
+//go:embed assets/audio/GeneralUser-GS.sf2
 var quartetSF2 []byte
-
-func init() {
-	go func() {
-		resp, err := http.Get("GeneralUser-GS.sf2")
-		if err != nil {
-			return
-		}
-		defer resp.Body.Close()
-		if b, err := io.ReadAll(resp.Body); err == nil && len(b) > 0 {
-			quartetSF2 = b
-		}
-	}()
-}
