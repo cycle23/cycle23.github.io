@@ -95,15 +95,21 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 	if err != nil {
 		return nil
 	}
+	reverb := int32(44)
+	pizzReverb := int32(36)
+	if isMobileBrowser() {
+		reverb = 0
+		pizzReverb = 0
+	}
 	pan := [5]int32{32, 54, 76, 98, 48}
 	for ch := int32(0); ch < 4; ch++ {
 		synth.ProcessMidiMessage(ch, 0xC0, 40+ch, 0)
 		synth.ProcessMidiMessage(ch, 0xB0, 10, pan[ch])
-		synth.ProcessMidiMessage(ch, 0xB0, 91, 44)
+		synth.ProcessMidiMessage(ch, 0xB0, 91, reverb)
 	}
 	synth.ProcessMidiMessage(4, 0xC0, 45, 0)
 	synth.ProcessMidiMessage(4, 0xB0, 10, pan[4])
-	synth.ProcessMidiMessage(4, 0xB0, 91, 36)
+	synth.ProcessMidiMessage(4, 0xB0, 91, pizzReverb)
 
 	sr := &quartetStream{
 		synth:   synth,

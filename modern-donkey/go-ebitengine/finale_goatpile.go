@@ -15,6 +15,11 @@ import (
 // ---------- goat pile animation (between finale and trophy room) ----------
 
 func (g *game) enterGoatPile() {
+	if g.controls().isMobile() {
+		g.goatPile = nil
+		g.enterTrophyRoom()
+		return
+	}
 	g.phase = phaseGoatPile
 	g.goatPileTicks = 0
 	g.goatPileVoiced = false
