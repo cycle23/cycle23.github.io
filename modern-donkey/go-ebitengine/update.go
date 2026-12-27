@@ -40,7 +40,7 @@ func (g *game) Update() error {
 		g.controls().handlePlayingInput(g, &jumpPressed)
 	}
 
-	if isTopLeftExitHeld() {
+	if g.controls().isMobile() && isTopLeftExitHeld() {
 		g.exitHoldTicks++
 		if g.exitHoldTicks == 24 {
 			g.exitConfirm = true

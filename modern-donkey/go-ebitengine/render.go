@@ -93,10 +93,12 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawPowerAura(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
-	// Always-available top-left [X] hold target to trigger exit confirmation.
-	vector.DrawFilledRect(screen, 10, 10, 34, 34, color.RGBA{20, 20, 28, 170}, false)
-	vector.StrokeLine(screen, 18, 18, 36, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
-	vector.StrokeLine(screen, 36, 18, 18, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
+	if g.controls().isMobile() {
+		// Always-available top-left [X] hold target to trigger exit confirmation.
+		vector.DrawFilledRect(screen, 10, 10, 34, 34, color.RGBA{20, 20, 28, 170}, false)
+		vector.StrokeLine(screen, 18, 18, 36, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
+		vector.StrokeLine(screen, 36, 18, 18, 36, 2.5, color.RGBA{230, 230, 230, 210}, true)
+	}
 }
 
 func (g *game) Layout(int, int) (int, int) {
@@ -666,9 +668,14 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 		{"object", g.roundObjects, creamColor},
 		{"gold", g.roundGoldenCount, roosterYellow},
 	}
+	x0 := 34.0
+	if g.controls().isMobile() {
+		x0 = 76.0
+	}
 	for i, it := range items {
-		cx := 84.0 + float64(i)*105.0
-		cy := 34.0
+		col, row := i%2, i/2
+		cx := x0 + float64(col)*112.0
+		cy := 34.0 + float64(row)*56.0
 		drawTallyIcon(screen, g, it.kind, cx, cy)
 		drawCenteredText(screen, numFace, fmt.Sprintf("%d", it.count), cx+40, cy, it.clr)
 	}
