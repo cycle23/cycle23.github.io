@@ -65,8 +65,8 @@ func (s *quartetStream) Read(p []byte) (int, error) {
 	}
 	s.synth.Render(s.left, s.right)
 	for i := 0; i < frames; i++ {
-		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 1.35
-		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 1.35
+		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 2.2
+		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 2.2
 		l := int16(math.Max(-1, math.Min(1, lv)) * 32767)
 		r := int16(math.Max(-1, math.Min(1, rv)) * 32767)
 		binary.LittleEndian.PutUint16(p[i*4:], uint16(l))
@@ -99,11 +99,11 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 	for ch := int32(0); ch < 4; ch++ {
 		synth.ProcessMidiMessage(ch, 0xC0, 40+ch, 0)
 		synth.ProcessMidiMessage(ch, 0xB0, 10, pan[ch])
-		synth.ProcessMidiMessage(ch, 0xB0, 91, 18)
+		synth.ProcessMidiMessage(ch, 0xB0, 91, 44)
 	}
 	synth.ProcessMidiMessage(4, 0xC0, 45, 0)
 	synth.ProcessMidiMessage(4, 0xB0, 10, pan[4])
-	synth.ProcessMidiMessage(4, 0xB0, 91, 14)
+	synth.ProcessMidiMessage(4, 0xB0, 91, 36)
 
 	sr := &quartetStream{
 		synth:   synth,
