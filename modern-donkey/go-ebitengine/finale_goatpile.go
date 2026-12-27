@@ -24,8 +24,13 @@ func (g *game) enterGoatPile() {
 	g.goatPileTicks = 0
 	g.goatPileVoiced = false
 	n := len(g.run.beatenGoats)
-	g.goatPile = make([]fallingGoat, n)
-	for i, k := range g.run.beatenGoats {
+	visN := n
+	if visN > 120 {
+		visN = 120
+	}
+	g.goatPile = make([]fallingGoat, visN)
+	for i := 0; i < visN; i++ {
+		k := g.run.beatenGoats[i*n/visN]
 		// Bottom-heavy layer distribution (u^2) so most goats thicken the base while fewer perch at the top.
 		u := rand.Float64()
 		layer := int(u * u * 8)
