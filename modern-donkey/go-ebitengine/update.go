@@ -123,7 +123,7 @@ func (g *game) Update() error {
 
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		g.groundOffset += ambientSpeed * stepSec
-		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		if jumpPressed || inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || len(inpututil.AppendJustPressedTouchIDs(nil)) > 0 {
 			g.resetRound(true)
 			g.syncClassicMode()
 			g.assets.setLevelTheme(g.level)
