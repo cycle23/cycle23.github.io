@@ -91,7 +91,15 @@
       statusEl.textContent = "Starting...";
       const { instance } = await WebAssembly.instantiate(bytes.buffer, go.importObject);
       loadingEl.classList.add("hidden");
-      go.run(instance).then(() => {
+      go.run(instance).then(async () => {
+        try {
+          if (screen.orientation && screen.orientation.unlock) {
+            screen.orientation.unlock();
+          }
+          if (document.fullscreenElement && document.exitFullscreen) {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
         location.reload();
       });
 
