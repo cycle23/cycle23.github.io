@@ -1,0 +1,126 @@
+package main
+
+import (
+	"math"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+)
+
+// controlScheme encapsulates desktop vs. mobile input handling and badge presentation.
+type controlScheme interface {
+	handlePlayingInput(g *game, jumpPressed *bool)
+	titlePrompt() (string, string)
+	showSingleStickerBadge() bool
+	isMobile() bool
+	spriteScale() float64
+}
+
+type desktopControls struct{}
+
+func (desktopControls) isMobile() bool               { return false }
+func (desktopControls) showSingleStickerBadge() bool { return true }
+func (desktopControls) spriteScale() float64         { return 1.0 }
+func (desktopControls) titlePrompt() (string, string) {
+	return "Refactor Donkey (Go + Ebitengine)", "Press Space / ArrowUp or Click to Play"
+}
+
+func (desktopControls) handlePlayingInput(g *game, _ *bool) {
+	for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
+		if inpututil.IsKeyJustPressed(k) {
+			ch := byte('A' + (k - ebiten.KeyA))
+			if !g.tryShootLifeToken(ch) {
+				g.tryShootSticker(ch)
+			}
+		}
+	}
+}
+
+type mobileControls struct{}
+
+func (mobileControls) isMobile() bool               { return true }
+func (mobileControls) showSingleStickerBadge() bool { return false }
+func (mobileControls) spriteScale() float64         { return 1.22 }
+func (mobileControls) titlePrompt() (string, string) {
+	return "Refactor Donkey (Go + Ebitengine)", "Tap the Screen to Start (Tap Stickers / Donkey)"
+}
+
+func (mobileControls) handlePlayingInput(g *game, jumpPressed *bool) {
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		tx, ty := ebiten.TouchPosition(id)
+		if !g.tryTapTarget(tx, ty) {
+			*jumpPressed = true
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		tx, ty := ebiten.CursorPosition()
+		if g.tryTapTarget(tx, ty) {
+			*jumpPressed = false
+		}
+	}
+}
+
+func (g *game) controls() controlScheme {
+	if g.mobileMode {
+		return mobileControls{}
+	}
+	return desktopControls{}
+}
+
+func isJumpJustPressed() bool {
+	return inpututil.IsKeyJustPressed(ebiten.KeySpace) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) ||
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+}
+
+func isJumpHeld() bool {
+	return ebiten.IsKeyPressed(ebiten.KeySpace) ||
+		ebiten.IsKeyPressed(ebiten.KeyArrowUp) ||
+		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) ||
+		len(ebiten.TouchIDs()) > 0
+}
+
+func isAnyTapOrStartPressed(jumpPressed bool) bool {
+	return jumpPressed ||
+		inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||
+		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) ||
+		len(inpututil.AppendJustPressedTouchIDs(nil)) > 0
+}
+
+func (g *game) tryTapTarget(tx, ty int) bool {
+	if g.life.active && g.life.hit < 3 {
+		if math.Abs(float64(tx)-g.life.x) <= 65 && math.Abs(float64(ty)-g.life.y) <= 65 {
+			if g.tryShootLifeToken(g.life.combo[g.life.hit]) {
+				return true
+			}
+		}
+	}
+	lv := ((g.level - 1) % len(levelPalettes))
+	if lv < 0 {
+		lv = 0
+	}
+	props := worldParallax.props[lv]
+	if len(g.stickers) != len(props) {
+		return false
+	}
+	for i, p := range props {
+		st := &g.stickers[i]
+		if !st.flipped || st.knocked {
+			continue
+		}
+		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180
+		if sx < -20 || sx > worldW+20 {
+			continue
+		}
+		if math.Abs(float64(tx)-sx) <= 65 && math.Abs(float64(ty)-(groundY-60)) <= 100 {
+			idx := 0
+			if st.isGolden && st.comboHit < 2 {
+				idx = st.comboHit
+			}
+			if g.tryShootSticker(st.combo[idx]) {
+				return true
+			}
+		}
+	}
+	return false
+}

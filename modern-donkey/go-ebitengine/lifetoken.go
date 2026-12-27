@@ -304,7 +304,7 @@ func (g *game) drawLifeTokenBody(screen *ebiten.Image, depth int, ox, oy float64
 		if depth != lifeDepthFront && g.fonts != nil && g.fonts.hudLabel != nil {
 			face = g.fonts.hudLabel
 		}
-		if g.mobileMode {
+		if g.controls().isMobile() {
 			clr := color.RGBA{255, 236, 120, uint8(255 * dalpha)}
 			if lt.hit > 0 {
 				clr = color.RGBA{112, 236, 128, uint8(255 * dalpha)}
