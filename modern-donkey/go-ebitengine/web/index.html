@@ -91,7 +91,9 @@
       statusEl.textContent = "Starting...";
       const { instance } = await WebAssembly.instantiate(bytes.buffer, go.importObject);
       loadingEl.classList.add("hidden");
-      go.run(instance);
+      go.run(instance).then(() => {
+        location.reload();
+      });
 
       // Auto-enter fullscreen and lock landscape on mobile (requires a user gesture).
       const isTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
