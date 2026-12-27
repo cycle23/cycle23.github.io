@@ -112,7 +112,7 @@ func (g *game) tryTapTarget(tx, ty int) bool {
 		if sx < -20 || sx > worldW+20 {
 			continue
 		}
-		if math.Abs(float64(tx)-sx) <= 65 && math.Abs(float64(ty)-(groundY-60)) <= 100 {
+		if math.Abs(float64(tx)-sx) <= 95 && float64(ty) >= groundY-260 && float64(ty) <= groundY+40 {
 			idx := 0
 			if st.isGolden && st.comboHit < 2 {
 				idx = st.comboHit
