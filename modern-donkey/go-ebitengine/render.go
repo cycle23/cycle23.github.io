@@ -701,7 +701,15 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 		titleFace = g.fonts.title
 		subFace = g.fonts.subtitle
 	}
-	drawCenteredText(screen, titleFace, title, worldW/2, titleY, creamColor)
+	if g.phase == phaseTitle {
+		for _, off := range [][2]float64{{-3, -3}, {3, -3}, {-3, 3}, {3, 3}, {0, 5}} {
+			drawCenteredText(screen, titleFace, title, worldW/2+off[0], titleY+off[1], inkColor)
+		}
+		drawCenteredText(screen, titleFace, title, worldW/2+2, titleY+3, color.RGBA{214, 96, 24, 255})
+		drawCenteredText(screen, titleFace, title, worldW/2, titleY, roosterYellow)
+	} else {
+		drawCenteredText(screen, titleFace, title, worldW/2, titleY, creamColor)
+	}
 	if subtitle != "" {
 		drawCenteredText(screen, subFace, subtitle, worldW/2, titleY+52, roosterYellow)
 	}
