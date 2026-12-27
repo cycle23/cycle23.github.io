@@ -855,6 +855,9 @@ func (g *game) drawGoldenStickersAtDepth(screen *ebiten.Image, layers *levelLaye
 		} else {
 			scaleY = 0.20
 		}
+		if g.controls().isMobile() {
+			scMult *= 2.0
+		}
 		if st.flipped && !st.knocked {
 			pulse := float32(0.75 + 0.25*math.Sin(float64(g.frames)*0.22))
 			vector.DrawFilledCircle(screen, float32(drawX), float32(drawY-40*scMult), float32(46*scMult)*pulse, color.RGBA{255, 224, 48, 80}, true)

@@ -21,7 +21,7 @@ const (
 	haterFactorVX     = -60.0  // -2 * 30
 	roosterBaseVX     = -240.0 // -8 * 30
 	roosterRiseVY     = -30.0  // -1 * 30
-	groundBaseSpeed   = 240.0  // 8 * 30
+	groundBaseSpeed   = 205.0  // 8 * 30
 	groundFactorSpeed = 30.0   // 1 * 30
 	ambientSpeed      = 120.0  // 4 * 30
 

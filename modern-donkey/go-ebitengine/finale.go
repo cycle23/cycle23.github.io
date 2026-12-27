@@ -347,6 +347,17 @@ func (g *game) enterTrophyRoom() {
 func (g *game) trophiesDone() bool { return g.trophyIdx >= len(g.trophies) }
 
 func (g *game) updateTrophyRoom(advance bool) {
+	if hit, kind := trophyButtonHit(); hit {
+		if kind == "ach" {
+			g.trophyPausedInAch = true
+			g.phase = phaseAchievements
+		} else {
+			g.sound.stopAllVO()
+			g.sound.stopMusic()
+			g.enterDonkeyOutro()
+		}
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 		g.trophyPausedInAch = true
 		g.phase = phaseAchievements
@@ -813,5 +824,40 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		cap = fmt.Sprintf("%s  \u00d7%d", cap, tr.count)
 	}
 	drawCenteredText(screen, subFace, cap, cx, float64(floorY)+48, color.RGBA{255, 236, 160, uint8(255 * alpha)})
-	drawCenteredText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   \u00b7   SPACE: NEXT   \u00b7   ESC: RESTART", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, color.RGBA{200, 196, 180, 220})
+	drawCenteredText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   ·   TAP/SPACE: NEXT", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, color.RGBA{200, 196, 180, 220})
+	// Big clickable/tappable ACHIEVEMENTS and EXIT buttons.
+	drawTrophyButton(screen, lblFace, 36, worldH-74, 240, 52, "ACHIEVEMENTS", color.RGBA{46, 86, 148, 235})
+	drawTrophyButton(screen, lblFace, worldW-216, worldH-74, 180, 52, "EXIT", color.RGBA{156, 48, 52, 235})
+}
+
+func drawTrophyButton(screen *ebiten.Image, face *text.GoTextFace, x, y, w, h float32, label string, bg color.RGBA) {
+	vector.DrawFilledRect(screen, x-2, y-2, w+4, h+4, color.RGBA{255, 232, 140, 220}, false)
+	vector.DrawFilledRect(screen, x, y, w, h, bg, false)
+	drawCenteredText(screen, face, label, float64(x+w/2), float64(y+h/2), color.White)
+}
+
+func trophyButtonHit() (bool, string) {
+	check := func(x, y int) (bool, string) {
+		fx, fy := float32(x), float32(y)
+		if fy >= worldH-76 && fy <= worldH-20 {
+			if fx >= 34 && fx <= 278 {
+				return true, "ach"
+			}
+			if fx >= worldW-218 && fx <= worldW-34 {
+				return true, "exit"
+			}
+		}
+		return false, ""
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if ok, kind := check(ebiten.TouchPosition(id)); ok {
+			return true, kind
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if ok, kind := check(ebiten.CursorPosition()); ok {
+			return true, kind
+		}
+	}
+	return false, ""
 }

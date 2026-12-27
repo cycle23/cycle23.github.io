@@ -1139,12 +1139,12 @@ func TestDoubleJumpAndLevelSpeedScaling(t *testing.T) {
 		t.Fatalf("L1 speed scale expected 1.0, got %v", g.levelSpeedScale())
 	}
 	g.level = 2
-	if g.levelSpeedScale() < 1.099 || g.levelSpeedScale() > 1.101 {
-		t.Fatalf("L2 speed scale expected 1.10, got %v", g.levelSpeedScale())
+	if g.levelSpeedScale() < 1.059 || g.levelSpeedScale() > 1.061 {
+		t.Fatalf("L2 speed scale expected 1.06, got %v", g.levelSpeedScale())
 	}
 	g.level = 3
-	if g.levelSpeedScale() < 1.209 || g.levelSpeedScale() > 1.211 {
-		t.Fatalf("L3 speed scale expected 1.21, got %v", g.levelSpeedScale())
+	if g.levelSpeedScale() < 1.123 || g.levelSpeedScale() > 1.124 {
+		t.Fatalf("L3 speed scale expected 1.1236, got %v", g.levelSpeedScale())
 	}
 
 	// Verify pitch-shifted double-jump tone builds cleanly.

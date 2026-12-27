@@ -92,6 +92,24 @@
       const { instance } = await WebAssembly.instantiate(bytes.buffer, go.importObject);
       loadingEl.classList.add("hidden");
       go.run(instance);
+
+      // Auto-enter fullscreen on mobile landscape (requires a user gesture).
+      const isTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+      if (isTouch) {
+        const tryLandscapeFS = () => {
+          const isLandscape = window.innerWidth > window.innerHeight;
+          if (isLandscape && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        };
+        window.addEventListener("pointerdown", tryLandscapeFS, { passive: true });
+        window.addEventListener("touchend", tryLandscapeFS, { passive: true });
+        window.addEventListener("resize", () => {
+          if (window.innerWidth <= window.innerHeight && document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        });
+      }
     })();
   </script>
 </body>

@@ -318,7 +318,7 @@ func (g *game) levelSpeedScale() float64 {
 	if g.level <= 1 {
 		return 1.0
 	}
-	return math.Pow(1.10, float64(g.level-1))
+	return math.Pow(1.06, float64(g.level-1))
 }
 
 func (g *game) pinkiePos() (float64, float64) {
