@@ -111,6 +111,20 @@ func (g *game) startTitleMusic() {
 	}
 	g.titleMusicActive = true
 	g.titleMusicTick = 0
+	if g.l8UseMobileAudio() {
+		g.ensureL8MobileAudio(false)
+		if g.l8Mobile != nil {
+			g.l8Mobile.SetTitleMode(true)
+			g.l8Mobile.ClearChimes()
+			g.l8Mobile.ResetEffects()
+			g.l8Mobile.SetMasterGain(0)
+		}
+		g.syncL8PlayerVolume()
+		if g.l8MobilePlayer != nil && !g.l8MobilePlayer.IsPlaying() {
+			g.l8MobilePlayer.Play()
+		}
+		return
+	}
 	if (g.sound != nil && g.sound.ctx != nil) || g.l8Ensemble != nil {
 		g.startL8Audio(0)
 		if g.l8Ensemble != nil {
@@ -134,6 +148,13 @@ func (g *game) updateTitleMusic() {
 		g.startTitleMusic()
 	}
 	fade := math.Min(1.0, float64(g.titleMusicTick+1)/float64(titleDuoFadeTicks))
+	if g.l8UseMobileAudio() {
+		if g.l8Mobile != nil {
+			g.l8Mobile.SetMasterGain(titleDuoGain * fade)
+		}
+		g.titleMusicTick++
+		return
+	}
 	if g.l8Ensemble != nil {
 		g.l8Ensemble.SetMasterGain(titleDuoGain * fade)
 	}

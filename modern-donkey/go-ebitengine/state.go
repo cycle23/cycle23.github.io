@@ -251,6 +251,8 @@ type game struct {
 	l8Composition     chamber.Composition
 	l8Ensemble        *chamber.Ensemble
 	l8Player          *audio.Player
+	l8Mobile          *l8MobileStream
+	l8MobilePlayer    *audio.Player
 	titleMusicActive  bool
 	titleMusicTick    int
 	l8IntroBuf        *ebiten.Image

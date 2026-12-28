@@ -884,13 +884,28 @@ func (g *game) enterLevel8() {
 		g.sound.stopAllVO()
 		g.sound.setClassicMode(false)
 	}
-	g.startL8Audio(l8LiveBaseGain)
-	if g.l8Ensemble != nil {
-		g.l8Ensemble.Prewarm(
-			chamber.InstContrabass, chamber.InstCello, chamber.InstViola,
-			chamber.InstViolin, chamber.InstPizzicato, chamber.InstChoir,
-			chamber.InstHarp, chamber.InstPiano, chamber.InstTimpani,
-		)
+	if g.l8UseMobileAudio() {
+		g.ensureL8MobileAudio(true)
+		if g.l8Mobile != nil {
+			g.l8Mobile.SetTitleMode(false)
+			g.l8Mobile.SetMovement(0)
+			g.l8Mobile.ClearChimes()
+			g.l8Mobile.ResetEffects()
+			g.l8Mobile.SetMasterGain(l8LiveBaseGain)
+		}
+		g.syncL8PlayerVolume()
+		if g.l8MobilePlayer != nil && !g.l8MobilePlayer.IsPlaying() {
+			g.l8MobilePlayer.Play()
+		}
+	} else {
+		g.startL8Audio(l8LiveBaseGain)
+		if g.l8Ensemble != nil {
+			g.l8Ensemble.Prewarm(
+				chamber.InstContrabass, chamber.InstCello, chamber.InstViola,
+				chamber.InstViolin, chamber.InstPizzicato, chamber.InstChoir,
+				chamber.InstHarp, chamber.InstPiano, chamber.InstTimpani,
+			)
+		}
 	}
 	g.level = 8
 	g.l8 = newLevel8State(g.controls().isMobile())
@@ -1005,6 +1020,20 @@ func (g *game) updateLevel8() {
 	}
 	if g.l8Ensemble != nil {
 		g.l8Ensemble.Tick()
+	}
+	if g.l8Mobile != nil && s.ending == l8EndNone {
+		g.l8Mobile.UpdateEffects(l8MobileFXParams{
+			Movement:     s.movement,
+			Discord:      s.discord,
+			Curse:        s.goatCurse,
+			TimeWarpMult: s.timeWarpMult,
+			KeyShift:     s.keyShift,
+			ModKind:      s.modKind,
+			FlourishMode: s.flourishMode,
+			SoloSlot:     s.soloCutSlot,
+			TrophyRate:   1.0,
+			MasterGain:   l8LiveBaseGain,
+		})
 	}
 
 	aliveR := s.rings[:0]
@@ -1160,6 +1189,8 @@ func (g *game) updateL8Intro(s *level8State) bool {
 			if cue.elapsed == elapsed {
 				if g.l8Ensemble != nil {
 					g.l8Ensemble.Trigger(cue.inst, cue.midi, cue.vel, cue.dur, cue.slurred)
+				} else if g.l8Mobile != nil {
+					g.l8Mobile.TriggerChime(cue.midi, 0.55)
 				}
 				s.slotPulse[cue.slot] = 1.0
 			}
@@ -1200,6 +1231,12 @@ func (g *game) updateL8FlourishAndFlight(s *level8State) {
 		if fn.delay <= 0 {
 			if g.l8Ensemble != nil {
 				g.l8Ensemble.Trigger(fn.inst, fn.midi, fn.vel, fn.durTicks, fn.slurred)
+			} else if g.l8Mobile != nil {
+				if fn.inst == chamber.InstChoir {
+					g.l8Mobile.TriggerChime(fn.midi, 0.90)
+				} else if !fn.isEcho {
+					g.l8Mobile.TriggerChime(fn.midi, 0.52)
+				}
 			}
 			s.slotPulse[fn.slot] = math.Max(s.slotPulse[fn.slot], 0.92)
 			if fn.recordInSong {
@@ -1714,6 +1751,9 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 			if g.l8Ensemble != nil {
 				g.l8Ensemble.Trigger(chamber.InstCello, 44, gv-4, 44, false)
 				g.l8Ensemble.Trigger(chamber.InstViolin, 65, gv-6, 40, false)
+			} else if g.l8Mobile != nil {
+				g.l8Mobile.TriggerChime(61, 0.62)
+				g.l8Mobile.TriggerChime(67, 0.58)
 			}
 			if s.goatCurse == l8CurseShatter {
 				s.addSongNoteEx(l8SlotViolin, chamber.InstPizzicato, l8PlayheadX+190, 67, 28, 102, true, false, true)

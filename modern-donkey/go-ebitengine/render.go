@@ -1102,4 +1102,18 @@ func (g *game) drawOverlay(screen *ebiten.Image) {
 	if subtitle != "" {
 		drawCenteredText(screen, subFace, subtitle, worldW/2, titleY+52, roosterYellow)
 	}
+	if g.phase == phaseTitle {
+		ver := fmt.Sprintf("v%s", currentReleaseID())
+		if g.controls().isMobile() {
+			ver += " · MOBILE"
+		}
+		var vf *text.GoTextFace
+		if g.fonts != nil {
+			vf = g.fonts.hudLabel
+		}
+		if vf != nil {
+			vw, _ := text.Measure(ver, vf, 0)
+			drawCenteredText(screen, vf, ver, float64(worldW)-vw*0.5-18, float64(worldH)-18, straightRGBA(230, 224, 200, 175))
+		}
+	}
 }

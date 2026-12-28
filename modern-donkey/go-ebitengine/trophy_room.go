@@ -366,7 +366,22 @@ func (g *game) enterTrophyRoom() {
 	g.trophyVOMuted = false
 	g.trophyMusicGain = l8TrophyBaseGain
 	if len(g.l8Composition.Events) > 0 {
-		g.startL8Audio(l8TrophyBaseGain)
+		if g.l8UseMobileAudio() {
+			g.ensureL8MobileAudio(true)
+			if g.l8Mobile != nil {
+				g.l8Mobile.SetTitleMode(false)
+				g.l8Mobile.SetMovement(4)
+				g.l8Mobile.ClearChimes()
+				g.l8Mobile.ResetEffects()
+				g.l8Mobile.SetMasterGain(l8TrophyBaseGain)
+			}
+			g.syncL8PlayerVolume()
+			if g.l8MobilePlayer != nil && !g.l8MobilePlayer.IsPlaying() {
+				g.l8MobilePlayer.Play()
+			}
+		} else {
+			g.startL8Audio(l8TrophyBaseGain)
+		}
 	}
 	g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
 	if len(g.trophies) > 0 {
@@ -472,6 +487,16 @@ func (g *game) updateTrophyRoom(advance bool) {
 			g.l8Ensemble.SetDetune(inst, detune)
 		}
 	}
+	if len(g.l8Composition.Events) > 0 && g.l8Mobile != nil {
+		g.syncL8PlayerVolume()
+		g.trophyMusicGain = l8TrophyBaseGain
+		g.l8Mobile.UpdateEffects(l8MobileFXParams{
+			Movement:     4,
+			TimeWarpMult: 1.0,
+			TrophyRate:   audioRate,
+			MasterGain:   g.trophyMusicGain,
+		})
+	}
 
 	// Replay player's Level 8 composition (scaled logarithmically by audioRate 1.0x..2.0x).
 	if len(g.l8Composition.Events) > 0 {
@@ -490,6 +515,8 @@ func (g *game) updateTrophyRoom(advance bool) {
 						dur = 6
 					}
 					g.l8Ensemble.Trigger(ev.Inst, ev.Midi, ev.Vel, dur, ev.Slurred)
+				} else if g.l8Mobile != nil && ev.Inst == chamber.InstChoir {
+					g.l8Mobile.TriggerChime(ev.Midi, 0.72)
 				}
 				velNorm := float64(ev.Vel) / 110.0
 				if ev.Inst == chamber.InstContrabass || ev.Inst == chamber.InstTimpani {

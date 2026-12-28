@@ -17,6 +17,12 @@ func (g *game) fireWinCodaChord(stage int) {
 	emit := func(slot l8VoiceSlot, inst chamber.InstrumentID, midi, vel int32, dur int, slur bool, vis bool, offsetX float64) {
 		if g.l8Ensemble != nil {
 			g.l8Ensemble.Trigger(inst, midi, vel, dur, slur)
+		} else if g.l8Mobile != nil && (inst == chamber.InstChoir || inst == chamber.InstHarp || inst == chamber.InstViolin) {
+			cg := 0.56
+			if inst == chamber.InstChoir {
+				cg = 0.78
+			}
+			g.l8Mobile.TriggerChime(midi, cg)
 		}
 		g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
 			Tick: s.ticks, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
@@ -412,6 +418,18 @@ func (g *game) updateL8WinEnding(s *level8State) {
 			s.emitSparkles(mx, cy-18, cnt, gold)
 		}
 	}
+	if g.l8Mobile != nil {
+		gain := l8LiveBaseGain
+		if prog > 0.74 {
+			gain = l8LiveBaseGain * math.Max(0, 1.0-(prog-0.74)/0.26)
+		}
+		g.l8Mobile.UpdateEffects(l8MobileFXParams{
+			Movement:     4,
+			TimeWarpMult: 1.0,
+			TrophyRate:   1.0,
+			MasterGain:   gain,
+		})
+	}
 	if prog > 0.74 && g.l8Ensemble != nil {
 		gain := l8LiveBaseGain * math.Max(0, 1.0-(prog-0.74)/0.26)
 		g.l8Ensemble.SetMasterGain(gain)
@@ -442,6 +460,24 @@ func (g *game) updateL8CollapseEnding(s *level8State) {
 			gt.x = l8PlayheadX + 110
 			gt.vx = 0
 		}
+	}
+	if g.l8Mobile != nil {
+		if s.endingTicks < 180 && s.endingTicks-s.lastStabTick >= 28 {
+			s.lastStabTick = s.endingTicks
+			g.l8Mobile.TriggerChime(61, 0.56)
+			g.l8Mobile.TriggerChime(67, 0.52)
+			g.shakeTicks = 6
+		}
+		gain := l8LiveBaseGain * math.Pow(1.0-prog, 1.4)
+		g.l8Mobile.UpdateEffects(l8MobileFXParams{
+			Movement:     s.movement,
+			Discord:      1.0,
+			Curse:        l8CurseDetune,
+			TimeWarpMult: 1.0,
+			CollapseProg: prog,
+			TrophyRate:   1.0,
+			MasterGain:   gain,
+		})
 	}
 	if g.l8Ensemble != nil {
 		drop := -7200.0 * prog
