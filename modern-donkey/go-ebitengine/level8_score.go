@@ -746,11 +746,10 @@ func (s *level8State) spawnMovementBar() {
 	}
 }
 
-func (g *game) l8UseMobileAudio() bool {
-	return g.controls().isMobile()
-}
-
 func (g *game) syncL8PlayerVolume() {
+	if g.l8Player == nil {
+		return
+	}
 	vol := 1.0
 	if g.sound != nil {
 		if g.sound.isMuted() {
@@ -759,31 +758,11 @@ func (g *game) syncL8PlayerVolume() {
 			vol = g.sound.masterVolume()
 		}
 	}
-	if g.l8Player != nil {
-		g.l8Player.SetVolume(vol)
-	}
-	if g.l8MobilePlayer != nil {
-		g.l8MobilePlayer.SetVolume(vol)
-	}
-}
-
-func (g *game) ensureL8MobileAudio(needMovements bool) {
-	if g.l8Mobile == nil {
-		g.l8Mobile = newL8MobileStream(needMovements)
-	} else if needMovements {
-		g.l8Mobile.ensureMovementsLoaded()
-	}
-	if g.l8MobilePlayer == nil && g.sound != nil && g.sound.ctx != nil {
-		if p, err := g.sound.ctx.NewPlayer(g.l8Mobile); err == nil {
-			p.SetBufferSize(220 * time.Millisecond)
-			g.l8MobilePlayer = p
-			g.syncL8PlayerVolume()
-		}
-	}
+	g.l8Player.SetVolume(vol)
 }
 
 func (g *game) ensureL8Ensemble() {
-	if g.l8UseMobileAudio() || g.l8Ensemble != nil {
+	if g.l8Ensemble != nil {
 		return
 	}
 	var sf *meltysynth.SoundFont
@@ -798,10 +777,14 @@ func (g *game) ensureL8Ensemble() {
 	} else {
 		return
 	}
-	g.l8Ensemble = chamber.NewEnsemble(sf, false)
+	g.l8Ensemble = chamber.NewEnsemble(sf, g.controls().isMobile())
 	if g.sound != nil && g.sound.ctx != nil {
 		if p, err := g.sound.ctx.NewPlayer(g.l8Ensemble); err == nil {
-			p.SetBufferSize(140 * time.Millisecond)
+			if g.controls().isMobile() {
+				p.SetBufferSize(220 * time.Millisecond)
+			} else {
+				p.SetBufferSize(140 * time.Millisecond)
+			}
 			g.l8Player = p
 			g.syncL8PlayerVolume()
 			p.Play()
@@ -810,19 +793,6 @@ func (g *game) ensureL8Ensemble() {
 }
 
 func (g *game) startL8Audio(gain float64) {
-	if g.l8UseMobileAudio() {
-		g.ensureL8MobileAudio(false)
-		if g.l8Mobile != nil {
-			g.l8Mobile.ClearChimes()
-			g.l8Mobile.ResetEffects()
-			g.l8Mobile.SetMasterGain(gain)
-		}
-		g.syncL8PlayerVolume()
-		if g.l8MobilePlayer != nil && !g.l8MobilePlayer.IsPlaying() {
-			g.l8MobilePlayer.Play()
-		}
-		return
-	}
 	g.ensureL8Ensemble()
 	if g.l8Ensemble != nil {
 		g.l8Ensemble.HardStopAll()
@@ -836,12 +806,6 @@ func (g *game) startL8Audio(gain float64) {
 }
 
 func (g *game) stopL8Audio() {
-	if g.l8Mobile != nil {
-		g.l8Mobile.ClearChimes()
-	}
-	if g.l8MobilePlayer != nil {
-		g.l8MobilePlayer.Pause()
-	}
 	if g.l8Ensemble != nil {
 		g.l8Ensemble.HardStopAll()
 	}

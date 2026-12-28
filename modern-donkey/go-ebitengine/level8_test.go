@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -2210,6 +2211,21 @@ func TestLevel8MobileCapsAndPrewarm(t *testing.T) {
 		for id := chamber.InstrumentID(0); id < chamber.NumInstruments; id++ {
 			if vol := g.l8Ensemble.VolumeOf(id); vol != 118 {
 				t.Fatalf("expected instrument %d pre-warmed to vol 118 after enterLevel8, got %d", id, vol)
+			}
+		}
+	}
+}
+
+func TestLevel8NoHardcodedAntiAliasTrue(t *testing.T) {
+	reAA := regexp.MustCompile(`,\s*true\)|AntiAlias:\s*true`)
+	for _, f := range []string{"level8_art.go", "level8_render.go", "level8_render_hud.go"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if reAA.MatchString(line) {
+				t.Fatalf("%s:%d contains hardcoded AntiAlias/true (triggers 2560x1440 FBO flush on mobile): %s", f, i+1, strings.TrimSpace(line))
 			}
 		}
 	}
