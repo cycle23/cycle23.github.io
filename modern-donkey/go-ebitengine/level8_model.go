@@ -19,6 +19,7 @@ const (
 	l8BaseDurTicks   = 150 * 60 // 2:30 window to journey through all 5 movements
 	l8WinDurTicks    = 300      // 5.0s grand 3-stage symphonic coda landing
 	l8ColDurTicks    = 270      // 4.5s Goat discordant collapse fade-out
+	l8GoatDiscordStep = 0.30    // Discord added per goat hit and removed per Retune Lantern
 	l8FinaleBars     = 16       // bars of Movement V before the Grand Finale coda
 	l8PlayerSoloBars = 3        // player-triggered Solo/Duo cuts last 3 bars
 	l8LiveBaseGain   = 0.46     // calibrated ~-18 LUFS live gain (~-6.7 dB below WAV export)
@@ -2569,7 +2570,6 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		}
 	}
 	s.jumpStrain = 0
-	s.discord = math.Max(0, s.discord-0.15)
 	s.choirSurgeTicks = 72
 	s.applyLiveMix(g.l8Ensemble)
 	if b.spriteName != "" && b.stepIdx%2 == 0 {
@@ -2729,7 +2729,6 @@ func (g *game) advanceMovement(ix, iy float64) {
 	}
 	s.movement++
 	s.movementBars = 0
-	s.discord = math.Max(0, s.discord-0.25)
 	s.jumpStrain = 0
 	s.celebrateTicks = 54
 	g.run.roosters++
@@ -2768,7 +2767,6 @@ func (g *game) activateMod(kind l8ModKind, x, y float64, fromOrb bool) {
 	}
 	s.modKind = kind
 	s.modTicks = 15 * 60
-	s.discord = math.Max(0, s.discord-0.28)
 	s.jumpStrain = 0
 	if s.celebrateTicks < 46 {
 		s.celebrateTicks = 46
@@ -2844,7 +2842,10 @@ func (g *game) catchLantern(l *l8Lantern) {
 	}
 	l.caught = true
 	ly := l.y + math.Sin(l.phase)*20
-	s.discord = math.Max(0, s.discord-0.45)
+	s.discord = math.Max(0, s.discord-l8GoatDiscordStep)
+	if s.discord < 0.001 {
+		s.discord = 0
+	}
 	s.goatCurse = l8CurseNone
 	s.curseTicks = 0
 	s.swirlyEyes = false
@@ -2862,7 +2863,11 @@ func (g *game) catchLantern(l *l8Lantern) {
 	g.score += 50
 	warmIvory := color.RGBA{242, 224, 184, 255}
 	s.emitImpact(l.x, ly, "RETUNED!", warmIvory, warmIvory)
-	s.setBanner("RETUNED! Harmony & clear eyes restored!")
+	if s.discord > 0 {
+		s.setBanner("RETUNED! Discord eased (-1 goat)!")
+	} else {
+		s.setBanner("RETUNED! Harmony & clear eyes restored!")
+	}
 	if g.sound != nil {
 		g.sound.playEvents([]string{"life_appear"}, 7)
 	}
@@ -3002,7 +3007,6 @@ func (g *game) catchEncore(e *l8EncoreActor) {
 		g.sound.playEvents([]string{"l8_fw_launch"}, 8)
 	}
 	g.score += 175
-	s.discord = math.Max(0, s.discord-0.20)
 	s.jumpStrain = 0
 	if g.sound != nil {
 		g.sound.playEvents([]string{"rooster_tinkle_in", "ping_gold_0_4"}, 8)
@@ -3889,7 +3893,7 @@ func (g *game) updateLevel8() {
 	}
 
 	// 1. Healing Lantern (always allowed when cursed/discordant; 14s cooldown prevents starving Signs/Relics)
-	if (s.discord > 0.15 || s.goatCurse != l8CurseNone || s.swirlyEyes || s.movement >= 4) && s.ticks >= s.nextLanternTick && len(s.lanterns) == 0 {
+	if (s.discord > 0.01 || s.goatCurse != l8CurseNone || s.swirlyEyes || s.movement >= 4) && s.ticks >= s.nextLanternTick && len(s.lanterns) == 0 {
 		s.nextLanternTick = s.ticks + 14*60
 		s.lastSpawnTick = s.ticks
 		sp := l8LanternPool[s.lanternCycle%len(l8LanternPool)]
@@ -4152,7 +4156,7 @@ func (g *game) updateLevel8() {
 			} else {
 				s.donkeyVY = 280
 			}
-			s.discord = math.Min(1.0, s.discord+0.30)
+			s.discord = math.Min(1.0, s.discord+l8GoatDiscordStep)
 			// Cycle through 3 unmistakable Goat curses
 			s.curseCycle = (s.curseCycle % 3) + 1
 			s.goatCurse = l8GoatCurse(s.curseCycle)
@@ -4201,7 +4205,6 @@ func (g *game) updateLevel8() {
 			gt.triggered = true
 			gt.vaulted = true
 			gt.vx = -340
-			s.discord = math.Max(0, s.discord-0.12)
 			s.jumpStrain = 0
 			g.run.l8LeapedGoats++
 			g.run.goats++

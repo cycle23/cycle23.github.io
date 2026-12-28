@@ -230,7 +230,7 @@ func TestLevel8FullYChargingGoatAndCurseHealing(t *testing.T) {
 		t.Fatalf("expected lantern to clear curse & heal discord, curse=%v disc=%.2f lanterns=%d", g.l8.goatCurse, g.l8.discord, g.run.l8Lanterns)
 	}
 
-	// Dodging Goat lowers discord and adds +50 score, with ZERO Goat trophies or specials!
+	// Dodging Goat adds +50 score and keeps discord unchanged, with ZERO Goat trophies or specials!
 	g.score = 100
 	g.l8.donkeyY = -300
 	g.l8.goats = []l8GoatActor{{x: l8PlayheadX - 55, y: 520, vx: -580, active: true, phase: l8GoatCharge, scale: 1.32}}
@@ -2117,5 +2117,58 @@ func TestLevel8ExaggeratedFireworksAndFlowingSkyParticles(t *testing.T) {
 	}
 	if len(g.l8Composition.Events) != 0 {
 		t.Fatalf("expected zero composition pollution from fireworks/aurora particles, got %d", len(g.l8Composition.Events))
+	}
+}
+
+func TestLevel8DiscordOnlyReducedByRetuneOneGoatWorth(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newLevel8State(false)
+	s := g.l8
+
+	// Two Goat collisions add exactly 2 * l8GoatDiscordStep (0.60).
+	for i := 0; i < 2; i++ {
+		s.donkeyY = -200
+		s.goats = []l8GoatActor{{x: l8PlayheadX + 10, y: l8DonkeyBaseY + s.donkeyY, vx: -580, active: true, phase: l8GoatCharge, scale: 1.32}}
+		g.updateLevel8()
+	}
+	want := 2 * l8GoatDiscordStep
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("expected discord=%.2f after 2 goat hits, got %.4f", want, s.discord)
+	}
+
+	// Non-Retune actions must NOT lower discord.
+	g.catchSongbird(&l8Songbird{x: l8PlayheadX, y: 260, midi: 69})
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("chorus bird must not reduce discord: got %.4f, want %.4f", s.discord, want)
+	}
+	g.activateMod(l8ModEcho, 300, 260, true)
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("activateMod must not reduce discord: got %.4f, want %.4f", s.discord, want)
+	}
+	g.advanceMovement(300, 260)
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("advanceMovement must not reduce discord: got %.4f, want %.4f", s.discord, want)
+	}
+	g.catchEncore(&l8EncoreActor{x: 300, y: 260, baseY: 260})
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("finale rooster must not reduce discord: got %.4f, want %.4f", s.discord, want)
+	}
+	s.donkeyY = -300
+	s.goats = []l8GoatActor{{x: l8PlayheadX - 55, y: 520, vx: -580, active: true, phase: l8GoatCharge, scale: 1.32}}
+	g.updateLevel8()
+	if math.Abs(s.discord-want) > 1e-6 {
+		t.Fatalf("dodging goat must not reduce discord: got %.4f, want %.4f", s.discord, want)
+	}
+
+	// First Retune Lantern lowers discord by exactly 1 goat's worth (0.60 -> 0.30).
+	g.catchLantern(&l8Lantern{x: 300, y: 260})
+	if math.Abs(s.discord-l8GoatDiscordStep) > 1e-6 {
+		t.Fatalf("expected 1st Retune Lantern to reduce discord to %.2f, got %.4f", l8GoatDiscordStep, s.discord)
+	}
+	// Second Retune Lantern brings discord cleanly to 0.
+	g.catchLantern(&l8Lantern{x: 300, y: 260})
+	if s.discord != 0 {
+		t.Fatalf("expected 2nd Retune Lantern to reduce discord to 0, got %.4f", s.discord)
 	}
 }
