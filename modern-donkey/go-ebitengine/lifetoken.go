@@ -15,7 +15,7 @@ import (
 
 const (
 	lifeTokenSpeed = 190.0 // px/s: slower than the ground so the combo is readable (~7s across)
-	lifeTokenR     = 22.0 // small and easy to overlook
+	lifeTokenR     = 22.0  // small and easy to overlook
 	maxLives       = 9
 )
 

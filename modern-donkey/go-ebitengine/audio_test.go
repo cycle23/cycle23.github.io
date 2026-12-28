@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/sinshu/go-meltysynth/meltysynth"
+	"modern-donkey/chamber"
 )
 
 func TestAudioFilesDecode(t *testing.T) {
@@ -212,18 +216,17 @@ func TestArtPacksDecodeAndCycle(t *testing.T) {
 		"assets/smooth/donkey-oops.png",
 		"assets/smooth/goat.png",
 		"assets/smooth/rooster.png",
-		"assets/levels/l1_map.png",
-		"assets/levels/l2_sky.png",
-		"assets/levels/l2_map.png",
-		"assets/levels/l3_sky.png",
-		"assets/levels/l3_map.png",
-		"assets/levels/l4_map.png",
-		"assets/levels/l5_sky.png",
-		"assets/levels/l5_map.png",
-		"assets/levels/l6_sky.png",
-		"assets/levels/l6_map.png",
-		"assets/levels/l7_sky.png",
-		"assets/levels/l7_map.png",
+		"assets/levels/bg_l1_folk.png",
+		"assets/levels/bg_l2_synth.png",
+		"assets/levels/bg_l3_goldrush.png",
+		"assets/levels/bg_l4_psyched.png",
+		"assets/levels/bg_l5_ragtime.png",
+		"assets/levels/bg_l6_fiddle.png",
+		"assets/levels/bg_l7_polka.png",
+		"assets/donkey-meditate.png",
+		"assets/donkey-ski.png",
+		"assets/donkey-ski-jump.png",
+		"assets/pw_piano.png",
 	}
 	for _, p := range paths {
 		if img := loadEmbeddedPNG(p); img == nil {
@@ -506,5 +509,38 @@ func TestAllTrophyVOsPresentAndUnclipped(t *testing.T) {
 	}
 	if got := signVoiceKey("DON'T HARSH MY HOP"); !strings.HasPrefix(got, "sign_don_t") {
 		t.Fatalf("unexpected signVoiceKey: %s", got)
+	}
+}
+
+func TestEmbeddedChamberSF2AllInstrumentsRender(t *testing.T) {
+	if len(quartetSF2) == 0 {
+		t.Fatalf("expected embedded chamber-gs.sf2 to be non-empty")
+	}
+	if len(quartetSF2) > 8*1024*1024 {
+		t.Fatalf("expected pruned chamber-gs.sf2 < 8 MB, got %.2f MB", float64(len(quartetSF2))/(1024*1024))
+	}
+	sf, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+	if err != nil {
+		t.Fatalf("parse embedded chamber-gs.sf2: %v", err)
+	}
+	for id := chamber.InstrumentID(0); id < chamber.NumInstruments; id++ {
+		info := chamber.Catalog[id]
+		ens := chamber.NewEnsemble(sf, false)
+		ens.Trigger(id, (info.MinMidi+info.MaxMidi)/2, info.MaxVel, 36, false)
+		pcm := make([]byte, 8192*4)
+		_, _ = ens.Read(pcm)
+		var peak int16
+		for i := 0; i < len(pcm); i += 2 {
+			v := int16(binary.LittleEndian.Uint16(pcm[i : i+2]))
+			if v < 0 {
+				v = -v
+			}
+			if v > peak {
+				peak = v
+			}
+		}
+		if peak < 100 {
+			t.Fatalf("instrument %s rendered silent/near-silent PCM (peak=%d)", info.Name, peak)
+		}
 	}
 }

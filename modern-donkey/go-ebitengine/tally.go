@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
+
 func drawTallyIcon(screen *ebiten.Image, g *game, kind string, cx, cy float64) {
 	cxF, cyF := float32(cx), float32(cy)
 	// Cartoony sticker medallion backing.
@@ -627,13 +628,13 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	maxSigns, maxNature, maxObjects := g.seenCategoryCounts()
 
 	type tallyRow struct {
-		icon   string
-		label  string
-		seen   int // -1 = no "of N" (roosters)
-		qty    int
-		pts    int
-		gold   bool
-		clr    color.Color
+		icon  string
+		label string
+		seen  int // -1 = no "of N" (roosters)
+		qty   int
+		pts   int
+		gold  bool
+		clr   color.Color
 	}
 	rows := []tallyRow{
 		{"sign", "SIGNS", maxSigns, g.roundSigns, signPts, false, creamColor},
@@ -834,4 +835,3 @@ func (g *game) drawLevelTallyOverlay(screen *ebiten.Image) {
 	}
 	drawCenteredText(screen, lblFace, prompt, cx, float64(y0)+490, creamColor)
 }
-

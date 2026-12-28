@@ -331,7 +331,7 @@ func newParallaxWorld() *parallaxWorld {
 var worldParallax = newParallaxWorld()
 
 func wrapPos(x, span float64) float64 {
-	return math.Mod(math.Mod(x, span)+span, span)
+	return posMod(x, span)
 }
 
 // drawTiledStage draws a parallax layer preceded by a soft silhouette drop shadow onto the layer behind it.
@@ -343,7 +343,7 @@ func drawTiledStage(screen, img *ebiten.Image, offset, y, scaleY, ox, oy, shadow
 	if tileW <= 0 {
 		return
 	}
-	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
+	shift := posMod(offset, tileW)
 	if shadowAlpha > 0 {
 		for x := -shift; x < worldW+tileW; x += tileW {
 			sop := &ebiten.DrawImageOptions{}
@@ -388,7 +388,7 @@ func drawTiledStageClustered(screen, img *ebiten.Image, offset, y, scaleX, scale
 	if span <= 0 {
 		return
 	}
-	shift := math.Mod(math.Mod(offset, span)+span, span)
+	shift := posMod(offset, span)
 
 	for base := -shift; base < worldW+span; base += span {
 		for i := 0; i < nClusters; i++ {
@@ -427,7 +427,7 @@ func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha 
 	if tileW <= 0 {
 		return
 	}
-	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
+	shift := posMod(offset, tileW)
 	for x := -shift; x < worldW+tileW; x += tileW {
 		op := &ebiten.DrawImageOptions{}
 		op.Filter = ebiten.FilterLinear
@@ -453,7 +453,7 @@ func drawTiledPairStage(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, 
 	if span <= 0 {
 		return
 	}
-	shift := math.Mod(math.Mod(offset, span)+span, span)
+	shift := posMod(offset, span)
 	if shadowAlpha > 0 {
 		for base := -shift; base < worldW+span; base += span {
 			if base+wa > -24 && base < worldW+24 {
@@ -952,7 +952,7 @@ func (g *game) enableNextGoldenSticker() bool {
 		return false
 	}
 	g.stickers[bestIdx].isGolden = true
-	g.stickers[bestIdx].goldDepth = 3 + rand.Intn(4) // depths 3..6
+	g.stickers[bestIdx].goldDepth = 3 + rand.Intn(4)          // depths 3..6
 	g.stickers[bestIdx].flipTriggerX = float64(worldW) * 0.88 // flip right as it enters from the right
 	g.stickers[bestIdx].comboHit = 0
 	g.roundGoldenUnlocked++

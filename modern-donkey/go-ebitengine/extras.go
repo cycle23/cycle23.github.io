@@ -449,16 +449,12 @@ func (g *game) updateExtras() {
 			earned := g.roosterValue()
 			g.recordRoosterRun()
 			g.streak++
-			g.score += earned
+			g.addScore(earned)
 			g.roundRoosterPts += earned
 			g.roundRoosterCount++
 			g.enableNextGoldenSticker()
 			g.triggerCelebrate(34)
 			g.events = append(g.events, "coin")
-			if g.score > g.highScore {
-				g.highScore = g.score
-				saveHighScore(g.highScore)
-			}
 		}
 		if r.e.x >= -300 {
 			keptR = append(keptR, r)

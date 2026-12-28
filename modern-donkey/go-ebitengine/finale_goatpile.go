@@ -204,4 +204,3 @@ func (g *game) drawGoatPile(screen *ebiten.Image) {
 		}
 	}
 }
-

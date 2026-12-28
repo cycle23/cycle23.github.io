@@ -43,8 +43,7 @@ type artPack struct {
 }
 
 type levelTheme struct {
-	sky    *ebiten.Image
-	mapImg *ebiten.Image
+	sky *ebiten.Image
 }
 
 type levelLayerSet struct {
@@ -169,9 +168,6 @@ func (a *gameAssets) applyPack() {
 		th := a.themes[a.levelIdx%len(a.themes)]
 		if th.sky != nil {
 			a.clouds = th.sky
-		}
-		if th.mapImg != nil {
-			a.groundMap = th.mapImg
 		}
 	}
 	a.logo = p.logo
@@ -303,7 +299,6 @@ func loadEmbeddedPNG(path string) *ebiten.Image {
 func loadAssets() *gameAssets {
 	scoreboard := loadEmbeddedPNG("assets/scoreboard.png")
 	stickerClouds := loadEmbeddedPNG("assets/clouds.png")
-	stickerMap := loadEmbeddedPNG("assets/levels/l1_map.png")
 	origClouds := loadEmbeddedPNG("assets/orig/clouds.png")
 	origMap := loadEmbeddedPNG("assets/orig/map.png")
 	stickerLogo := loadEmbeddedPNG("assets/logo.png")
@@ -322,20 +317,19 @@ func loadAssets() *gameAssets {
 		smoothDonkeyJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
 		smoothDonkeyOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
 		themes: []levelTheme{
-			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png"), mapImg: stickerMap},                                       // L1: Folk
-			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png"), mapImg: loadEmbeddedPNG("assets/levels/l2_map.png")},    // L2: Synth
-			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png"), mapImg: loadEmbeddedPNG("assets/levels/l3_map.png")}, // L3: GoldRush
-			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png"), mapImg: loadEmbeddedPNG("assets/levels/l5_map.png")},  // L4: Ragtime
-			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png"), mapImg: loadEmbeddedPNG("assets/levels/l6_map.png")},   // L5: FiddleHyb
-			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png"), mapImg: loadEmbeddedPNG("assets/levels/l7_map.png")},    // L6: Polka
+			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png")},     // L1: Folk
+			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png")},    // L2: Synth
+			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png")}, // L3: GoldRush
+			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png")},  // L4: Ragtime
+			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png")},   // L5: FiddleHyb
+			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png")},    // L6: Polka
 			// L7 (FINAL — Original): bg_l4_psyched.png is built from the true original 2015 background (assets/orig/map.png + RGB(201,212,210) sky).
-			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png"), mapImg: loadEmbeddedPNG("assets/levels/l4_map.png")},
+			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png")},
 		},
 		packs: []artPack{
 			{
 				label:      "Sticker",
 				clouds:     stickerClouds,
-				groundMap:  stickerMap,
 				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/goat.png"),
@@ -359,7 +353,6 @@ func loadAssets() *gameAssets {
 			{
 				label:      "Smooth",
 				clouds:     stickerClouds,
-				groundMap:  stickerMap,
 				logo:       stickerLogo,
 				coin:       loadEmbeddedPNG("assets/smooth/rooster.png"),
 				hater:      loadEmbeddedPNG("assets/smooth/goat.png"),

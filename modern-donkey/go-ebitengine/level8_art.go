@@ -31,10 +31,13 @@ func withAlpha(c color.RGBA, a uint8) color.RGBA {
 var (
 	uiBrushedGrain   *ebiten.Image
 	uiParchmentGrain *ebiten.Image
+	uiCircleImg      *ebiten.Image
 )
 
+const uiCircleRadius = 30.0
+
 func ensureUITextures() {
-	if uiBrushedGrain != nil && uiParchmentGrain != nil {
+	if uiBrushedGrain != nil && uiParchmentGrain != nil && uiCircleImg != nil {
 		return
 	}
 	rng := rand.New(rand.NewSource(4219))
@@ -83,6 +86,69 @@ func ensureUITextures() {
 	}
 	uiParchmentGrain = ebiten.NewImage(sz, sz)
 	uiParchmentGrain.WritePixels(pPix)
+
+	// Reusable 64x64 anti-aliased premultiplied white circle sprite (eliminates vector tessellation).
+	cPix := make([]byte, sz*sz*4)
+	const center = 32.0
+	for y := 0; y < sz; y++ {
+		dy := float64(y) + 0.5 - center
+		for x := 0; x < sz; x++ {
+			dx := float64(x) + 0.5 - center
+			dist := math.Hypot(dx, dy)
+			cov := 0.0
+			if dist <= uiCircleRadius-0.5 {
+				cov = 1.0
+			} else if dist < uiCircleRadius+0.5 {
+				cov = uiCircleRadius + 0.5 - dist
+			}
+			a := uint8(math.Round(cov * 255.0))
+			idx := (y*sz + x) * 4
+			cPix[idx+0], cPix[idx+1], cPix[idx+2], cPix[idx+3] = a, a, a, a
+		}
+	}
+	uiCircleImg = ebiten.NewImage(sz, sz)
+	uiCircleImg.WritePixels(cPix)
+}
+
+func drawFillEllipseFast(screen *ebiten.Image, cx, cy, rx, ry float32, clr color.RGBA) {
+	if clr.A == 0 || rx <= 0 || ry <= 0 {
+		return
+	}
+	ensureUITextures()
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Translate(-32, -32)
+	op.GeoM.Scale(float64(rx)/uiCircleRadius, float64(ry)/uiCircleRadius)
+	op.GeoM.Translate(float64(cx), float64(cy))
+	// color.RGBA is already premultiplied; do not re-multiply by alpha.
+	op.ColorScale.Scale(float32(clr.R)/255, float32(clr.G)/255, float32(clr.B)/255, float32(clr.A)/255)
+	screen.DrawImage(uiCircleImg, op)
+}
+
+func drawFillCircleFast(screen *ebiten.Image, cx, cy, r float32, clr color.RGBA) {
+	drawFillEllipseFast(screen, cx, cy, r, r, clr)
+}
+
+func strokePath(screen *ebiten.Image, p *vector.Path, width float32, clr color.RGBA) {
+	if clr.A == 0 || width <= 0 {
+		return
+	}
+	sop := &vector.StrokeOptions{Width: width, LineCap: vector.LineCapRound, LineJoin: vector.LineJoinRound}
+	vs, is := p.AppendVerticesAndIndicesForStroke(nil, nil, sop)
+	if len(vs) == 0 {
+		return
+	}
+	rf := float32(clr.R) / 255
+	gf := float32(clr.G) / 255
+	bf := float32(clr.B) / 255
+	af := float32(clr.A) / 255
+	for i := range vs {
+		vs[i].ColorR = rf
+		vs[i].ColorG = gf
+		vs[i].ColorB = bf
+		vs[i].ColorA = af
+	}
+	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: !isMobileBrowser()})
 }
 
 func drawGrainOverlay(screen, tex *ebiten.Image, x, y, w, h, alpha float32) {
@@ -107,13 +173,13 @@ func drawRoundedPill(screen *ebiten.Image, face *text.GoTextFace, msg string, cx
 	fillEllipse(screen, float32(cx), float32(cy)+3.5, w/2+2, h/2+1.5, straightRGBA(12, 8, 6, 95))
 	// 2. Sculpted lower bevel lip + metallic border capsule
 	lip := straightRGBA(border.R/2, border.G/2, border.B/2, border.A)
-	vector.DrawFilledCircle(screen, x0+r, y0+r+1.5, r, lip, true)
-	vector.DrawFilledCircle(screen, x0+w-r, y0+r+1.5, r, lip, true)
+	drawFillCircleFast(screen, x0+r, y0+r+1.5, r, lip)
+	drawFillCircleFast(screen, x0+w-r, y0+r+1.5, r, lip)
 	vector.DrawFilledRect(screen, x0+r, y0+1.5, w-2*r, h, lip, false)
 
 	bd := withAlpha(border, border.A)
-	vector.DrawFilledCircle(screen, x0+r, y0+r, r, bd, true)
-	vector.DrawFilledCircle(screen, x0+w-r, y0+r, r, bd, true)
+	drawFillCircleFast(screen, x0+r, y0+r, r, bd)
+	drawFillCircleFast(screen, x0+w-r, y0+r, r, bd)
 	vector.DrawFilledRect(screen, x0+r, y0, w-2*r, h, bd, false)
 	// Crisp top specular highlight edge
 	vector.StrokeLine(screen, x0+r, y0+1.0, x0+w-r, y0+1.0, 1.2, straightRGBA(255, 248, 224, 110), true)
@@ -121,13 +187,15 @@ func drawRoundedPill(screen *ebiten.Image, face *text.GoTextFace, msg string, cx
 	// 3. Inner curved 3D body
 	ir := r - 2
 	innerBg := withAlpha(bg, bg.A)
-	vector.DrawFilledCircle(screen, x0+r, y0+r, ir, innerBg, true)
-	vector.DrawFilledCircle(screen, x0+w-r, y0+r, ir, innerBg, true)
+	drawFillCircleFast(screen, x0+r, y0+r, ir, innerBg)
+	drawFillCircleFast(screen, x0+w-r, y0+r, ir, innerBg)
 	vector.DrawFilledRect(screen, x0+r, y0+2, w-2*r, h-4, innerBg, false)
 
 	// Subtle brushed texture + upper sheen band + lower trough shade (kept inside capsule straight edges to avoid shoulder seams)
 	if w > 2*r+4 && h > 10 {
-		drawGrainOverlay(screen, uiBrushedGrain, x0+r, y0+2, w-2*r, h-4, 0.20)
+		if !isMobileBrowser() {
+			drawGrainOverlay(screen, uiBrushedGrain, x0+r, y0+2, w-2*r, h-4, 0.20)
+		}
 		vector.DrawFilledRect(screen, x0+r, y0+2.5, w-2*r, (h-4)*0.40, straightRGBA(255, 250, 234, 22), false)
 		vector.DrawFilledRect(screen, x0+r, y0+h-5.0, w-2*r, 2.5, straightRGBA(8, 6, 10, 44), false)
 	}
@@ -145,6 +213,7 @@ type l8NoteStyle struct {
 	isFlagged   bool
 	isPlayerMel bool
 	isThorn     bool
+	mobile      bool
 	tilt        float64
 	stretch     float64
 	echoTrails  int
@@ -176,7 +245,11 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 	}
 
 	// Optional silver-blue trailing ghost noteheads for Velvet Echo
-	for e := 1; e <= ns.echoTrails; e++ {
+	echoTrails := ns.echoTrails
+	if ns.mobile && echoTrails > 1 {
+		echoTrails = 1
+	}
+	for e := 1; e <= echoTrails; e++ {
 		ex := fx - float32(e*22)
 		ea := 0.30 / float64(e)
 		fillEllipse(screen, ex, fy+float32(e)*2, r*0.92, r*0.72, sc(color.RGBA{132, 174, 232, 220}, ea))
@@ -193,6 +266,9 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 	// Tapered brushstroke sustain ribbon
 	if tailW > 14 {
 		segs := 7
+		if ns.mobile {
+			segs = 3
+		}
 		for i := 0; i < segs; i++ {
 			t0 := float64(i) / float64(segs)
 			t1 := float64(i+1) / float64(segs)
@@ -201,17 +277,21 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 			sw := r*float32(0.95*(1.0-t0*0.78)) + 1.1
 			w0 := float32(math.Sin(t0*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
 			w1 := float32(math.Sin(t1*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
-			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw+1.8, sc(color.RGBA{236, 218, 174, 48}, 1.0-t0*0.65), true)
+			if !ns.mobile {
+				vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw+1.8, sc(color.RGBA{236, 218, 174, 48}, 1.0-t0*0.65), true)
+			}
 			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw, sc(ns.clr, 0.62-t0*0.40), true)
 		}
 	}
 
 	// Soft halo (luminous teal-gold for Songbird player counter-melody, subtle ivory for score)
-	haloClr := color.RGBA{236, 218, 174, 52}
-	if ns.isPlayerMel {
-		haloClr = color.RGBA{88, 206, 194, 86}
+	if !ns.mobile || ns.isPlayerMel {
+		haloClr := color.RGBA{236, 218, 174, 52}
+		if ns.isPlayerMel {
+			haloClr = color.RGBA{88, 206, 194, 86}
+		}
+		fillEllipse(screen, fx, fy, r+5, r*0.80+4, sc(haloClr, 1.0))
 	}
-	fillEllipse(screen, fx, fy, r+5, r*0.80+4, sc(haloClr, 1.0))
 
 	// Musical stem & curved 8th-note flag (tilts crookedly under Goat discord / detune!)
 	if !ns.isHollow {
@@ -232,7 +312,7 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 	fillEllipse(screen, fx, fy, r, r*0.76, sc(ns.clr, 1.0))
 	if ns.isHollow {
 		fillEllipse(screen, fx, fy, r*0.50, r*0.38, sc(color.RGBA{248, 238, 214, 235}, 1.0))
-	} else {
+	} else if !ns.mobile {
 		fillEllipse(screen, fx-r*0.26, fy-r*0.22, r*0.28, r*0.17, sc(color.RGBA{255, 248, 232, 165}, 1.0))
 	}
 }
@@ -274,7 +354,7 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 	fx, fy := float32(cx), float32(cy)
 	r := float32(36)
 	if pulse > 0.02 {
-		vector.DrawFilledCircle(screen, fx, fy, r+float32(5+pulse*11), straightRGBA(246, 210, 108, uint8(pulse*78)), true)
+		drawFillCircleFast(screen, fx, fy, r+float32(5+pulse*11), straightRGBA(246, 210, 108, uint8(pulse*78)))
 	}
 	if spotlight {
 		// Soft premultiplied golden spotlight cone (zero white-out glare)
@@ -285,7 +365,7 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 		p.LineTo(fx-r*1.55, fy-124)
 		p.Close()
 		fillPath(screen, &p, straightRGBA(246, 210, 108, 34))
-		vector.DrawFilledCircle(screen, fx, fy, r+7, straightRGBA(246, 210, 108, 72), true)
+		drawFillCircleFast(screen, fx, fy, r+7, straightRGBA(246, 210, 108, 72))
 	}
 	// 3D cast ground shadow
 	fillEllipse(screen, fx, fy+6, r+3, r-1, straightRGBA(14, 10, 8, 128))
@@ -296,34 +376,42 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 	} else if spotlight {
 		rim = color.RGBA{248, 212, 104, 255}
 	}
-	vector.DrawFilledCircle(screen, fx, fy+2.5, r+4.2, straightRGBA(36, 24, 14, 250), true)
-	vector.DrawFilledCircle(screen, fx, fy, r+4.0, straightRGBA(52, 36, 20, 255), true)
-	vector.DrawFilledCircle(screen, fx, fy, r+2.0, rim, true)
+	drawFillCircleFast(screen, fx, fy+2.5, r+4.2, straightRGBA(36, 24, 14, 250))
+	drawFillCircleFast(screen, fx, fy, r+4.0, straightRGBA(52, 36, 20, 255))
+	drawFillCircleFast(screen, fx, fy, r+2.0, rim)
 
 	// Sculpted top-left brass specular arc & bottom-right bevel shadow arc
-	for i := 0; i < 10; i++ {
-		a0 := math.Pi*0.85 + float64(i)*math.Pi*0.09
-		a1 := a0 + math.Pi*0.095
-		vector.StrokeLine(screen,
-			fx+float32(math.Cos(a0))*(r+1.0), fy+float32(math.Sin(a0))*(r+1.0),
-			fx+float32(math.Cos(a1))*(r+1.0), fy+float32(math.Sin(a1))*(r+1.0),
-			2.0, straightRGBA(255, 246, 206, 155), true)
-		b0 := -math.Pi*0.15 + float64(i)*math.Pi*0.09
-		b1 := b0 + math.Pi*0.095
-		vector.StrokeLine(screen,
-			fx+float32(math.Cos(b0))*(r+1.2), fy+float32(math.Sin(b0))*(r+1.2),
-			fx+float32(math.Cos(b1))*(r+1.2), fy+float32(math.Sin(b1))*(r+1.2),
-			2.0, straightRGBA(28, 18, 10, 145), true)
+	if !isMobileBrowser() {
+		var hiArc, loArc vector.Path
+		for i := 0; i <= 10; i++ {
+			a := math.Pi*0.85 + float64(i)*math.Pi*0.09
+			hx := fx + float32(math.Cos(a))*(r+1.0)
+			hy := fy + float32(math.Sin(a))*(r+1.0)
+			b := -math.Pi*0.15 + float64(i)*math.Pi*0.09
+			lx := fx + float32(math.Cos(b))*(r+1.2)
+			ly := fy + float32(math.Sin(b))*(r+1.2)
+			if i == 0 {
+				hiArc.MoveTo(hx, hy)
+				loArc.MoveTo(lx, ly)
+			} else {
+				hiArc.LineTo(hx, hy)
+				loArc.LineTo(lx, ly)
+			}
+		}
+		strokePath(screen, &hiArc, 2.0, straightRGBA(255, 246, 206, 155))
+		strokePath(screen, &loArc, 2.0, straightRGBA(28, 18, 10, 145))
 	}
 
 	// Recessed inner bezel & warm linen parchment dome
-	vector.DrawFilledCircle(screen, fx, fy, r-1.5, straightRGBA(72, 54, 34, 245), true)
+	drawFillCircleFast(screen, fx, fy, r-1.5, straightRGBA(72, 54, 34, 245))
 	faceBg := color.RGBA{244, 232, 206, 255}
 	if dimmed {
 		faceBg = color.RGBA{142, 134, 122, 255}
 	}
-	vector.DrawFilledCircle(screen, fx, fy, r-3.2, faceBg, true)
-	drawGrainOverlay(screen, uiParchmentGrain, fx-r+4, fy-r+4, (r-4)*2, (r-4)*2, 0.34)
+	drawFillCircleFast(screen, fx, fy, r-3.2, faceBg)
+	if !isMobileBrowser() {
+		drawGrainOverlay(screen, uiParchmentGrain, fx-r+4, fy-r+4, (r-4)*2, (r-4)*2, 0.34)
+	}
 
 	if icon != nil {
 		drawScaledSprite(screen, icon, cx, cy-2, 56)
@@ -351,7 +439,7 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 	fillEllipse(screen, fx-6, fy-r*0.42, r*0.52, r*0.24, straightRGBA(255, 252, 242, 38))
 
 	if dimmed {
-		vector.DrawFilledCircle(screen, fx, fy, r-2, straightRGBA(20, 16, 14, 130), true)
+		drawFillCircleFast(screen, fx, fy, r-2, straightRGBA(20, 16, 14, 130))
 	}
 	if spotlight && face != nil {
 		if badge == "" {

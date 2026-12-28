@@ -2,6 +2,7 @@ package chamber
 
 import (
 	"encoding/binary"
+	"math"
 	"os"
 	"testing"
 
@@ -224,3 +225,143 @@ func TestResetAllVolumesAndRenderWAVPrerollTrim(t *testing.T) {
 		t.Fatalf("expected trimmed WAV byte size %d, got %d", wantBytes, len(wavFull))
 	}
 }
+
+func TestEnsembleMobileModeQualityPitchAndHardStop(t *testing.T) {
+	sf := loadTestSF2(t)
+	desk := NewEnsemble(sf, false)
+	mob := NewEnsemble(sf, true)
+	mob.Prewarm(InstContrabass, InstCello, InstViola, InstViolin, InstPizzicato, InstChoir)
+
+	triggerFive := func(e *Ensemble) {
+		e.Trigger(InstContrabass, 38, 96, 120, false)
+		e.Trigger(InstCello, 50, 96, 120, false)
+		e.Trigger(InstViola, 57, 94, 120, false)
+		e.Trigger(InstViolin, 69, 102, 120, false)
+		e.Trigger(InstPizzicato, 62, 98, 40, false)
+	}
+	triggerFive(desk)
+	triggerFive(mob)
+
+	const framesPerTick = SampleRate / 60 // 735 (odd!)
+	bufD := make([]byte, framesPerTick*4)
+	bufM := make([]byte, framesPerTick*4)
+	var sumSqD, sumSqM float64
+	var totalSamples int
+	var mobMaxAbs float64
+	for tick := 0; tick < 60; tick++ {
+		desk.Tick()
+		mob.Tick()
+		if n, err := desk.Read(bufD); err != nil || n != len(bufD) {
+			t.Fatalf("desktop Read tick %d failed: n=%d err=%v", tick, n, err)
+		}
+		if n, err := mob.Read(bufM); err != nil || n != len(bufM) {
+			t.Fatalf("mobile Read tick %d failed: n=%d err=%v", tick, n, err)
+		}
+		for i := 0; i < len(bufD); i += 2 {
+			sd := float64(int16(binary.LittleEndian.Uint16(bufD[i:]))) / 32767.0
+			sm := float64(int16(binary.LittleEndian.Uint16(bufM[i:]))) / 32767.0
+			if math.IsNaN(sm) || math.IsInf(sm, 0) {
+				t.Fatalf("mobile PCM non-finite at tick=%d byte=%d", tick, i)
+			}
+			sumSqD += sd * sd
+			sumSqM += sm * sm
+			if math.Abs(sm) > mobMaxAbs {
+				mobMaxAbs = math.Abs(sm)
+			}
+			totalSamples++
+		}
+	}
+	rmsD := math.Sqrt(sumSqD / float64(totalSamples))
+	rmsM := math.Sqrt(sumSqM / float64(totalSamples))
+	if rmsM <= 0.01 || mobMaxAbs > 1.001 {
+		t.Fatalf("unexpected mobile RMS=%.4f maxAbs=%.4f", rmsM, mobMaxAbs)
+	}
+	ratio := rmsM / rmsD
+	if ratio < 0.4 || ratio > 2.5 {
+		t.Fatalf("mobile/desktop RMS ratio=%.3f out of [0.4, 2.5] (mob=%.4f desk=%.4f)", ratio, rmsM, rmsD)
+	}
+
+	// Pitch accuracy check on single sustained Violin A4 (MIDI 69 = 440 Hz).
+	pitchEns := NewEnsemble(sf, true)
+	pitchEns.Trigger(InstViolin, 69, 106, 90, false)
+	var mono []float64
+	for tick := 0; tick < 30; tick++ {
+		pitchEns.Tick()
+		_, _ = pitchEns.Read(bufM)
+		if tick >= 12 {
+			for i := 0; i < len(bufM); i += 4 {
+				l := float64(int16(binary.LittleEndian.Uint16(bufM[i:]))) / 32767.0
+				r := float64(int16(binary.LittleEndian.Uint16(bufM[i+2:]))) / 32767.0
+				mono = append(mono, 0.5*(l+r))
+			}
+		}
+	}
+	bestLag := 0
+	bestCorr := -1.0
+	for lag := 90; lag <= 112; lag++ {
+		var corr, e1, e2 float64
+		n := len(mono) - lag
+		for i := 0; i < n; i++ {
+			a, b := mono[i], mono[i+lag]
+			corr += a * b
+			e1 += a * a
+			e2 += b * b
+		}
+		if e1 > 0 && e2 > 0 {
+			norm := corr / math.Sqrt(e1*e2)
+			if norm > bestCorr {
+				bestCorr = norm
+				bestLag = lag
+			}
+		}
+	}
+	if bestLag <= 0 {
+		t.Fatalf("failed to estimate pitch lag for Violin A4")
+	}
+	freq := float64(SampleRate) / float64(bestLag)
+	if freq < 425 || freq > 455 {
+		t.Fatalf("mobile Violin A4 detected pitch=%.1f Hz (lag=%d corr=%.3f), expected [425, 455] Hz", freq, bestLag, bestCorr)
+	}
+
+	// HardStopAll must immediately silence mobile output including any carried pending sample.
+	pitchEns.HardStopAll()
+	if _, err := pitchEns.Read(bufM); err != nil {
+		t.Fatalf("Read after mobile HardStopAll failed: %v", err)
+	}
+	for i := 0; i < len(bufM); i += 2 {
+		if int16(binary.LittleEndian.Uint16(bufM[i:])) != 0 {
+			t.Fatalf("expected silence after mobile HardStopAll, got non-zero at byte %d", i)
+		}
+	}
+}
+
+func benchmarkEnsembleRead(b *testing.B, mobileMode bool) {
+	f, err := os.Open(`../symphony-scroll/GeneralUser-GS.sf2`)
+	if err != nil {
+		b.Fatalf("open GeneralUser-GS.sf2: %v", err)
+	}
+	defer f.Close()
+	sf, err := meltysynth.NewSoundFont(f)
+	if err != nil {
+		b.Fatalf("parse SF2: %v", err)
+	}
+	ens := NewEnsemble(sf, mobileMode)
+	ens.Prewarm(InstContrabass, InstCello, InstViola, InstViolin, InstPizzicato, InstChoir)
+	buf := make([]byte, (SampleRate/60)*4)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if i%30 == 0 {
+			ens.Trigger(InstContrabass, 38, 96, 60, false)
+			ens.Trigger(InstCello, 50, 96, 60, true)
+			ens.Trigger(InstViola, 57, 94, 60, true)
+			ens.Trigger(InstViolin, 69, 102, 60, true)
+			ens.Trigger(InstPizzicato, 62, 98, 28, false)
+			ens.Trigger(InstChoir, 74, 112, 50, true)
+		}
+		ens.Tick()
+		_, _ = ens.Read(buf)
+	}
+}
+
+func BenchmarkEnsembleReadDesktop(b *testing.B) { benchmarkEnsembleRead(b, false) }
+func BenchmarkEnsembleReadMobile(b *testing.B)  { benchmarkEnsembleRead(b, true) }

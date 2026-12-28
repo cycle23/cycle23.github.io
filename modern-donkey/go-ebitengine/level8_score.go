@@ -1,0 +1,817 @@
+package main
+
+import (
+	"bytes"
+	"github.com/sinshu/go-meltysynth/meltysynth"
+	"math"
+	"modern-donkey/chamber"
+	"time"
+)
+
+func midiToStaffY(midi int32) float64 {
+	// Maps orchestral MIDI range 31 (G1 Contrabass) .. 84 (C6 Piano/Harp) smoothly across staff y=492..148
+	u := float64(84-midi) / float64(84-31)
+	if u < 0 {
+		u = 0
+	} else if u > 1 {
+		u = 1
+	}
+	y := 148.0 + u*(492.0-148.0)
+	if y < 122 {
+		y = 122
+	} else if y > 514 {
+		y = 514
+	}
+	return y
+}
+
+func (s *level8State) nextMeasureX() float64 {
+	best := 0.0
+	found := false
+	for _, bl := range s.barLines {
+		if bl.x > l8PlayheadX+48 && (!found || bl.x < best) {
+			best = bl.x
+			found = true
+		}
+	}
+	if found {
+		return best
+	}
+	return l8PlayheadX + l8BarPx*0.65
+}
+
+// rearrangeFromNextMeasure keeps the active in-progress measure untouched,
+// dissolves old unplayed notes from the next measure onward, and blooms fresh measures in.
+func (s *level8State) rearrangeFromNextMeasure(doubleBar bool, label string) {
+	cutX := s.nextMeasureX()
+	for i := range s.songNotes {
+		nt := &s.songNotes[i]
+		if nt.x >= cutX-2 && !nt.played && !nt.dying {
+			nt.dying = true
+		}
+	}
+	keptBL := s.barLines[:0]
+	for _, bl := range s.barLines {
+		if bl.x < cutX-10 {
+			keptBL = append(keptBL, bl)
+		}
+	}
+	s.barLines = keptBL
+	keptB := s.birds[:0]
+	for _, b := range s.birds {
+		if !b.caught && b.x < cutX-2 {
+			keptB = append(keptB, b)
+		}
+	}
+	s.birds = keptB
+	if s.birdRunBars == 0 && s.birdRestBars == 0 {
+		s.birdRunBars = 3
+	}
+	s.nextBarX = cutX
+	for i := 0; i < 3; i++ {
+		s.spawnMovementBar()
+		if i == 0 && doubleBar && len(s.barLines) > 0 {
+			for j := len(s.barLines) - 1; j >= 0; j-- {
+				if math.Abs(s.barLines[j].x-cutX) < 4 {
+					s.barLines[j].isDouble = true
+					s.barLines[j].label = label
+					break
+				}
+			}
+		}
+	}
+}
+
+func (s *level8State) transposeQueuedNotes(delta int32) {
+	if delta == 0 {
+		return
+	}
+	for i := range s.songNotes {
+		nt := &s.songNotes[i]
+		if nt.played || nt.dying {
+			continue
+		}
+		info := chamber.Catalog[nt.inst]
+		m := nt.midi + delta
+		if m < info.MinMidi {
+			m = info.MinMidi
+		} else if m > info.MaxMidi {
+			m = info.MaxMidi
+		}
+		nt.midi = m
+		nt.targetY = midiToStaffY(m)
+	}
+	chInfo := chamber.Catalog[chamber.InstChoir]
+	for i := range s.birds {
+		b := &s.birds[i]
+		if b.caught || b.midi <= 0 {
+			continue
+		}
+		m := b.midi + delta
+		if m < chInfo.MinMidi {
+			m = chInfo.MinMidi
+		} else if m > chInfo.MaxMidi {
+			m = chInfo.MaxMidi
+		}
+		b.midi = m
+		if b.isLow {
+			b.y = lowChorusVisualY(m, 0)
+		} else {
+			b.y = midiToStaffY(m)
+		}
+	}
+}
+
+func (s *level8State) addSongNote(slot l8VoiceSlot, inst chamber.InstrumentID, x float64, midi int32, durTicks int, vel int32) {
+	s.addSongNoteEx(slot, inst, x, midi, durTicks, vel, false, false, false)
+}
+
+func (s *level8State) addSongNoteEx(slot l8VoiceSlot, inst chamber.InstrumentID, x float64, midi int32, durTicks int, vel int32, visual, isPlayerMel, isThorn bool) {
+	info := chamber.Catalog[inst]
+	if midi < info.MinMidi {
+		midi = info.MinMidi
+	} else if midi > info.MaxMidi {
+		midi = info.MaxMidi
+	}
+	ty := midiToStaffY(midi)
+	alpha := 1.0
+	if visual {
+		alpha = 0.0 // blooms smoothly onto the staff!
+	}
+	s.songNotes = append(s.songNotes, l8SongNote{
+		x: x, slot: slot, inst: inst, midi: midi, durTicks: durTicks, vel: vel,
+		barNum: s.barIndex, visual: visual, isPlayerMel: isPlayerMel, isThorn: isThorn,
+		visY: ty, targetY: ty, visAlpha: alpha,
+	})
+}
+
+func (s *level8State) applyLiveMix(ens *chamber.Ensemble) {
+	if ens == nil {
+		return
+	}
+	// Pure strings base ensemble (warmly balanced); Choir strictly for Donkey hits; Piano & Timpani strictly for Goat intrusions.
+	bassV, celloV, violaV, violinV, pizzV := int32(98), int32(100), int32(94), int32(100), int32(100)
+	choirV, pianoV, timpV := int32(124), int32(118), int32(118)
+	switch s.spotlight {
+	case l8SlotBass:
+		bassV = 126
+		celloV, violaV, violinV = 82, 76, 86
+	case l8SlotCello:
+		celloV = 126
+		violaV = 112
+		bassV, violinV = 80, 84
+	case l8SlotViolin:
+		violinV = 126
+		bassV, celloV, violaV = 82, 82, 76
+	case l8SlotPerc:
+		pizzV = 126
+		bassV, celloV, violaV, violinV = 84, 84, 80, 88
+	}
+	if s.flourishMode == l8BreakSoloCut || s.flourishMode == l8BreakDuoCut {
+		// Keep non-solo voices at a soft floor (48) so sustaining accompaniment tails finish
+		// naturally and never abruptly slam to 0 mid-bar; solo bars emit only solo/duo notes.
+		bassV, celloV, violaV, violinV, pizzV = 48, 48, 48, 48, 48
+		boost := func(slot l8VoiceSlot) {
+			switch slot {
+			case l8SlotBass:
+				bassV = 127
+			case l8SlotCello:
+				celloV = 127
+			case l8SlotPerc:
+				pizzV = 127
+			default:
+				violinV = 127
+			}
+		}
+		boost(s.soloCutSlot)
+		if s.flourishMode == l8BreakDuoCut {
+			boost(s.duoCutSlot)
+		}
+	}
+	if s.choirSurgeTicks > 0 {
+		// Choir sits naturally above strings (Gain 6.4 + formant EQ); never trim or duck the ensemble.
+		choirV = 127
+	}
+	ens.SetVolume(chamber.InstContrabass, bassV)
+	ens.SetVolume(chamber.InstCello, celloV)
+	ens.SetVolume(chamber.InstViola, violaV)
+	ens.SetVolume(chamber.InstViolin, violinV)
+	ens.SetVolume(chamber.InstPizzicato, pizzV)
+	ens.SetVolume(chamber.InstChoir, choirV)
+	ens.SetVolume(chamber.InstPiano, pianoV)
+	ens.SetVolume(chamber.InstTimpani, timpV)
+}
+
+func pickChorusHarmonyMidi(chd chamber.Chord, shift, melodyMidi int32) int32 {
+	info := chamber.Catalog[chamber.InstChoir]
+	lo, hi := int32(60), int32(81)
+	if lo < info.MinMidi {
+		lo = info.MinMidi
+	}
+	if hi > info.MaxMidi {
+		hi = info.MaxMidi
+	}
+	best := pitchInRange(chd.Tones[0]+shift, lo, hi)
+	bestScore := -999
+	for m := lo; m <= hi; m++ {
+		pc := ((m % 12) + 12) % 12
+		isTriad := false
+		for t := 0; t < 3; t++ {
+			if pc == (((chd.Tones[t]+shift)%12)+12)%12 {
+				isTriad = true
+				break
+			}
+		}
+		if !isTriad {
+			continue
+		}
+		diff := m - melodyMidi
+		ad := diff
+		if ad < 0 {
+			ad = -ad
+		}
+		mod := ad % 12
+		if mod == 1 || mod == 11 {
+			continue // reject minor 2nd / major 7th clashes
+		}
+		score := 0
+		switch ad {
+		case 3, 4:
+			score = 100
+		case 8, 9:
+			score = 92
+		case 5, 7:
+			score = 72
+		case 12:
+			score = 54
+		case 0:
+			score = 44
+		default:
+			score = 36 - int(ad)
+		}
+		if diff > 0 && m <= 80 {
+			score += 8 // prefer soaring soprano harmony above the Violin
+		} else if diff < 0 && melodyMidi >= 76 {
+			score += 10 // prefer warm alto harmony when Violin is high
+		}
+		if score > bestScore {
+			bestScore = score
+			best = m
+		}
+	}
+	return best
+}
+
+// pickChorusLowHarmonyMidi selects a consonant triad tone in the lower Choir register
+// (A2..A3, clamped to InstChoir.MinMidi..MaxMidi) preferring warm 3rds/6ths/5ths below melodyMidi.
+func pickChorusLowHarmonyMidi(chd chamber.Chord, shift, melodyMidi int32) int32 {
+	info := chamber.Catalog[chamber.InstChoir]
+	lo, hi := int32(45), int32(57)
+	if lo < info.MinMidi {
+		lo = info.MinMidi
+	}
+	if hi > info.MaxMidi {
+		hi = info.MaxMidi
+	}
+	best := pitchInRange(chd.Tones[0]+shift-12, lo, hi)
+	bestScore := -999
+	for m := lo; m <= hi; m++ {
+		pc := ((m % 12) + 12) % 12
+		isTriad := false
+		for t := 0; t < 3; t++ {
+			if pc == (((chd.Tones[t]+shift)%12)+12)%12 {
+				isTriad = true
+				break
+			}
+		}
+		if !isTriad {
+			continue
+		}
+		diff := melodyMidi - m
+		ad := diff
+		if ad < 0 {
+			ad = -ad
+		}
+		mod := ad % 12
+		if mod == 1 || mod == 11 {
+			continue
+		}
+		score := 0
+		switch mod {
+		case 3, 4:
+			score = 100
+		case 8, 9:
+			score = 92
+		case 5, 7:
+			score = 78
+		case 0:
+			score = 52
+		default:
+			score = 32
+		}
+		if m >= 48 && m <= 55 {
+			score += 10
+		}
+		if score > bestScore {
+			bestScore = score
+			best = m
+		}
+	}
+	return best
+}
+
+// lowChorusVisualY places lower chorus targets in a clear lower corridor below high chorus notes.
+func lowChorusVisualY(lowMidi int32, highY float64) float64 {
+	y := midiToStaffY(lowMidi)
+	if y < 368 {
+		y = 368
+	} else if y > 486 {
+		y = 486
+	}
+	if highY > 0 && y-highY < 175 {
+		y = math.Min(488, highY+180)
+	}
+	return y
+}
+
+func measureMelodySteps(mv, barInSec int, style l8MeasureStyle) []l8MelodyStep {
+	switch style {
+	case l8StyleRising:
+		return []l8MelodyStep{{0.0, 0, 0, 44}, {0.25, 1, 0, 42}, {0.5, 2, 0, 44}, {0.75, 0, 12, 54}}
+	case l8StyleWaltz:
+		return []l8MelodyStep{{0.0, 2, 0, 68}, {0.333, 1, 0, 42}, {0.667, 0, 0, 44}}
+	case l8StyleDark:
+		return []l8MelodyStep{{0.0, 0, 0, 58}, {0.5, 2, 0, 50}, {0.75, 1, 0, 44}}
+	case l8StyleSpiccato:
+		return []l8MelodyStep{{0.0, 0, 0, 24}, {0.25, 2, 0, 22}, {0.5, 1, 0, 24}, {0.75, 2, 0, 22}}
+	default:
+		return l8MovementMelodies[mv][barInSec]
+	}
+}
+
+func (s *level8State) pickChorusSprite(fid int) (sprite string, isObj bool) {
+	if fid%5 == 0 || fid%5 == 2 {
+		return l8ChorusObjectPool[(fid/2)%len(l8ChorusObjectPool)], true
+	}
+	return l8NaturePool[fid%len(l8NaturePool)], false
+}
+
+func (s *level8State) emitSoloVoiceBar(slot l8VoiceSlot, bx float64, chd chamber.Chord, mv, barInSec int, shift int32) {
+	switch slot {
+	case l8SlotBass:
+		if barInSec%2 == 1 {
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 44, 114, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.25, pitchInRange(chd.Tones[1]+shift, 31, 52), 42, 108, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, pitchInRange(chd.Bass+7+shift, 31, 52), 44, 112, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.75, pitchInRange(chd.Bass+12+shift, 31, 53), 46, 114, true, false, false)
+		} else {
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 64, 114, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.375, pitchInRange(chd.Bass+7+shift, 31, 52), 46, 108, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, pitchInRange(chd.Bass+12+shift, 31, 53), 56, 114, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 31, 52), 48, 110, true, false, false)
+		}
+	case l8SlotCello:
+		for _, st := range l8MovementMelodies[mv][barInSec] {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			cm := pitchInRange(pc, 43, 64)
+			s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*st.beat, cm, st.durTicks+16, 112, true, false, false)
+		}
+	case l8SlotPerc:
+		beats := [8]float64{0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875}
+		for i, bt := range beats {
+			idx := i % len(chd.Tones)
+			if barInSec%2 == 1 {
+				idx = (2 - i + 8) % len(chd.Tones)
+			}
+			pc := chd.Tones[idx] + shift
+			pm := pitchInRange(pc, 55, 76)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*bt, pm, 38, 116, true, false, false)
+		}
+	default:
+		for _, st := range l8MovementMelodies[mv][barInSec] {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			vm := pitchInRange(pc, 64, 80)
+			if st.octShift > 0 && vm+12 <= 81 {
+				vm += 12
+			}
+			s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*st.beat, vm, st.durTicks+14, 112, true, false, false)
+		}
+		pass := pitchInRange(chd.Tones[1]+shift, 66, 79)
+		s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*0.375, pass, 34, 106, true, false, false)
+	}
+}
+
+func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barInSec int, shift int32, style l8MeasureStyle) {
+	steps := measureMelodySteps(mv, barInSec, style)
+	if len(steps) == 0 {
+		return
+	}
+	s.nextFlockID++
+	fid := s.nextFlockID
+	mode := s.chorusModeCycle % 6
+	s.chorusModeCycle++
+	// Pattern of 6: 0=High single, 1=Dual Fork, 2=Low single, 3=Dual Fork, 4=Dual Fork, 5=Low single.
+	isDual := (mode == 1 || mode == 3 || mode == 4) && len(steps) >= 2
+	isLowOnly := mode == 2 || mode == 5
+	sprite, isObj := s.pickChorusSprite(fid)
+	if isDual {
+		s.nextForkID++
+		fkID := s.nextForkID
+		if !s.walkChorusShown {
+			s.walkChorusShown = true
+			s.setBanner("CHORUS FORK! Pick High or Low — 3 full phrases (12) unlocks Rooster & Sky Magnet!")
+		}
+		for i, st := range steps {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			vm := pitchInRange(pc, 62, 79)
+			if st.octShift > 0 && vm+12 <= 81 {
+				vm += 12
+			}
+			if i == len(steps)-1 {
+				// Shared mid-register rejoin note where High & Low branches converge cleanly.
+				jm := pitchInRange(pc, 58, 67)
+				jy := midiToStaffY(jm)
+				if jy < 265 {
+					jy = 265
+				} else if jy > 335 {
+					jy = 335
+				}
+				s.birds = append(s.birds, l8Songbird{
+					x: bx + l8BarPx*st.beat, y: jy, vx: s.scrollVX,
+					phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+					forkID: fkID, track: 0, isLow: false, stepIdx: i,
+					toneIdx: st.toneIdx, octShift: st.octShift, midi: jm, durTicks: st.durTicks + 18,
+					spriteName: sprite, isObject: isObj,
+				})
+				continue
+			}
+			hm := pickChorusHarmonyMidi(chd, shift, vm)
+			hy := midiToStaffY(hm)
+			if hy > 255 {
+				hy = 255
+			}
+			lm := pickChorusLowHarmonyMidi(chd, shift, vm)
+			ly := lowChorusVisualY(lm, hy)
+			// Track 1: High Chorus
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: hy, vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: fkID, track: 1, isLow: false, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+			// Track 2: Low Chorus
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: ly, vx: s.scrollVX,
+				phase: float64(i)*0.75 + 1.1, flockID: fid, flockSize: len(steps),
+				forkID: fkID, track: 2, isLow: true, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		}
+		return
+	}
+	if !s.walkChorusShown {
+		s.walkChorusShown = true
+		s.setBanner("CHORUS ENTERING! Fly through glowing props to sing vocal harmony")
+	}
+	for i, st := range steps {
+		pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+		vm := pitchInRange(pc, 62, 79)
+		if st.octShift > 0 && vm+12 <= 81 {
+			vm += 12
+		}
+		if isLowOnly {
+			lm := pickChorusLowHarmonyMidi(chd, shift, vm)
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: lowChorusVisualY(lm, 0), vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: 0, track: 0, isLow: true, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		} else {
+			hm := pickChorusHarmonyMidi(chd, shift, vm)
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: midiToStaffY(hm), vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: 0, track: 0, isLow: false, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		}
+	}
+}
+
+func (s *level8State) spawnSongbirdFlock() {
+	s.nextFlockID++
+	fid := s.nextFlockID
+	chd := s.currentChord()
+	shift := s.keyShift
+	sprite, isObj := s.pickChorusSprite(fid)
+	for i := 0; i < 4; i++ {
+		mel := pitchInRange(chd.Tones[i%3]+shift, 62, 76)
+		hm := pickChorusHarmonyMidi(chd, shift, mel)
+		s.birds = append(s.birds, l8Songbird{
+			x: worldW + 50 + float64(i)*(l8BarPx*0.25), y: midiToStaffY(hm), vx: s.scrollVX,
+			phase: float64(i) * 0.75, flockID: fid, flockSize: 4, stepIdx: i,
+			toneIdx: i % len(chd.Tones), midi: hm, durTicks: 58, spriteName: sprite, isObject: isObj,
+		})
+	}
+}
+
+func (s *level8State) spawnMovementBar() {
+	mv := s.movement
+	barIn16 := s.barIndex % 16
+	phraseHalf := (s.barIndex / 8) % 2
+	barInSec := s.barIndex % 8
+	chd := chamber.MovementChords(mv, phraseHalf)[barInSec]
+	barTex := l8EnsembleTexture((barIn16 / 4) % 4)
+	s.barIndex++
+	if s.movementBars < 99 {
+		s.movementBars++
+	}
+	bx := s.nextBarX
+	s.nextBarX += l8BarPx
+	shift := s.keyShift
+
+	// Consume strictly player-triggered solo/duo and measure-style schedules (no auto solos!).
+	barMode := s.schedFlourishMode
+	barSolo := s.schedSoloCutSlot
+	barDuo := s.schedDuoCutSlot
+	barStyle := s.schedStyle
+	s.barLines = append(s.barLines, l8BarLine{x: bx, barNum: s.barIndex, flourish: barMode, soloCut: barSolo, duoCut: barDuo, style: barStyle, texture: barTex, chord: chd})
+
+	if barMode == l8BreakSoloCut {
+		s.emitSoloVoiceBar(barSolo, bx, chd, mv, barInSec, shift)
+	} else if barMode == l8BreakDuoCut {
+		s.emitSoloVoiceBar(barSolo, bx, chd, mv, barInSec, shift)
+		s.emitSoloVoiceBar(barDuo, bx, chd, mv, barInSec, shift)
+	} else {
+		// Pure strings-only base ensemble (ZERO Choir, ZERO Piano, ZERO Harp, ZERO Timpani!).
+		bassVel := int32(92)
+		if s.spotlight == l8SlotBass {
+			bassVel = 110
+		}
+		celloVel := int32(88)
+		violaVel := int32(82)
+		if s.spotlight == l8SlotCello {
+			celloVel = 108
+			violaVel = 100
+		}
+		vVel := int32(104)
+		if s.spotlight == l8SlotViolin {
+			vVel = 116
+		}
+		switch barStyle {
+		case l8StyleRising:
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 86, bassVel, true, false, false)
+			s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.25, pitchInRange(chd.Tones[1]+shift, 45, 62), 62, celloVel+4, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.5, pitchInRange(chd.Tones[2]+shift, 55, 69), 58, violaVel+6)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.75, pitchInRange(chd.Tones[0]+shift, 60, 76), 24, 98)
+		case l8StyleWaltz:
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 66, bassVel+6, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.333, chd.Viola+shift, 38, violaVel)
+			s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.667, chd.Cello+shift, 38, celloVel, true, false, false)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.333, pitchInRange(chd.Tones[1]+shift, 55, 70), 22, 92)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.667, pitchInRange(chd.Tones[2]+shift, 55, 72), 22, 92)
+		case l8StyleDark:
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 112, bassVel+14, true, false, false)
+			s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx, chd.Cello+shift, 96, celloVel+10, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.5, pitchInRange(chd.Tones[1]+shift, 48, 64), 72, violaVel+8)
+		case l8StyleSpiccato:
+			s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 42, bassVel, true, false, false)
+			s.addSongNote(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, chd.Bass+12+shift, 40, bassVel-4)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.125, pitchInRange(chd.Tones[0]+shift, 55, 72), 22, 100)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.375, pitchInRange(chd.Tones[1]+shift, 58, 74), 22, 100)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.625, pitchInRange(chd.Tones[2]+shift, 60, 76), 22, 102)
+			s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.875, pitchInRange(chd.Tones[1]+shift, 58, 74), 22, 100)
+			s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.25, chd.Cello+shift, 26, celloVel, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.75, chd.Viola+shift, 26, violaVel)
+		default:
+			switch barTex {
+			case l8TexWarmLow: // Bars 0-3: Cello melody + Pizzicato sparkle; Violin rests/whispers!
+				s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 96, bassVel+4, true, false, false)
+				if barIn16%2 == 0 {
+					s.addSongNote(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, chd.Bass+12+shift, 58, bassVel-4)
+				}
+				s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.25, chd.Viola+shift, 72, 84)
+				s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.25, pitchInRange(chd.Tones[1]+shift, 55, 72), 24, 94, true, false, false)
+				s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 58, 74), 24, 94)
+				for _, st := range measureMelodySteps(mv, barInSec, barStyle) {
+					pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+					cm := pitchInRange(pc, 45, 62)
+					s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*st.beat, cm, st.durTicks+14, 104, true, false, false)
+				}
+				// Violin RESTS completely on barIn16==0 and barIn16==2; whispers on bar 1; pickups on bar 3.
+				if barIn16 == 1 {
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*0.5, pitchInRange(chd.Tones[2]+shift, 64, 76), 66, 74, true, false, false)
+				} else if barIn16 == 3 {
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*0.5, pitchInRange(chd.Tones[1]+shift, 64, 76), 44, 84, true, false, false)
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 66, 78), 44, 84, true, false, false)
+				}
+			case l8TexBridge: // Bars 8-11: B-section Viola/Cello dialogue + 4-beat Pizzicato; sparse Violin!
+				s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 92, bassVel, true, false, false)
+				if barIn16%2 == 1 {
+					s.addSongNote(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, chd.Bass+12+shift, 56, bassVel-6)
+				}
+				for _, bt := range [4]float64{0.0, 0.25, 0.5, 0.75} {
+					pc := chd.Tones[int(bt*4)%len(chd.Tones)] + shift
+					s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*bt, pitchInRange(pc, 55, 74), 22, 96)
+				}
+				for i, st := range measureMelodySteps(mv, barInSec, barStyle) {
+					pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+					if i%2 == 0 {
+						s.addSongNoteEx(l8SlotCello, chamber.InstViola, bx+l8BarPx*st.beat, pitchInRange(pc, 55, 69), st.durTicks+12, 98, true, false, false)
+					} else {
+						s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*st.beat, pitchInRange(pc, 45, 62), st.durTicks+12, 96, true, false, false)
+					}
+				}
+				// Violin RESTS on barIn16==10; soft echoes on bars 8, 9, 11.
+				if barIn16 != 10 {
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx, pitchInRange(chd.Tones[0]+shift, 66, 78), 52, 80, true, false, false)
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*0.5, pitchInRange(chd.Tones[2]+shift, 67, 79), 52, 80, true, false, false)
+				}
+			case l8TexTuttiSwell: // Bars 12-15: Full 4-voice symphonic counterpoint swell
+				s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 86, bassVel+4, true, false, false)
+				s.addSongNote(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, chd.Bass+12+shift, 62, bassVel)
+				s.addSongNote(l8SlotCello, chamber.InstViola, bx, chd.Viola+shift, 74, violaVel+6)
+				s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.5, pitchInRange(chd.Tones[1]+shift, 55, 69), 70, violaVel+6)
+				s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.25, chd.Cello+shift, 56, celloVel+4, true, false, false)
+				s.addSongNote(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 45, 62), 52, celloVel+2)
+				s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.25, pitchInRange(chd.Tones[0]+shift, 55, 74), 24, 98)
+				s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 58, 76), 24, 98)
+				for _, st := range measureMelodySteps(mv, barInSec, barStyle) {
+					pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+					vm := pitchInRange(pc, 64, 79)
+					if (st.octShift > 0 || barIn16 >= 14) && vm+12 <= 81 {
+						vm += 12
+					}
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*st.beat, vm, st.durTicks+14, vVel, true, false, false)
+				}
+			default: // l8TexViolinLead (Bars 4-7): fresh lyrical Violin melody + lush lower strings
+				s.addSongNoteEx(l8SlotBass, chamber.InstContrabass, bx, chd.Bass+shift, 98, bassVel, true, false, false)
+				if mv >= 3 || s.spotlight == l8SlotBass {
+					s.addSongNote(l8SlotBass, chamber.InstContrabass, bx+l8BarPx*0.5, chd.Bass+12+shift, 62, bassVel-8)
+				}
+				s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.5, chd.Cello+shift, 78, celloVel, true, false, false)
+				s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.25, chd.Viola+shift, 76, violaVel)
+				if mv == 1 || mv >= 3 || s.spotlight == l8SlotCello {
+					lead := pitchInRange(chd.Tones[2]+shift, 45, 62)
+					s.addSongNoteEx(l8SlotCello, chamber.InstCello, bx+l8BarPx*0.75, lead, 52, celloVel-6, s.spotlight == l8SlotCello, false, false)
+				}
+				if mv >= 2 {
+					s.addSongNote(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.5, pitchInRange(chd.Tones[1]+shift, 55, 72), 24, 94)
+				}
+				if s.spotlight == l8SlotPerc {
+					s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.25, pitchInRange(chd.Tones[0]+shift, 55, 72), 26, 108, true, false, false)
+					s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 58, 76), 26, 110, true, false, false)
+				}
+				leadVel := int32(98)
+				if s.spotlight == l8SlotViolin {
+					leadVel = 112
+				}
+				for _, st := range measureMelodySteps(mv, barInSec, barStyle) {
+					pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+					vm := pitchInRange(pc, 62, 79)
+					if st.octShift > 0 && vm+12 <= 81 {
+						vm += 12
+					}
+					s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*st.beat, vm, st.durTicks+14, leadVel, true, false, false)
+				}
+			}
+		}
+
+		// Violin melody for explicit player-selected Measure Styles (matches exact beat X of Chorus birds)
+		if barStyle != l8StyleNormal {
+			for _, st := range measureMelodySteps(mv, barInSec, barStyle) {
+				pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+				vm := pitchInRange(pc, 62, 79)
+				if st.octShift > 0 && vm+12 <= 81 {
+					vm += 12
+				}
+				s.addSongNoteEx(l8SlotViolin, chamber.InstViolin, bx+l8BarPx*st.beat, vm, st.durTicks+14, vVel, true, false, false)
+			}
+		}
+
+		if s.modKind == l8ModHarpRiver {
+			p0 := pitchInRange(chd.Tones[0]+shift, 55, 72)
+			p1 := pitchInRange(chd.Tones[1]+shift, 58, 74)
+			p2 := pitchInRange(chd.Tones[2]+shift, 60, 78)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx, p0, 26, 106, true, false, false)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.125, p1, 24, 102, true, false, false)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.375, p2, 24, 106, true, false, false)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.5, pitchInRange(chd.Tones[0]+shift, 48, 66), 24, 100, true, false, false)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.625, p1, 24, 102, true, false, false)
+			s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, bx+l8BarPx*0.875, p2, 26, 106, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.25, pitchInRange(chd.Tones[1]+shift, 55, 69), 26, 94)
+			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 55, 71), 26, 96)
+		}
+
+		// Spawn beat-locked Chorus harmony birds directly on this measure's melody grid!
+		if s.birdRestBars > 0 {
+			s.birdRestBars--
+			if s.birdRestBars == 0 {
+				if mv >= 2 {
+					s.birdRunBars = 4
+				} else {
+					s.birdRunBars = 3
+				}
+			}
+		} else if s.birdRunBars > 0 {
+			s.spawnMeasureChorus(bx, chd, mv, barInSec, shift, barStyle)
+			s.birdRunBars--
+			if s.birdRunBars == 0 {
+				if mv == 0 {
+					s.birdRestBars = 2
+				} else {
+					s.birdRestBars = 1
+				}
+			}
+		}
+	}
+
+	// Advance lookahead flourish and measure-style countdowns without disturbing live mix/UI state.
+	if s.schedFlourishMode != l8BreakNone {
+		s.schedFlourishBars--
+		if s.schedFlourishBars <= 0 {
+			s.schedFlourishMode = l8BreakNone
+		}
+	}
+	if s.schedStyle != l8StyleNormal {
+		s.schedStyleBars--
+		if s.schedStyleBars <= 0 {
+			s.schedStyle = l8StyleNormal
+		}
+	}
+}
+
+func (g *game) syncL8PlayerVolume() {
+	if g.l8Player == nil {
+		return
+	}
+	vol := 1.0
+	if g.sound != nil {
+		if g.sound.isMuted() {
+			vol = 0
+		} else {
+			vol = g.sound.masterVolume()
+		}
+	}
+	g.l8Player.SetVolume(vol)
+}
+
+func (g *game) ensureL8Ensemble() {
+	if g.l8Ensemble != nil {
+		return
+	}
+	var sf *meltysynth.SoundFont
+	if g.sound != nil && g.sound.quartet != nil && g.sound.quartet.sf != nil {
+		sf = g.sound.quartet.sf
+	} else if len(quartetSF2) > 0 {
+		parsed, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+		if err != nil {
+			return
+		}
+		sf = parsed
+	} else {
+		return
+	}
+	g.l8Ensemble = chamber.NewEnsemble(sf, g.controls().isMobile())
+	if g.sound != nil && g.sound.ctx != nil {
+		if p, err := g.sound.ctx.NewPlayer(g.l8Ensemble); err == nil {
+			if g.controls().isMobile() {
+				p.SetBufferSize(220 * time.Millisecond)
+			} else {
+				p.SetBufferSize(140 * time.Millisecond)
+			}
+			g.l8Player = p
+			g.syncL8PlayerVolume()
+			p.Play()
+		}
+	}
+}
+
+func (g *game) startL8Audio(gain float64) {
+	g.ensureL8Ensemble()
+	if g.l8Ensemble != nil {
+		g.l8Ensemble.HardStopAll()
+		g.l8Ensemble.ResetAllVolumes()
+		g.l8Ensemble.SetMasterGain(gain)
+	}
+	g.syncL8PlayerVolume()
+	if g.l8Player != nil && !g.l8Player.IsPlaying() {
+		g.l8Player.Play()
+	}
+}
+
+func (g *game) stopL8Audio() {
+	if g.l8Ensemble != nil {
+		g.l8Ensemble.HardStopAll()
+	}
+	if g.l8Player != nil {
+		g.l8Player.Pause()
+	}
+}
+
+// ---------- game lifecycle hooks for Level 8 ----------

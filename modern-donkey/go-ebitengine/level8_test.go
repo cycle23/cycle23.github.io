@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"image/color"
 	"math"
 	"os"
 	"strings"
@@ -2170,5 +2171,46 @@ func TestLevel8DiscordOnlyReducedByRetuneOneGoatWorth(t *testing.T) {
 	g.catchLantern(&l8Lantern{x: 300, y: 260})
 	if s.discord != 0 {
 		t.Fatalf("expected 2nd Retune Lantern to reduce discord to 0, got %.4f", s.discord)
+	}
+}
+
+func TestLevel8MobileCapsAndPrewarm(t *testing.T) {
+	s := newLevel8State(true)
+	if !s.mobile {
+		t.Fatalf("expected mobile=true on newLevel8State(true)")
+	}
+	// Firework bursts must respect mobile spark cap (160) and aurora bursts must respect sky particle cap (48).
+	for i := 0; i < 12; i++ {
+		s.launchFireworks(2)
+		s.fireworks[len(s.fireworks)-1].y = 10
+		s.fireworks[len(s.fireworks)-1].apexY = 100
+		s.updateSkySpectacles()
+	}
+	if len(s.fwSparks) > 160 {
+		t.Fatalf("expected mobile fwSparks <= 160, got %d", len(s.fwSparks))
+	}
+	s.spawnAuroraFlowBurst(120)
+	if len(s.skyParticles) > 48 {
+		t.Fatalf("expected mobile skyParticles <= 48, got %d", len(s.skyParticles))
+	}
+	s.emitSparkles(300, 300, 120, color.RGBA{255, 255, 255, 255})
+	if len(s.sparkles) > 48 {
+		t.Fatalf("expected mobile sparkles <= 48, got %d", len(s.sparkles))
+	}
+
+	// enterLevel8 must pre-warm all 9 ensemble instruments so VolumeOf != 0 (118).
+	if len(quartetSF2) > 0 {
+		sf, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+		if err != nil {
+			t.Fatalf("parse SF2: %v", err)
+		}
+		g := newGame()
+		g.l8Ensemble = chamber.NewEnsemble(sf, true)
+		g.enterLevel8()
+		for id := chamber.InstrumentID(0); id < chamber.NumInstruments; id++ {
+			if vol := g.l8Ensemble.VolumeOf(id); vol != 118 {
+				t.Fatalf("expected instrument %d pre-warmed to vol 118 after enterLevel8, got %d", id, vol)
+			}
+		}
 	}
 }

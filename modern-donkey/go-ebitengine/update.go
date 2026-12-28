@@ -158,13 +158,13 @@ func (g *game) Update() error {
 			g.updateDonkeyOutro(advance)
 		}
 		if g.isFinalLevel() && g.phase == phasePlaying {
-		for _, ev := range g.events {
-			if ev != "hoof" {
-				g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+			for _, ev := range g.events {
+				if ev != "hoof" {
+					g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+				}
 			}
 		}
-	}
-	g.sound.playEvents(g.events, g.level)
+		g.sound.playEvents(g.events, g.level)
 		g.sound.tick()
 		return nil
 	}
@@ -181,13 +181,13 @@ func (g *game) Update() error {
 			g.phaseTimer = l1IntroDurTicks
 			g.events = append(g.events, "level_announce")
 			if g.isFinalLevel() && g.phase == phasePlaying {
-		for _, ev := range g.events {
-			if ev != "hoof" {
-				g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+				for _, ev := range g.events {
+					if ev != "hoof" {
+						g.l7Events = append(g.l7Events, l7Event{tick: g.frames, ev: ev})
+					}
+				}
 			}
-		}
-	}
-	g.sound.playEvents(g.events, g.level)
+			g.sound.playEvents(g.events, g.level)
 			g.sound.playMusic()
 			return nil
 		}
@@ -300,11 +300,7 @@ func (g *game) applyRoundStickerScore() int {
 	bonus := collectionPoints(g.roundSigns) + collectionPoints(g.roundPeople) + collectionPoints(g.roundObjects) + g.roundGoldenCount*5
 	if !g.roundBonusApplied {
 		g.roundBonusApplied = true
-		g.score += bonus
-		if g.score > g.highScore {
-			g.highScore = g.score
-			saveHighScore(g.highScore)
-		}
+		g.addScore(bonus)
 	}
 	return bonus
 }
@@ -329,11 +325,7 @@ func (g *game) applyGoatBonus() {
 		return
 	}
 	g.goatBonusApplied = true
-	g.score += g.roundGoatPts
-	if g.score > g.highScore {
-		g.highScore = g.score
-		saveHighScore(g.highScore)
-	}
+	g.addScore(g.roundGoatPts)
 	g.events = append(g.events, "casino_bell")
 }
 
@@ -853,7 +845,7 @@ func (g *game) updateCoin() {
 				dx = 80.0 * am * math.Cos(w*0.85*t+ph0)
 				dy = 112.0 * am * math.Sin(w*1.7*t+ph0)
 			case 2: // sharp zigzag swoops
-				dy = 118.0 * am * (2.0/math.Pi) * math.Asin(math.Sin(w*0.9*t+ph0))
+				dy = 118.0 * am * (2.0 / math.Pi) * math.Asin(math.Sin(w*0.9*t+ph0))
 				dx = 30.0 * am * math.Sin(w*1.8*t+ph0)
 			default: // breathing spiral
 				r := 0.55 + 0.45*math.Sin(1.3*t+ph0)
@@ -932,7 +924,7 @@ func (g *game) updateCoin() {
 		earned := g.roosterValue()
 		g.recordRoosterRun()
 		g.streak++
-		g.score += earned
+		g.addScore(earned)
 		g.roundRoosterPts += earned
 		g.roundRoosterCount++
 		g.enableNextGoldenSticker()
@@ -967,10 +959,6 @@ func (g *game) updateCoin() {
 				g.events = append(g.events, "rooster_tinkle_out")
 				g.syncClassicMode()
 			}
-		}
-		if g.score > g.highScore {
-			g.highScore = g.score
-			saveHighScore(g.highScore)
 		}
 	}
 

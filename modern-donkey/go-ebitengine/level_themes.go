@@ -247,11 +247,7 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 				g.scaleX = 0.80
 				g.scaleY = 1.28
 				g.theme.spotlightTicks = 240
-				g.score += 25
-				if g.score > g.highScore {
-					g.highScore = g.score
-					saveHighScore(g.highScore)
-				}
+				g.addScore(25)
 				// Spawn a bonus high rooster right along the springboard arc!
 				g.extraRoosters = append(g.extraRoosters, extraRooster{
 					e:     entity{x: px + 290, y: 225, vx: roosterBaseVX * 0.9},
@@ -286,11 +282,7 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 				b.active = false
 				g.theme.meditateTicks = 200
 				g.theme.meditateTotal = 200
-				g.score += 75
-				if g.score > g.highScore {
-					g.highScore = g.score
-					saveHighScore(g.highScore)
-				}
+				g.addScore(75)
 				if g.sound != nil {
 					g.sound.setMeditationDuck(true)
 				}
@@ -398,11 +390,7 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 			if g.theme.bigAirActive && cl.launched && !cl.bonusAwarded && px > gEnd && g.pinkie.y >= -2 {
 				cl.bonusAwarded = true
 				g.theme.bigAirActive = false
-				g.score += 50
-				if g.score > g.highScore {
-					g.highScore = g.score
-					saveHighScore(g.highScore)
-				}
+				g.addScore(50)
 				g.addThemePopup("BIG AIR! +50", px, py-76, roosterYellow)
 				debugLog("THEME", "L6 BIG AIR +50 awarded")
 			}

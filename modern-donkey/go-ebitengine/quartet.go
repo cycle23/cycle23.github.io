@@ -37,25 +37,89 @@ func (f *qBiquad) process(x float64) float64 {
 	return y
 }
 
+func fastTanh(x float64) float64 {
+	if x >= 3.0 {
+		return 1.0
+	}
+	if x <= -3.0 {
+		return -1.0
+	}
+	x2 := x * x
+	return x * (27.0 + x2) / (27.0 + 9.0*x2)
+}
+
 type quartetStream struct {
-	mu      sync.Mutex
-	synth   *meltysynth.Synthesizer
-	left    []float32
-	right   []float32
-	eqBassL qBiquad
-	eqBassR qBiquad
-	eqCutL  qBiquad
-	eqCutR  qBiquad
-	eqWoodL qBiquad
-	eqWoodR qBiquad
-	eqAirL  qBiquad
-	eqAirR  qBiquad
+	mu         sync.Mutex
+	synth      *meltysynth.Synthesizer
+	mobile     bool
+	left       []float32
+	right      []float32
+	upPrevL    float64
+	upPrevR    float64
+	pendL      float64
+	pendR      float64
+	hasPending bool
+	eqBassL    qBiquad
+	eqBassR    qBiquad
+	eqCutL     qBiquad
+	eqCutR     qBiquad
+	eqWoodL    qBiquad
+	eqWoodR    qBiquad
+	eqAirL     qBiquad
+	eqAirR     qBiquad
 }
 
 func (s *quartetStream) Read(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	frames := len(p) / 4
+	if frames == 0 {
+		return 0, nil
+	}
+	if s.mobile {
+		outIdx := 0
+		if s.hasPending {
+			l := int16(fastTanh(s.pendL) * 32767)
+			r := int16(fastTanh(s.pendR) * 32767)
+			binary.LittleEndian.PutUint16(p[0:], uint16(l))
+			binary.LittleEndian.PutUint16(p[2:], uint16(r))
+			outIdx = 1
+			s.hasPending = false
+		}
+		rem := frames - outIdx
+		synthFrames := (rem + 1) / 2
+		if synthFrames > 0 {
+			if cap(s.left) < synthFrames {
+				s.left = make([]float32, synthFrames)
+				s.right = make([]float32, synthFrames)
+			} else {
+				s.left = s.left[:synthFrames]
+				s.right = s.right[:synthFrames]
+			}
+			s.synth.Render(s.left, s.right)
+			for k := 0; k < synthFrames; k++ {
+				curL := float64(s.left[k]) * 6.8
+				curR := float64(s.right[k]) * 6.8
+				midL := int16(fastTanh(0.5*(s.upPrevL+curL)) * 32767)
+				midR := int16(fastTanh(0.5*(s.upPrevR+curR)) * 32767)
+				binary.LittleEndian.PutUint16(p[outIdx*4:], uint16(midL))
+				binary.LittleEndian.PutUint16(p[outIdx*4+2:], uint16(midR))
+				outIdx++
+				s.upPrevL, s.upPrevR = curL, curR
+				if outIdx < frames {
+					l := int16(fastTanh(curL) * 32767)
+					r := int16(fastTanh(curR) * 32767)
+					binary.LittleEndian.PutUint16(p[outIdx*4:], uint16(l))
+					binary.LittleEndian.PutUint16(p[outIdx*4+2:], uint16(r))
+					outIdx++
+				} else {
+					s.pendL, s.pendR = curL, curR
+					s.hasPending = true
+				}
+			}
+		}
+		return frames * 4, nil
+	}
 	if cap(s.left) < frames {
 		s.left = make([]float32, frames)
 		s.right = make([]float32, frames)
@@ -92,13 +156,26 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 	if err != nil {
 		return nil
 	}
-	synth, err := meltysynth.NewSynthesizer(sf, meltysynth.NewSynthesizerSettings(sampleRate))
+	mobile := isMobileBrowser()
+	synthRate := int32(sampleRate)
+	if mobile {
+		synthRate = sampleRate / 2
+	}
+	settings := meltysynth.NewSynthesizerSettings(synthRate)
+	if mobile {
+		settings.EnableReverbAndChorus = false
+		settings.BlockSize = 128
+		settings.MaximumPolyphony = 16
+	} else {
+		settings.MaximumPolyphony = 32
+	}
+	synth, err := meltysynth.NewSynthesizer(sf, settings)
 	if err != nil {
 		return nil
 	}
 	reverb := int32(44)
 	pizzReverb := int32(36)
-	if isMobileBrowser() {
+	if mobile {
 		reverb = 0
 		pizzReverb = 0
 	}
@@ -118,6 +195,7 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 
 	sr := &quartetStream{
 		synth:   synth,
+		mobile:  mobile,
 		eqBassL: newQPeakingEQ(120, 0.9, +2.5),
 		eqBassR: newQPeakingEQ(120, 0.9, +2.5),
 		eqCutL:  newQPeakingEQ(260, 1.0, +1.5),
@@ -131,7 +209,11 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 	if err != nil {
 		return nil
 	}
-	p.SetBufferSize(140 * time.Millisecond)
+	if mobile {
+		p.SetBufferSize(220 * time.Millisecond)
+	} else {
+		p.SetBufferSize(140 * time.Millisecond)
+	}
 	p.SetVolume(1.0)
 	return &quartetEngine{sf: sf, player: p, stream: sr}
 }
@@ -193,6 +275,9 @@ func (q *quartetEngine) stopAll() {
 		q.stream.synth.ProcessMidiMessage(ch, 0xB0, 123, 0)
 		q.lastMidi[ch] = 0
 	}
+	q.stream.upPrevL, q.stream.upPrevR = 0, 0
+	q.stream.pendL, q.stream.pendR = 0, 0
+	q.stream.hasPending = false
 	q.stream.mu.Unlock()
 	if q.player.IsPlaying() {
 		q.player.Pause()

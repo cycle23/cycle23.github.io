@@ -114,6 +114,7 @@ func (g *game) startTitleMusic() {
 	if (g.sound != nil && g.sound.ctx != nil) || g.l8Ensemble != nil {
 		g.startL8Audio(0)
 		if g.l8Ensemble != nil {
+			g.l8Ensemble.Prewarm(chamber.InstCello, chamber.InstViola)
 			g.l8Ensemble.ResetAllDetune()
 			g.l8Ensemble.ResetAllVolumes()
 		}

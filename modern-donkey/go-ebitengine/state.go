@@ -75,6 +75,14 @@ type stickerState struct {
 	hidden       bool // on screen when the round started: stays invisible until it scrolls round again
 }
 
+func (g *game) addScore(pts int) {
+	g.score += pts
+	if g.score > g.highScore {
+		g.highScore = g.score
+		saveHighScore(g.highScore)
+	}
+}
+
 func collectionPoints(n int) int {
 	if n <= 0 {
 		return 0
@@ -82,53 +90,34 @@ func collectionPoints(n int) int {
 	return n * (n + 1) / 2
 }
 
-type game struct {
-	phase        phase
-	pinkie       entity
-	scaleX       float64
-	scaleY       float64
-	hater        entity
-	coin         entity
-	factor       int
-	points       int
-	lives        int
-	level        int
-	frames       int
-	seconds      int
-	score        int
-	highScore    int
-	phaseTimer   int
-	groundOffset      float64
-	shakeTicks        int
-	roosterFlashTicks int
-	celebrateTicks    int
-	l7HintTicks       int
-	donkBannerTicks   int
-	introBuf          *ebiten.Image
-	coinBaseX         float64
-	coinBaseY         float64
-	coinAge           float64
-	coinAlpha         float32
-	coinCaught        bool
-	coinWarpTicks     int
-	coinWarpX         float64
-	coinWarpY         float64
-	coinTrail         [4][2]float64
-	coinVariant       [6]float64 // per-pass randomized flight params (phase, freq, amp, warp offset, shape, lane)
-	goatMode          goatBehavior
-	goatTimer         int
-	goatTriggered     bool
-	goatPassCount     int
-	goatScale         float64
-	classicFlip       bool
-	classicMinTicks   int // minimum 12s (720 ticks) in L7 classic mode before rooster can flip back
-	jumpsUsed         int
-	jumpBuffer        float64
-	jumpHeld          bool
-	stickers          []stickerState
-	roundSigns        int
-	roundPeople       int
-	roundObjects      int
+type coinState struct {
+	coin          entity
+	coinBaseX     float64
+	coinBaseY     float64
+	coinAge       float64
+	coinAlpha     float32
+	coinCaught    bool
+	coinWarpTicks int
+	coinWarpX     float64
+	coinWarpY     float64
+	coinTrail     [4][2]float64
+	coinVariant   [6]float64 // per-pass randomized flight params (phase, freq, amp, warp offset, shape, lane)
+	coinEntered   bool
+}
+
+type goatState struct {
+	hater         entity
+	goatMode      goatBehavior
+	goatTimer     int
+	goatTriggered bool
+	goatPassCount int
+	goatScale     float64
+}
+
+type roundState struct {
+	roundSigns          int
+	roundPeople         int
+	roundObjects        int
 	roundGolden         bool
 	roundGoldenCount    int
 	roundGoldenUnlocked int
@@ -140,13 +129,90 @@ type game struct {
 	roundObjectProps    []sceneProp
 	roundGoldenProps    []sceneProp
 	roundRoosterPts     int
-	roundRoosterCount int
-	roundRoosterSeen  int
-	roundGoatPts      int
-	goatBonusApplied  bool
-	streak            int // consecutive rooster catches; sets the rooster prize value
-	roundRoosterRunOf []int // run index of each rooster caught this round (same index = same streak)
-	coinEntered       bool
+	roundRoosterCount   int
+	roundRoosterSeen    int
+	roundGoatPts        int
+	goatBonusApplied    bool
+	streak              int   // consecutive rooster catches; sets the rooster prize value
+	roundRoosterRunOf   []int // run index of each rooster caught this round (same index = same streak)
+	roundBonusApplied   bool
+	tallyTicks          int
+	tallyRow            int
+	tallyRowTicks       int
+	tallyStep           int
+}
+
+type trophyState struct {
+	trophies           []trophy
+	trophyOrder        []int
+	trophyParadeOrder  []int
+	trophyParadeOffset float64
+	trophyIdx          int
+	trophyTicks        int
+	trophyToggleSpeed  float64
+	trophyHoldTicks    int
+	trophyAudioSpeed   float64
+	trophyVoiceSpeed   float64
+	trophyVisualTicks  float64
+	trophyJitter       [2]float64
+	trophyPausedInAch  bool
+	trophyDancePulse   float64
+	trophyBassPos      float64
+	trophyBassVel      float64
+	trophyMelodyPitch  float64
+	trophyMelodyTarget float64
+	trophyMelodyEnv    float64
+	trophyChoirEnv     float64
+	trophyDancePhase   float64
+	trophyBeatRate     float64
+	trophyBeatPos      float64
+	trophyBeatsPerSec  float64
+	trophyLastBeatTick int
+	trophyMusicGain    float64
+	trophyVOMuted      bool
+}
+
+type wavExportState struct {
+	exportStatus       string
+	exportStatusTicks  int
+	exportBusy         bool
+	exportDoneCh       chan wavExportResult
+	exportSpinnerTicks int
+	exportSuccessTicks int
+}
+
+type game struct {
+	phase  phase
+	pinkie entity
+	scaleX float64
+	scaleY float64
+	coinState
+	goatState
+	roundState
+	trophyState
+	wavExportState
+	factor            int
+	points            int
+	lives             int
+	level             int
+	frames            int
+	seconds           int
+	score             int
+	highScore         int
+	phaseTimer        int
+	groundOffset      float64
+	shakeTicks        int
+	roosterFlashTicks int
+	celebrateTicks    int
+	l7HintTicks       int
+	donkBannerTicks   int
+	introBuf          *ebiten.Image
+	classicFlip       bool
+	classicMinTicks   int // minimum 12s (720 ticks) in L7 classic mode before rooster can flip back
+	jumpsUsed         int
+	jumpBuffer        float64
+	jumpHeld          bool
+	stickers          []stickerState
 	extraGoats        []entity
 	extraRoosters     []extraRooster
 	life              lifeTokenState
@@ -160,18 +226,8 @@ type game struct {
 	goatPileEchoTicks int
 	goatPileVoiced    bool
 	levelBannerTicks  int
-	trophies          []trophy
-	trophyOrder       []int
-	trophyIdx         int
-	trophyTicks        int
-	trophyToggleSpeed  float64
-	trophyHoldTicks    int
-	trophyAudioSpeed   float64
-	trophyVoiceSpeed   float64
-	trophyVisualTicks  float64
-	l8ReplayAccum      float64
-	l7ReplayAccum      float64
-	trophyPausedInAch  bool
+	l8ReplayAccum     float64
+	l7ReplayAccum     float64
 	exitConfirm       bool
 	songMeasure       int
 	mobileMode        bool
@@ -179,7 +235,6 @@ type game struct {
 	achHoldCard       int
 	achHoldTicks      int
 	exitHoldTicks     int
-	trophyJitter      [2]float64
 	outroTicks        int
 	swirlIntensity    float64
 	achievements      map[string]string
@@ -188,14 +243,9 @@ type game struct {
 	l7ReplayIdx       int
 	l7ReplayTick      int
 	signBoardCache    map[string]*ebiten.Image
-	roundBonusApplied bool
-	tallyTicks        int
-	tallyRow          int
-	tallyRowTicks     int
-	tallyStep         int
 	events            []string
-	assets       *gameAssets
-	sound        *gameAudio
+	assets            *gameAssets
+	sound             *gameAudio
 	fonts             *gameFonts
 	l8                *level8State
 	l8Composition     chamber.Composition
@@ -206,28 +256,6 @@ type game struct {
 	l8IntroBuf        *ebiten.Image
 	l8ReplayIdx       int
 	l8ReplayTick      int
-	trophyDancePulse   float64
-	trophyBassPos      float64
-	trophyBassVel      float64
-	trophyMelodyPitch  float64
-	trophyMelodyTarget float64
-	trophyMelodyEnv    float64
-	trophyChoirEnv     float64
-	trophyDancePhase   float64
-	trophyBeatRate     float64
-	trophyBeatPos      float64
-	trophyBeatsPerSec  float64
-	trophyParadeOrder  []int
-	trophyParadeOffset float64
-	trophyLastBeatTick int
-	trophyMusicGain    float64
-	trophyVOMuted      bool
-	exportStatus       string
-	exportStatusTicks  int
-	exportBusy         bool
-	exportDoneCh       chan wavExportResult
-	exportSpinnerTicks int
-	exportSuccessTicks int
 }
 
 type wavExportResult struct {
@@ -242,17 +270,21 @@ type l7Event struct {
 
 func newGame() *game {
 	return &game{
-		phase:     phaseTitle,
-		scaleX:    1,
-		scaleY:    1,
-		lives:     startingLives,
-		level:     1,
-		hater:     newHater(0),
-		coin:      newCoin(0),
-		coinBaseX: 1600,
-		coinBaseY: 385,
-		coinAlpha:    1,
-		goatScale:    1,
+		phase:  phaseTitle,
+		scaleX: 1,
+		scaleY: 1,
+		lives:  startingLives,
+		level:  1,
+		goatState: goatState{
+			hater:     newHater(0),
+			goatScale: 1,
+		},
+		coinState: coinState{
+			coin:      newCoin(0),
+			coinBaseX: 1600,
+			coinBaseY: 385,
+			coinAlpha: 1,
+		},
 		achievements: loadAchievements(),
 		mobileMode:   isMobileBrowser(),
 	}
@@ -290,21 +322,24 @@ func (g *game) resetRound(resetRun bool) {
 	if g.goatScale <= 0 {
 		g.goatScale = 1
 	}
+	keepScale := g.goatScale
+	if !g.isFinalLevel() || keepScale <= 0 {
+		keepScale = 1
+	}
 	g.pinkie = entity{}
 	g.scaleX = 1
 	g.scaleY = 1
-	g.hater = newHater(0)
-	g.goatMode = goatNormal
-	g.goatTimer = 0
-	g.goatTriggered = false
-	g.coin = newCoin(0)
-	g.coinBaseX = g.coin.x
-	g.coinBaseY = 360
-	g.coinAge = 0
-	g.coinAlpha = 1
-	g.coinCaught = false
-	g.coinWarpTicks = 0
-	g.coinTrail = [4][2]float64{}
+	g.goatState = goatState{
+		hater:     newHater(0),
+		goatScale: keepScale,
+	}
+	c := newCoin(0)
+	g.coinState = coinState{
+		coin:      c,
+		coinBaseX: c.x,
+		coinBaseY: 360,
+		coinAlpha: 1,
+	}
 	g.rollCoinVariant()
 	g.factor = 0
 	g.points = 0
@@ -312,32 +347,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.seconds = 0
 	g.jumpsUsed = 0
 	g.jumpBuffer = 0
-	g.roundSigns = 0
-	g.roundPeople = 0
-	g.roundObjects = 0
-	g.roundGolden = false
-	g.roundGoldenCount = 0
-	g.roundGoldenUnlocked = 0
-	g.roundSeenSigns = 0
-	g.roundSeenNature = 0
-	g.roundSeenObjects = 0
-	g.roundSignProps = g.roundSignProps[:0]
-	g.roundPeopleProps = g.roundPeopleProps[:0]
-	g.roundObjectProps = g.roundObjectProps[:0]
-	g.roundGoldenProps = g.roundGoldenProps[:0]
-	g.roundRoosterPts = 0
-	g.roundRoosterCount = 0
-	g.roundRoosterSeen = 0
-	g.roundGoatPts = 0
-	g.goatBonusApplied = false
-	g.streak = 0
-	g.roundRoosterRunOf = g.roundRoosterRunOf[:0]
-	g.coinEntered = false
-	g.roundBonusApplied = false
-	g.tallyTicks = 0
-	g.tallyRow = 0
-	g.tallyRowTicks = 0
-	g.tallyStep = 0
+	g.roundState = roundState{}
 	g.celebrateTicks = 0
 	g.l7HintTicks = 0
 	g.donkBannerTicks = 0

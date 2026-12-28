@@ -170,7 +170,7 @@ func drawAt(screen, img *ebiten.Image, x, y float64) {
 
 func drawTiled(screen, img *ebiten.Image, offset, y, ox, oy float64) {
 	tileW := float64(img.Bounds().Dx())
-	shift := math.Mod(math.Mod(offset, tileW)+tileW, tileW)
+	shift := posMod(offset, tileW)
 	for x := -shift; x < worldW+tileW; x += tileW {
 		drawAt(screen, img, x+ox, y+oy)
 	}
@@ -680,7 +680,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 			op := &text.DrawOptions{}
 			op.GeoM.Translate(-w/2, -h/2)
 			sc := g.controls().spriteScale()
-		op.GeoM.Scale(scale*sc, scale*sc)
+			op.GeoM.Scale(scale*sc, scale*sc)
 			op.GeoM.Rotate(rot)
 			op.GeoM.Translate(cx, cy)
 			op.ColorScale.ScaleWithColor(fillClr)

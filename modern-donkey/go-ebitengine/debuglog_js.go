@@ -2,7 +2,7 @@
 
 package main
 
-func initDebugLog()                           {}
-func closeDebugLog()                          {}
-func debugLog(string, string, ...any)         {}
-func logPanicIfAny(string)                    {}
+func initDebugLog()                   {}
+func closeDebugLog()                  {}
+func debugLog(string, string, ...any) {}
+func logPanicIfAny(string)            {}

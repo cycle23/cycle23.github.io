@@ -9,7 +9,15 @@ import (
 	"github.com/sinshu/go-meltysynth/meltysynth"
 )
 
-const SampleRate = 44100
+const (
+	SampleRate          = 44100
+	mobileSampleRate    = SampleRate / 2
+	desktopMaxPolyphony = 32
+	mobileMaxPolyphony  = 8
+	mobileBlockSize     = 128
+	desktopIdleCutoff   = 120
+	mobileIdleCutoff    = 45
+)
 
 // InstrumentID identifies one of the 9 voices in the shared chamber ensemble.
 type InstrumentID int
@@ -205,9 +213,10 @@ func buildEQ(bands []eqBand) []biquad {
 }
 
 type voice struct {
-	info      InstrumentInfo
-	synth     *meltysynth.Synthesizer
-	ch        [2]int32
+	info       InstrumentInfo
+	synth      *meltysynth.Synthesizer
+	mobileMode bool
+	ch         [2]int32
 	active    int
 	midi      [2]int32
 	expr      [2]float64
@@ -230,24 +239,38 @@ type voice struct {
 }
 
 func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*voice, error) {
-	settings := meltysynth.NewSynthesizerSettings(SampleRate)
+	var settings *meltysynth.SynthesizerSettings
+	if mobileMode {
+		settings = meltysynth.NewSynthesizerSettings(mobileSampleRate)
+		settings.EnableReverbAndChorus = false
+		settings.BlockSize = mobileBlockSize
+		settings.MaximumPolyphony = mobileMaxPolyphony
+	} else {
+		settings = meltysynth.NewSynthesizerSettings(SampleRate)
+		settings.MaximumPolyphony = desktopMaxPolyphony
+	}
 	synth, err := meltysynth.NewSynthesizer(sf, settings)
 	if err != nil {
 		return nil, err
 	}
 	reverb := info.Reverb
+	var eqL, eqR []biquad
 	if mobileMode {
 		reverb = 0
+	} else {
+		eqL = buildEQ(info.eq)
+		eqR = buildEQ(info.eq)
 	}
 	v := &voice{
-		info:      info,
-		synth:     synth,
-		ch:        [2]int32{0, 1},
-		downBow:   true,
-		idleTicks: 999,
-		vol:       118,
-		eqL:       buildEQ(info.eq),
-		eqR:       buildEQ(info.eq),
+		info:       info,
+		synth:      synth,
+		mobileMode: mobileMode,
+		ch:         [2]int32{0, 1},
+		downBow:    true,
+		idleTicks:  999,
+		vol:        118,
+		eqL:        eqL,
+		eqR:        eqR,
 	}
 	for _, c := range v.ch {
 		synth.ProcessMidiMessage(c, 0xC0, info.Patch, 0)
@@ -488,7 +511,11 @@ func (v *voice) tick() {
 }
 
 func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
-	if v.idleTicks > 120 {
+	idleLimit := desktopIdleCutoff
+	if v.mobileMode {
+		idleLimit = mobileIdleCutoff
+	}
+	if v.idleTicks > idleLimit {
 		return
 	}
 	if cap(v.lBuf) < frames {
@@ -500,6 +527,13 @@ func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
 	}
 	v.synth.Render(v.lBuf, v.rBuf)
 	g := v.info.Gain
+	if len(v.eqL) == 0 {
+		for i := 0; i < frames; i++ {
+			mixL[i] += float64(v.lBuf[i]) * g
+			mixR[i] += float64(v.rBuf[i]) * g
+		}
+		return
+	}
 	for i := 0; i < frames; i++ {
 		lv := float64(v.lBuf[i])
 		rv := float64(v.rBuf[i])
@@ -522,7 +556,15 @@ type Ensemble struct {
 	voices     [NumInstruments]*voice
 	mixL       []float64
 	mixR       []float64
+	halfL      []float64
+	halfR      []float64
+	upPrevL    float64
+	upPrevR    float64
+	pendL      float64
+	pendR      float64
+	hasPending bool
 	env        float64
+	compGain   float64
 	masterGain float64
 }
 
@@ -530,7 +572,18 @@ func NewEnsemble(sf *meltysynth.SoundFont, mobileMode bool) *Ensemble {
 	return &Ensemble{
 		sf:         sf,
 		mobileMode: mobileMode,
+		compGain:   1.55,
 		masterGain: 1.0,
+	}
+}
+
+// Prewarm allocates synthesizers for the given instruments up front so their
+// first Trigger calls never stall while holding e.mu.
+func (e *Ensemble) Prewarm(insts ...InstrumentID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, inst := range insts {
+		e.ensureVoice(inst)
 	}
 }
 
@@ -584,6 +637,10 @@ func (e *Ensemble) HardStopAll() {
 		}
 	}
 	e.env = 0
+	e.compGain = 1.55
+	e.upPrevL, e.upPrevR = 0, 0
+	e.pendL, e.pendR = 0, 0
+	e.hasPending = false
 }
 
 func (e *Ensemble) SetVolume(inst InstrumentID, vol int32) {
@@ -680,8 +737,12 @@ func (e *Ensemble) SetActiveTargetExpr(inst InstrumentID, target float64) {
 func (e *Ensemble) Tick() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	idleMax := desktopIdleCutoff + 10
+	if e.mobileMode {
+		idleMax = mobileIdleCutoff + 10
+	}
 	for _, v := range e.voices {
-		if v != nil && v.idleTicks <= 130 {
+		if v != nil && v.idleTicks <= idleMax {
 			v.tick()
 		}
 	}
@@ -700,26 +761,39 @@ func softLimit(x float64) float64 {
 	return y
 }
 
+func softLimitFast(x float64) float64 {
+	ax := math.Abs(x)
+	if ax <= 0.84 {
+		return x
+	}
+	ex := (ax - 0.84) / 0.13
+	var th float64
+	if ex >= 3.0 {
+		th = 1.0
+	} else {
+		ex2 := ex * ex
+		th = ex * (27.0 + ex2) / (27.0 + 9.0*ex2)
+	}
+	y := 0.84 + 0.13*th
+	if x < 0 {
+		return -y
+	}
+	return y
+}
+
 func (e *Ensemble) Read(p []byte) (int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	frames := len(p) / 4
+	if frames == 0 {
+		return 0, nil
+	}
 	if cap(e.mixL) < frames {
 		e.mixL = make([]float64, frames)
 		e.mixR = make([]float64, frames)
 	} else {
 		e.mixL = e.mixL[:frames]
 		e.mixR = e.mixR[:frames]
-		for i := 0; i < frames; i++ {
-			e.mixL[i] = 0
-			e.mixR[i] = 0
-		}
-	}
-
-	for _, v := range e.voices {
-		if v != nil {
-			v.renderAdd(frames, e.mixL, e.mixR)
-		}
 	}
 
 	const (
@@ -729,6 +803,89 @@ func (e *Ensemble) Read(p []byte) (int, error) {
 		invRatio  = 1.0 / 2.8
 		makeup    = 1.55
 	)
+
+	if e.mobileMode {
+		outIdx := 0
+		if e.hasPending {
+			e.mixL[0] = e.pendL
+			e.mixR[0] = e.pendR
+			outIdx = 1
+			e.hasPending = false
+		}
+		rem := frames - outIdx
+		synthFrames := (rem + 1) / 2
+		if synthFrames > 0 {
+			if cap(e.halfL) < synthFrames {
+				e.halfL = make([]float64, synthFrames)
+				e.halfR = make([]float64, synthFrames)
+			} else {
+				e.halfL = e.halfL[:synthFrames]
+				e.halfR = e.halfR[:synthFrames]
+				for i := 0; i < synthFrames; i++ {
+					e.halfL[i] = 0
+					e.halfR[i] = 0
+				}
+			}
+			for _, v := range e.voices {
+				if v != nil {
+					v.renderAdd(synthFrames, e.halfL, e.halfR)
+				}
+			}
+			for k := 0; k < synthFrames; k++ {
+				curL, curR := e.halfL[k], e.halfR[k]
+				e.mixL[outIdx] = 0.5 * (e.upPrevL + curL)
+				e.mixR[outIdx] = 0.5 * (e.upPrevR + curR)
+				outIdx++
+				e.upPrevL, e.upPrevR = curL, curR
+				if outIdx < frames {
+					e.mixL[outIdx] = curL
+					e.mixR[outIdx] = curR
+					outIdx++
+				} else {
+					e.pendL, e.pendR = curL, curR
+					e.hasPending = true
+				}
+			}
+		}
+
+		env := e.env
+		compGain := e.compGain
+		mg := e.masterGain
+		for i := 0; i < frames; i++ {
+			lv, rv := e.mixL[i], e.mixR[i]
+			det := math.Max(math.Abs(lv), math.Abs(rv))
+			if det > env {
+				env += (det - env) * atkCoeff
+			} else {
+				env += (det - env) * relCoeff
+			}
+			if i&31 == 0 {
+				compGain = makeup
+				if env > threshold {
+					compGain *= math.Pow(env/threshold, invRatio-1.0)
+				}
+			}
+			scale := compGain * mg
+			outL := softLimitFast(lv * scale)
+			outR := softLimitFast(rv * scale)
+			binary.LittleEndian.PutUint16(p[i*4:], uint16(int16(outL*32767)))
+			binary.LittleEndian.PutUint16(p[i*4+2:], uint16(int16(outR*32767)))
+		}
+		e.env = env
+		e.compGain = compGain
+		return frames * 4, nil
+	}
+
+	for i := 0; i < frames; i++ {
+		e.mixL[i] = 0
+		e.mixR[i] = 0
+	}
+	for _, v := range e.voices {
+		if v != nil {
+			v.renderAdd(frames, e.mixL, e.mixR)
+		}
+	}
+
 	env := e.env
 	mg := e.masterGain
 	for i := 0; i < frames; i++ {

@@ -90,14 +90,14 @@ type goatFx struct {
 }
 
 type powerState struct {
-	orbTimes    []int
-	nextOrb     int
-	orb         powerOrb
-	extraOrbs   []powerOrb
-	kind        powerKind
-	ticks    int
-	fx       []goatFx
-	gotFlash int
+	orbTimes  []int
+	nextOrb   int
+	orb       powerOrb
+	extraOrbs []powerOrb
+	kind      powerKind
+	ticks     int
+	fx        []goatFx
+	gotFlash  int
 	// Round stats for the tally.
 	orbsSeen    int
 	orbsCaught  int
@@ -149,7 +149,7 @@ func (g *game) powerActive() bool { return g.pw.ticks > 0 }
 func (g *game) spawnPowerOrb() {
 	g.pw.orb = powerOrb{
 		active:  true,
-		anchorX: pinkieBaseX + 60 + rand.Float64()*120,
+		anchorX: pinkieBaseX + 30 + rand.Float64()*80,
 		baseY:   orbHoverY + (rand.Float64()-0.5)*30,
 		phase:   rand.Float64() * 2 * math.Pi,
 	}
@@ -163,7 +163,7 @@ func (g *game) spawnPowerOrb() {
 func (o *powerOrb) pos() (x, y float64, gone bool) {
 	a := o.age
 	// Hover pattern: wide left/right sweep across the donkey plus a lazy figure-8 bob.
-	hx := o.anchorX + 150*math.Sin(0.75*a+o.phase) + 30*math.Sin(2.3*a+o.phase*1.7)
+	hx := o.anchorX + 150*math.Sin(1.05*a+o.phase) + 30*math.Sin(2.3*a+o.phase*1.7)
 	hy := o.baseY + orbBobAmp*math.Sin(1.15*a+o.phase*0.6) + 18*math.Sin(3.4*a+o.phase)
 	switch {
 	case a < orbDescendSec:
@@ -528,595 +528,24 @@ func (g *game) drawPowerFx(screen *ebiten.Image, ox, oy float64) {
 		x, y := f.x+ox, f.y+oy
 		alpha := float32(math.Max(0, 1-p*1.1))
 		sx, sy, rot := 1.0, 1.0, f.rot
-		var tint [3]float32 = [3]float32{1, 1, 1}
+		tint := [3]float32{1, 1, 1}
 		switch f.kind {
 		case powerLaser:
-			mx, my := float32(px+42+ox), float32(py-10+oy)
-			gx, gy := float32(x), float32(y)
-			dx, dy := gx-mx, gy-my
-			dist := float32(math.Hypot(float64(dx), float64(dy)))
-			if dist < 1 {
-				dist = 1
-			}
-			nx, ny := -dy/dist, dx/dist
-			// 1. Multi-layer plasma beam + muzzle flash + counter-rotating helical ribbons (f.t < 18)
-			if f.t < 18 {
-				ba := float32(1.0)
-				if f.t >= 10 {
-					ba = float32(18-f.t) / 8.0
-				}
-				// Muzzle star + expanding cyan ring at Donkey
-				ringR := float32(10 + f.t*2)
-				vector.StrokeCircle(screen, mx, my, ringR, 2.5*ba+0.5, color.RGBA{120, 236, 255, uint8(190 * ba)}, true)
-				vector.DrawFilledCircle(screen, mx, my, 12*ba+4, color.RGBA{255, 255, 255, uint8(230 * ba)}, true)
-				for k := 0; k < 4; k++ {
-					ang := float64(k)*math.Pi/4 + float64(f.t)*0.35
-					rl := float32(18 + 8*math.Sin(float64(f.t)*0.9))
-					vector.StrokeLine(screen, mx-float32(math.Cos(ang))*rl, my-float32(math.Sin(ang))*rl, mx+float32(math.Cos(ang))*rl, my+float32(math.Sin(ang))*rl, 2.5*ba, color.RGBA{255, 240, 120, uint8(220 * ba)}, true)
-				}
-				// Outer magenta glow, mid electric cyan beam
-				vector.StrokeLine(screen, mx, my, gx, gy, 18*ba+2, color.RGBA{236, 72, 196, uint8(115 * ba)}, true)
-				vector.StrokeLine(screen, mx, my, gx, gy, 9*ba+1, color.RGBA{120, 236, 255, uint8(220 * ba)}, true)
-				// Jagged crackling white-hot core
-				const segs = 12
-				px0, py0 := mx, my
-				for sIdx := 1; sIdx <= segs; sIdx++ {
-					u := float32(sIdx) / segs
-					jit := float32(0)
-					if sIdx < segs {
-						jit = float32(math.Sin(float64(f.t)*3.7+float64(sIdx)*5.1)) * 7.5 * ba
-					}
-					px1 := mx + dx*u + nx*jit
-					py1 := my + dy*u + ny*jit
-					vector.StrokeLine(screen, px0, py0, px1, py1, 3.5*ba+0.5, color.RGBA{255, 255, 255, uint8(255 * ba)}, true)
-					px0, py0 = px1, py1
-				}
-				// Two counter-rotating helical energy ribbons spiraling along the beam
-				for hIdx := 0; hIdx < 2; hIdx++ {
-					hClr := color.RGBA{255, 242, 110, uint8(210 * ba)}
-					if hIdx == 1 {
-						hClr = color.RGBA{255, 110, 224, uint8(200 * ba)}
-					}
-					signH := float64(1 - hIdx*2)
-					hx0, hy0 := mx, my
-					for sIdx := 1; sIdx <= 18; sIdx++ {
-						u := float32(sIdx) / 18.0
-						amp := float32(14.0*math.Sin(float64(u)*math.Pi)) * ba
-						off := float32(math.Sin(float64(u)*14.0-float64(f.t)*0.75)*signH) * amp
-						hx1 := mx + dx*u + nx*off
-						hy1 := my + dy*u + ny*off
-						vector.StrokeLine(screen, hx0, hy0, hx1, hy1, 2.2*ba+0.5, hClr, true)
-						hx0, hy0 = hx1, hy1
-					}
-				}
-			}
-			// 2. Beam-path plasma sparks (20 deterministic orbs drifting outward over f.t = 0..42)
-			if f.t < 42 {
-				bp := float64(f.t) / 42.0
-				ba := float32(1.0 - bp)
-				pCols := [4]color.RGBA{
-					{120, 236, 255, uint8(235 * ba)},
-					{236, 72, 196, uint8(230 * ba)},
-					{255, 244, 116, uint8(225 * ba)},
-					{255, 255, 255, uint8(245 * ba)},
-				}
-				for i := 0; i < 20; i++ {
-					u := float32(0.05 + 0.90*float64(i)/19.0)
-					seed := math.Sin(float64(i*73+f.frame*11)) * 43758.5453
-					frac := seed - math.Floor(seed)
-					dir := float32(1.0)
-					if i%2 == 1 {
-						dir = -1.0
-					}
-					drift := dir * float32((18.0+58.0*frac)*bp)
-					along := float32((frac-0.5)*28.0*bp)
-					sxP := mx + dx*u + nx*drift + (dx/dist)*along
-					syP := my + dy*u + ny*drift + (dy/dist)*along
-					rad := float32(2.0+2.8*(1.0-bp)) * float32(0.7+0.3*math.Abs(math.Sin(float64(f.t)*0.6+float64(i))))
-					vector.DrawFilledCircle(screen, sxP, syP, rad, pCols[i%4], true)
-				}
-			}
-			// 3. Double expanding shockwave rings + 22 radial goat-disintegration sparks
-			s := math.Max(0.05, 1-p*2.2)
-			sx, sy = s, s
-			tint = [3]float32{0.7, 1.6, 2.0}
-			if f.t < 32 {
-				rp := float32(f.t) / 32.0
-				ra := uint8(210 * (1.0 - rp))
-				vector.StrokeCircle(screen, gx, gy, 18+88*rp, 3.5*(1-rp)+0.8, color.RGBA{120, 236, 255, ra}, true)
-				if f.t >= 4 {
-					rp2 := float32(f.t-4) / 28.0
-					ra2 := uint8(190 * (1.0 - rp2))
-					vector.StrokeCircle(screen, gx, gy, 12+66*rp2, 2.5*(1-rp2)+0.6, color.RGBA{236, 72, 196, ra2}, true)
-				}
-			}
-			iCols := [4]color.RGBA{
-				{120, 236, 255, uint8(240 * alpha)},
-				{236, 72, 196, uint8(230 * alpha)},
-				{255, 240, 120, uint8(230 * alpha)},
-				{255, 255, 255, uint8(245 * alpha)},
-			}
-			for i := 0; i < 22; i++ {
-				seed := math.Sin(float64(i*97+f.frame*17)) * 43758.5453
-				rf := seed - math.Floor(seed)
-				a := float64(i)*2*math.Pi/22.0 + (rf-0.5)*0.22
-				speed := 90.0 + 135.0*rf
-				tSec := float64(f.t) * stepSec
-				// Dragged radial burst + subtle gravity
-				d := speed * (1.0 - math.Exp(-tSec*3.2)) / 3.2 * 2.1
-				spx := gx + float32(math.Cos(a)*d)
-				spy := gy + float32(math.Sin(a)*d + 160.0*tSec*tSec)
-				twinkle := float32(0.55 + 0.45*math.Abs(math.Sin(float64(f.t)*0.7+float64(i*3))))
-				c := iCols[i%4]
-				c.A = uint8(float32(c.A) * twinkle)
-				vector.DrawFilledCircle(screen, spx, spy, 2.4+2.6*(1-float32(p))*twinkle, c, true)
-			}
+			sx, sy, tint = drawLaserFx(screen, f, px, py, ox, oy, x, y, p, alpha)
 		case powerLasso:
-			dpx, dpy := float32(px+24+ox), float32(py-44+oy)
-			gx, gy := float32(x), float32(y-12)
-			ropeCol := color.RGBA{222, 168, 66, uint8(255 * alpha)}
-			ropeHi := color.RGBA{255, 232, 140, uint8(235 * alpha)}
-			drawEllip := func(cx, cy, rx, ry, thickness float32, clr color.RGBA) {
-				var lp vector.Path
-				for k := 0; k <= 24; k++ {
-					ang := float64(k) / 24.0 * 2 * math.Pi
-					ex := cx + rx*float32(math.Cos(ang))
-					ey := cy + ry*float32(math.Sin(ang))
-					if k == 0 {
-						lp.MoveTo(ex, ey)
-					} else {
-						lp.LineTo(ex, ey)
-					}
-				}
-				lp.Close()
-				vs, is := lp.AppendVerticesAndIndicesForStroke(nil, nil, &vector.StrokeOptions{Width: thickness})
-				r, gr, b, a := clr.RGBA()
-				rf, gf, bf, af := float32(r)/65535, float32(gr)/65535, float32(b)/65535, float32(a)/65535
-				for k := range vs {
-					vs[k].ColorR, vs[k].ColorG, vs[k].ColorB, vs[k].ColorA = rf, gf, bf, af
-				}
-				screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
-			}
-			switch {
-			case f.t < 10:
-				// Throwing whip-wave catenary rope from Donkey toward goat + flying lasso loop
-				prog := float32(f.t+1) / 10.0
-				const segs = 12
-				tx0, ty0 := dpx, dpy
-				for sIdx := 1; sIdx <= segs; sIdx++ {
-					u := float32(sIdx) / segs * prog
-					sag := float32(math.Sin(float64(u)*math.Pi)) * 34.0 * (1.0 - prog*0.65)
-					whip := float32(math.Sin(float64(u)*10.0-float64(f.t)*1.4)) * 20.0 * (1.0 - u*0.25)
-					tx1 := dpx + (gx-dpx)*u
-					ty1 := dpy + (gy-dpy)*u + sag + whip
-					vector.StrokeLine(screen, tx0, ty0, tx1, ty1, 4.0, ropeCol, true)
-					vector.StrokeLine(screen, tx0, ty0-1, tx1, ty1-1, 1.5, ropeHi, true)
-					tx0, ty0 = tx1, ty1
-				}
-				drawEllip(tx0, ty0, 32-10*prog, 14+6*prog, 3.8, ropeCol)
-				drawEllip(tx0, ty0-1, 32-10*prog, 14+6*prog, 1.5, ropeHi)
-			case f.t < 26:
-				// Taut vibrating rope + cinching elliptical golden noose + knot
-				cinch := float32(f.t-10) / 16.0
-				vib := float32(math.Sin(float64(f.t)*2.6)) * 5.0 * (1.0 - cinch)
-				midX, midY := (dpx+gx)*0.5, (dpy+gy)*0.5+vib
-				vector.StrokeLine(screen, dpx, dpy, midX, midY, 3.8, ropeCol, true)
-				vector.StrokeLine(screen, midX, midY, gx, gy, 3.8, ropeCol, true)
-				vector.StrokeLine(screen, dpx, dpy-1, midX, midY-1, 1.4, ropeHi, true)
-				vector.StrokeLine(screen, midX, midY-1, gx, gy-1, 1.4, ropeHi, true)
-				rx := 42.0 - 18.0*cinch
-				ry := 18.0 - 6.0*cinch
-				drawEllip(gx, gy+4, rx, ry, 4.2, ropeCol)
-				drawEllip(gx, gy+3, rx, ry, 1.6, ropeHi)
-				// Honda knot on the side of the noose
-				vector.DrawFilledCircle(screen, gx-rx+2, gy+4, 4.5, ropeHi, true)
-			default:
-				// Skyward yank: tightened loop stays around the tumbling goat with whipping rope tail
-				drawEllip(gx, gy+4, 24, 12, 4.0, ropeCol)
-				drawEllip(gx, gy+3, 24, 12, 1.5, ropeHi)
-				vector.DrawFilledCircle(screen, gx-22, gy+4, 4.0, ropeHi, true)
-				px0, py0 := gx-22, gy+4
-				for k := 1; k <= 6; k++ {
-					u := float32(k) / 6.0
-					px1 := gx - 22 - u*46 + float32(math.Sin(float64(f.t)*0.6+float64(k)*1.2))*9*u
-					py1 := gy + 4 + u*92
-					vector.StrokeLine(screen, px0, py0, px1, py1, 3.4*(1-u*0.4), ropeCol, true)
-					px0, py0 = px1, py1
-				}
-			}
-			// Bullwhip crack flash & expanding golden star burst (f.t == 8..16)
-			if f.t >= 8 && f.t <= 16 {
-				fp := float32(f.t-8) / 8.0
-				fa := uint8(245 * (1.0 - fp))
-				fx0, fy0 := gx-20, gy-10
-				vector.DrawFilledCircle(screen, fx0, fy0, 18*(1-fp)+4, color.RGBA{255, 248, 200, fa}, true)
-				vector.StrokeCircle(screen, fx0, fy0, 14+38*fp, 3.0*(1-fp)+0.8, color.RGBA{255, 224, 96, fa}, true)
-				for k := 0; k < 8; k++ {
-					ang := float64(k)*math.Pi/4 + float64(f.t)*0.2
-					r0 := 8.0 + 14.0*float64(fp)
-					r1 := 24.0 + 28.0*float64(fp)
-					vector.StrokeLine(screen, fx0+float32(math.Cos(ang)*r0), fy0+float32(math.Sin(ang)*r0), fx0+float32(math.Cos(ang)*r1), fy0+float32(math.Sin(ang)*r1), 2.2*(1-fp)+0.5, color.RGBA{255, 236, 130, fa}, true)
-				}
-			}
+			drawLassoFx(screen, f, px, py, ox, oy, x, y, alpha)
 		case powerPiano:
-			// Draw flattened goat FIRST on impact, then crashing grand piano + shattering debris ON TOP.
-			dropRaw := math.Min(1, float64(f.t)/12.0)
-			drop := dropRaw * dropRaw // accelerating gravity fall!
-			groundShadowY := float32(y + 30)
-			if f.t < 12 {
-				// Expanding darkening ground shadow telegraphing the falling grand piano
-				srx := float32(28 + 56*drop)
-				sry := float32(6 + 9*drop)
-				fillEllipse(screen, float32(x), groundShadowY, srx, sry, straightRGBA(18, 12, 8, uint8(45+135*drop)))
-				// Vertical falling air-rush streaks
-				for k := 0; k < 5; k++ {
-					sxL := float32(x - 62 + float64(k*31))
-					syTop := float32(-140 + (y-40+140)*drop - 24 - float64((k*19)%36))
-					vector.StrokeLine(screen, sxL, syTop-34, sxL, syTop+22, 2.2, straightRGBA(255, 248, 224, uint8(135*dropRaw)), true)
-				}
-			} else {
-				// Draw squashed goat peeking out beneath the wrecked grand piano!
-				if g.assets != nil && g.assets.hater != nil {
-					op := &ebiten.DrawImageOptions{}
-					op.Filter = ebiten.FilterLinear
-					op.GeoM.Translate(-48, -36)
-					op.GeoM.Scale(1.42, 0.22)
-					op.GeoM.Translate(x, y+26)
-					op.ColorScale.Scale(alpha, alpha, alpha, alpha)
-					screen.DrawImage(g.assets.haterFrame(f.frame), op)
-				}
-			}
-			// Compute piano squash/rebound scale & tilt
-			pwW := 162.0
-			scX, scY := 1.0, 1.0
-			tilt := -0.08 * (1.0 - dropRaw)
-			pyCenter := -110.0 + (y-42+110.0)*drop
-			if f.t >= 12 {
-				imp := float64(f.t - 12)
-				if imp < 10 {
-					wob := math.Exp(-imp*0.32) * math.Sin(imp*1.1)
-					scX = 1.0 + 0.18*wob
-					scY = 1.0 - 0.20*wob
-				}
-				tilt = 0.065 + 0.04*math.Exp(-imp*0.25)*math.Cos(imp*0.9)
-				pyCenter = y - 40 + (1.0-scY)*44
-			}
-			g.drawGrandPianoSprite(screen, x, pyCenter, pwW, scX, scY, tilt, alpha)
-
-			// Shattering debris on impact (f.t >= 12)
-			if f.t >= 12 {
-				dt := float64(f.t-12) * stepSec
-				da := float32(math.Max(0, 1.0-float64(f.t-12)/70.0))
-				// Sideways impact dust plumes (organic billowing cloud clusters)
-				if f.t < 42 {
-					dp := float32(f.t-12) / 30.0
-					fade := 1.0 - dp
-					for _, dir := range []float32{-1, 1} {
-						for k := 0; k < 4; k++ {
-							fk := float32(k)
-							bx := float32(x) + dir*(46+fk*26+dp*(58+fk*24))
-							by := groundShadowY - 4 - fk*6*dp - float32(k%2)*7
-							rad := 11 + fk*3.5 + 10*dp
-							vector.DrawFilledCircle(screen, bx, by, rad, straightRGBA(236, 222, 198, uint8(58*fade)), true)
-							vector.DrawFilledCircle(screen, bx+dir*rad*0.42, by-rad*0.32, rad*0.64, straightRGBA(246, 236, 218, uint8(66*fade)), true)
-							vector.DrawFilledCircle(screen, bx-dir*rad*0.28, by+rad*0.22, rad*0.52, straightRGBA(214, 196, 168, uint8(44*fade)), true)
-						}
-					}
-				}
-				// 12 tumbling white ivory & black ebony piano keys
-				for k := 0; k < 12; k++ {
-					seed := math.Sin(float64(k*53+f.frame*7)) * 43758.5453
-					rf := seed - math.Floor(seed)
-					vx := (rf*2 - 1) * 260.0
-					vy := -(190.0 + float64(k%4)*55.0)
-					kx := x + vx*dt
-					ky := y - 22 + vy*dt + 520.0*dt*dt
-					if ky > y+36 {
-						ky = y + 36
-					}
-					isBlack := k%3 == 1
-					kw, kh := float32(16), float32(5)
-					kClr := color.RGBA{252, 246, 232, uint8(245 * da)}
-					if isBlack {
-						kw, kh = 11, 4
-						kClr = color.RGBA{28, 22, 20, uint8(245 * da)}
-					}
-					ang := float64(k)*0.8 + dt*(8.0+rf*6.0)
-					ca, sa := float32(math.Cos(ang)), float32(math.Sin(ang))
-					vector.StrokeLine(screen, float32(kx)-ca*kw*0.5, float32(ky)-sa*kw*0.5, float32(kx)+ca*kw*0.5, float32(ky)+sa*kw*0.5, kh, kClr, true)
-				}
-				// 4 coiling brass/steel piano strings springing upward out of the lid
-				for k := 0; k < 4; k++ {
-					bx := float32(x - 36 + float64(k*24))
-					by := float32(y - 62)
-					prevX, prevY := bx, by
-					for s := 1; s <= 12; s++ {
-						u := float32(s) / 12.0
-						lift := float32(math.Min(1.0, dt*3.4)) * (42.0 + float32(k%2)*22.0)
-						ang := float64(s)*1.25 - float64(f.t)*0.35 + float64(k)*1.7
-						nx := bx + float32(math.Sin(ang))*(7.0+6.0*u) + float32(k-1)*10*u
-						ny := by - u*lift - float32(math.Cos(ang))*4.0*u
-						vector.StrokeLine(screen, prevX, prevY, nx, ny, 1.9, straightRGBA(232, 198, 102, uint8(230*da)), true)
-						prevX, prevY = nx, ny
-					}
-				}
-				// 10 mahogany wood splinters tumbling outward
-				for k := 0; k < 10; k++ {
-					seed := math.Sin(float64(k*79+f.frame*13)) * 43758.5453
-					rf := seed - math.Floor(seed)
-					vx := (rf*2 - 1) * 310.0
-					vy := -(160.0 + float64(k%3)*75.0)
-					sx0 := x + vx*dt
-					sy0 := y - 16 + vy*dt + 580.0*dt*dt
-					if sy0 > y+36 {
-						sy0 = y + 36
-					}
-					ang := float64(k)*1.3 + dt*11.0
-					ca, sa := float32(math.Cos(ang)), float32(math.Sin(ang))
-					vector.StrokeLine(screen, float32(sx0)-ca*9, float32(sy0)-sa*9, float32(sx0)+ca*9, float32(sy0)+sa*9, 3.2, straightRGBA(98, 46, 26, uint8(240*da)), true)
-				}
-				// 5 crooked cartoon music notes floating upward out of the wreckage
-				for k := 0; k < 5; k++ {
-					nx := float32(x - 44 + float64(k*22) + math.Sin(dt*4.5+float64(k)*1.4)*14.0)
-					ny := float32(y - 68 - dt*(48.0+float64(k%3)*18.0))
-					nCol := straightRGBA(255, 238, 152, uint8(240*da))
-					drawEighthNote(screen, nx, ny, 1.0, nCol)
-				}
-			}
-			continue // goat already rendered beneath piano on impact (and hidden while falling/drawn below)
+			g.drawPianoFx(screen, f, x, y, alpha)
+			continue
 		case powerShock:
-			// Triple forward-sweeping golden-amber acoustic shockwave arcs blasting from Donkey through goat
-			ox0, oy0 := float32(px+34+ox), float32(py-10+oy)
-			for k := 0; k < 3; k++ {
-				kp := math.Mod(float64(f.t)*0.075+float64(k)*0.33, 1.0)
-				if f.t < 56 {
-					arcR := float32(36 + 240*kp)
-					aa := uint8(225 * (1.0 - kp) * float64(alpha))
-					var ap vector.Path
-					for s := 0; s <= 18; s++ {
-						ang := -0.78 + 1.56*float64(s)/18.0
-						ax := ox0 + arcR*float32(math.Cos(ang))
-						ay := oy0 + arcR*float32(math.Sin(ang))
-						if s == 0 {
-							ap.MoveTo(ax, ay)
-						} else {
-							ap.LineTo(ax, ay)
-						}
-					}
-					vs, is := ap.AppendVerticesAndIndicesForStroke(nil, nil, &vector.StrokeOptions{Width: float32(6.5*(1-kp) + 1.5)})
-					col := straightRGBA(255, uint8(186+54*(1-kp)), uint8(72+90*(1-kp)), aa)
-					rr, gg, bb, a2 := col.RGBA()
-					rf, gf, bf, af := float32(rr)/65535, float32(gg)/65535, float32(bb)/65535, float32(a2)/65535
-					for i := range vs {
-						vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = rf, gf, bf, af
-					}
-					screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
-				}
-			}
-			// Impact ring & horizontal speed streaks trailing behind the blasted goat
-			rr := float32(32 + 160*p)
-			vector.StrokeCircle(screen, float32(x), float32(y), rr, 4*(1-float32(p))+1, straightRGBA(255, 200, 120, uint8(190*alpha)), true)
-			for k := 0; k < 5; k++ {
-				syS := float32(y - 26 + float64(k*13))
-				sl := float32(36 + (k%3)*24)
-				vector.StrokeLine(screen, float32(x)-sl-26, syS, float32(x)-20, syS, 2.6, straightRGBA(255, 224, 150, uint8(185*alpha)), true)
-			}
-			// 14 flying musical notes, treble sparks & golden rosin dust
-			for k := 0; k < 14; k++ {
-				seed := math.Sin(float64(k*67+f.frame*9)) * 43758.5453
-				rf := seed - math.Floor(seed)
-				ang := -0.6 + rf*1.2
-				dist := (28.0 + 185.0*p) * (0.65 + 0.55*rf)
-				nx := float32(x + math.Cos(ang)*dist - 16)
-				ny := float32(y + math.Sin(ang)*dist - 22*p)
-				if k < 6 {
-					drawEighthNote(screen, nx, ny, 0.85, straightRGBA(255, 214, 112, uint8(235*alpha)))
-				} else {
-					vector.DrawFilledCircle(screen, nx, ny, 2.2+2.4*(1-float32(p)), straightRGBA(255, 232, 168, uint8(215*alpha)), true)
-				}
-			}
+			drawShockFx(screen, f, px, py, ox, oy, x, y, p, alpha)
 		case powerFreeze:
-			// Yodel frost-wave acoustic rings expanding from Donkey (f.t < 14)
-			if f.t < 14 {
-				dx0, dy0 := float32(px+36+ox), float32(py-22+oy)
-				for k := 0; k < 3; k++ {
-					rp := float32(f.t)/14.0 + float32(k)*0.22
-					if rp <= 1.0 {
-						vector.StrokeCircle(screen, dx0+rp*110, dy0, 14+38*rp, 3.0*(1-rp)+0.8, straightRGBA(198, 244, 255, uint8(215*(1-rp))), true)
-					}
-				}
-			}
-			// TWO-PASS 3D REFRACTIVE ICE CUBE:
-			// Pass 1 (BACK): deep glacial interior + 3D top/right back facets + 8 suspended frozen air bubbles
-			cx, cy := float32(x), float32(y)
-			hw, hh := float32(57), float32(51) // 114x102 front face
-			ex, ey := float32(22), float32(-20) // 3D oblique extrusion
-			drawQuad := func(x0, y0, x1, y1, x2, y2, x3, y3 float32, clr color.RGBA) {
-				var qp vector.Path
-				qp.MoveTo(x0, y0)
-				qp.LineTo(x1, y1)
-				qp.LineTo(x2, y2)
-				qp.LineTo(x3, y3)
-				qp.Close()
-				fillPath(screen, &qp, clr)
-			}
-			// Back interior depth box
-			drawQuad(cx-hw+ex, cy-hh+ey, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, cx-hw+ex, cy+hh+ey, straightRGBA(72, 162, 214, uint8(122*alpha)))
-			// Soft ground frost reflection under cube
-			fillEllipse(screen, cx+6, cy+hh+6, hw+14, 10, straightRGBA(168, 232, 255, uint8(82*alpha)))
-			// 8 frozen interior air bubbles behind goat
-			for k := 0; k < 8; k++ {
-				seed := math.Sin(float64(k*43+f.frame*5)) * 43758.5453
-				rf := seed - math.Floor(seed)
-				bx := cx - hw*0.72 + float32(rf)*hw*1.44
-				by := cy - hh*0.72 + float32(math.Mod(float64(k)*0.31, 1.0))*hh*1.44
-				vector.DrawFilledCircle(screen, bx, by, 2.2+float32(k%3)*1.3, straightRGBA(232, 250, 255, uint8(135*alpha)), true)
-			}
-			// Shivering icy-frosted goat encased INSIDE the solid ice cube!
-			shiverX := 0.0
-			if f.t < 10 {
-				shiverX = math.Sin(float64(f.t)*3.2) * 3.5
-			}
-			if g.assets != nil && g.assets.hater != nil {
-				op := &ebiten.DrawImageOptions{}
-				op.Filter = ebiten.FilterLinear
-				op.GeoM.Translate(-48, -36)
-				op.GeoM.Scale(0.96, 0.96)
-				op.GeoM.Translate(x+shiverX, y+2)
-				op.ColorScale.Scale(0.62*alpha, 0.94*alpha, 1.55*alpha, alpha)
-				screen.DrawImage(g.assets.haterFrame(f.frame), op)
-			}
-			// Pass 2 (FRONT REFRACTIVE CRYSTAL SHELL):
-			// Translucent front crystal face
-			drawQuad(cx-hw, cy-hh, cx+hw, cy-hh, cx+hw, cy+hh, cx-hw, cy+hh, straightRGBA(162, 226, 255, uint8(92*alpha)))
-			// Bright frosted snow-rim top 3D facet
-			drawQuad(cx-hw, cy-hh, cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, cx-hw+ex, cy-hh+ey, straightRGBA(228, 248, 255, uint8(146*alpha)))
-			// Cooler deep glacial right 3D facet
-			drawQuad(cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, cx+hw, cy+hh, straightRGBA(104, 188, 232, uint8(126*alpha)))
-			// 2 parallel diagonal glossy glass specular sheen bands across front crystal face
-			drawQuad(cx-hw+10, cy-hh+4, cx-hw+34, cy-hh+4, cx-hw+58, cy+hh-4, cx-hw+34, cy+hh-4, straightRGBA(255, 255, 255, uint8(62*alpha)))
-			drawQuad(cx-hw+46, cy-hh+4, cx-hw+58, cy-hh+4, cx-hw+82, cy+hh-4, cx-hw+70, cy+hh-4, straightRGBA(255, 255, 255, uint8(44*alpha)))
-			// 3 forked internal ice-fracture crack lines
-			crackCol := straightRGBA(240, 252, 255, uint8(205*alpha))
-			vector.StrokeLine(screen, cx-hw+18, cy-hh+22, cx-16, cy-8, 1.8, crackCol, true)
-			vector.StrokeLine(screen, cx-16, cy-8, cx-4, cy+12, 1.4, crackCol, true)
-			vector.StrokeLine(screen, cx-16, cy-8, cx-32, cy+10, 1.2, crackCol, true)
-			vector.StrokeLine(screen, cx+hw-14, cy+10, cx+20, cy+26, 1.6, crackCol, true)
-			vector.StrokeLine(screen, cx+20, cy+26, cx+6, cy+42, 1.2, crackCol, true)
-			// Sharp hanging triangular icicles along top & bottom edges
-			for k := 0; k < 5; k++ {
-				ix := cx - hw + 14 + float32(k*22)
-				ih := float32(11 + (k%3)*7)
-				var ic vector.Path
-				ic.MoveTo(ix-5, cy-hh)
-				ic.LineTo(ix+5, cy-hh)
-				ic.LineTo(ix, cy-hh+ih)
-				ic.Close()
-				fillPath(screen, &ic, straightRGBA(236, 252, 255, uint8(195*alpha)))
-			}
-			for k := 0; k < 4; k++ {
-				ix := cx - hw + 18 + float32(k*26)
-				ih := float32(10 + (k%2)*6)
-				var ic vector.Path
-				ic.MoveTo(ix-4.5, cy+hh-2)
-				ic.LineTo(ix+4.5, cy+hh-2)
-				ic.LineTo(ix, cy+hh+ih)
-				ic.Close()
-				fillPath(screen, &ic, straightRGBA(218, 246, 255, uint8(200*alpha)))
-			}
-			// Crisp beveled white-cyan outer edges (front + 3D top/right rim)
-			edgeCol := straightRGBA(242, 252, 255, uint8(232*alpha))
-			vector.StrokeRect(screen, cx-hw, cy-hh, hw*2, hh*2, 2.8, edgeCol, false)
-			vector.StrokeLine(screen, cx-hw, cy-hh, cx-hw+ex, cy-hh+ey, 2.4, edgeCol, true)
-			vector.StrokeLine(screen, cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, 2.4, edgeCol, true)
-			vector.StrokeLine(screen, cx+hw, cy+hh, cx+hw+ex, cy+hh+ey, 2.4, edgeCol, true)
-			vector.StrokeLine(screen, cx-hw+ex, cy-hh+ey, cx+hw+ex, cy-hh+ey, 2.4, edgeCol, true)
-			vector.StrokeLine(screen, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, 2.4, edgeCol, true)
-			// Impact frost burst: 22 particles (6-pointed snowflakes, diamond ice shards, cold mist puffs)
-			if f.t < 48 {
-				bp := float64(f.t) / 48.0
-				ba := float32(1.0 - bp)
-				for k := 0; k < 22; k++ {
-					seed := math.Sin(float64(k*61+f.frame*11)) * 43758.5453
-					rf := seed - math.Floor(seed)
-					ang := float64(k)*2*math.Pi/22.0 + (rf-0.5)*0.25
-					dist := (32.0 + 95.0*bp) * (0.65 + 0.55*rf)
-					fxP := cx + float32(math.Cos(ang)*dist)
-					fyP := cy + float32(math.Sin(ang)*dist)
-					switch k % 3 {
-					case 0: // 6-pointed miniature snowflake
-						drawSnowflake(screen, fxP, fyP, 5.5+2.5*(1-float32(bp)), float64(f.t)*0.08+float64(k), straightRGBA(244, 252, 255, uint8(240*ba)))
-					case 1: // glittering diamond ice shard
-						srD := float32(4.5 * (1 - bp*0.5))
-						drawQuad(fxP, fyP-srD, fxP+srD*0.65, fyP, fxP, fyP+srD, fxP-srD*0.65, fyP, straightRGBA(186, 240, 255, uint8(235*ba)))
-					default: // soft cold-vapor mist puff
-						vector.DrawFilledCircle(screen, fxP, fyP, 8.0+10.0*float32(bp), straightRGBA(224, 246, 255, uint8(78*ba)), true)
-					}
-				}
-			}
-			// Continuous frosty sliding trail: 10 glittering ice motes & swirling cold mist puffs behind cube
-			for k := 0; k < 10; k++ {
-				u := float32(k) / 9.0
-				tx := cx - hw - 10 - u*110 - float32(math.Sin(float64(f.t)*0.3+float64(k)))*10
-				ty := cy + hh*0.55 - float32(math.Abs(math.Sin(float64(f.t)*0.18+float64(k)*1.3)))*52*u
-				ta := float32(1.0-u*0.82) * alpha
-				if k%2 == 0 {
-					vector.DrawFilledCircle(screen, tx, ty, 6+12*u, straightRGBA(228, 248, 255, uint8(66*ta)), true)
-				} else {
-					vector.DrawFilledCircle(screen, tx, ty, 2.4+1.6*(1-u), straightRGBA(248, 254, 255, uint8(230*ta)), true)
-				}
-			}
-			continue // goat already drawn inside the 3D ice cube!
+			g.drawFreezeFx(screen, f, px, py, ox, oy, x, y, alpha)
+			continue
 		case powerWarp:
-			// 3 interleaved spinning rainbow vortex spiral arms + 24 prismatic starbursts + implosion flash
-			hues := [7]color.RGBA{{255, 80, 80, 0}, {255, 170, 40, 0}, {255, 240, 70, 0}, {90, 230, 110, 0}, {70, 170, 255, 0}, {120, 90, 255, 0}, {200, 100, 255, 0}}
-			// Expanding rainbow ripples
-			for k := 0; k < 2; k++ {
-				rp := math.Mod(p*2.6+float64(k)*0.45, 1.0)
-				hc := hues[(k*3+f.t/4)%7]
-				hc.A = uint8(190 * (1 - rp) * float64(alpha))
-				vector.StrokeCircle(screen, float32(x), float32(y), float32(24+110*rp), 4.0*(1-float32(rp))+1, hc, true)
-			}
-			// 3 interleaved spinning vortex arms pulling inward
-			for arm := 0; arm < 3; arm++ {
-				baseA := float64(arm)*2*math.Pi/3.0 + p*12.0
-				prevX, prevY := float32(x), float32(y)
-				for sIdx := 1; sIdx <= 14; sIdx++ {
-					u := float64(sIdx) / 14.0
-					rad := (84.0 * u) * (1.0 - p*0.55)
-					ang := baseA + u*3.8
-					nx := float32(x + math.Cos(ang)*rad)
-					ny := float32(y + math.Sin(ang)*rad)
-					hc := hues[(arm*2+sIdx)%7]
-					hc.A = uint8(225 * (1 - u*0.35) * float64(alpha))
-					vector.StrokeLine(screen, prevX, prevY, nx, ny, 4.2*float32(1-u*0.55)+1, hc, true)
-					prevX, prevY = nx, ny
-				}
-			}
-			// 24 prismatic starburst particles
-			for i := 0; i < 24; i++ {
-				a := float64(i)*2*math.Pi/24.0 + p*9.0
-				d := 18.0 + 96.0*p*(0.7+0.4*float64(i%3)/2.0)
-				hc := hues[i%7]
-				hc.A = uint8(230 * alpha)
-				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), 3.2+2.4*(1-float32(p)), hc, true)
-			}
-			// White-gold implosion star flash (f.t = 18..34)
-			if f.t >= 18 && f.t <= 34 {
-				fp := float32(math.Sin(float64(f.t-18) / 16.0 * math.Pi))
-				vector.DrawFilledCircle(screen, float32(x), float32(y), 26*fp+6, straightRGBA(255, 250, 210, uint8(235*fp)), true)
-			}
-			s := math.Max(0.02, 1-p*1.6)
-			sx, sy = s, s
-			rot = p * 14
+			sx, sy, rot = drawWarpFx(screen, f, x, y, p, alpha)
 		case powerShield:
-			// Compressing/rebounding elastic golden shock-ring + 22 tumbling golden hay-straw stalks + barn dust
-			elR := float32(28 + 64*p + 12*math.Exp(-float64(f.t)*0.18)*math.Sin(float64(f.t)*1.1))
-			vector.StrokeCircle(screen, float32(x), float32(y), elR, 4.8*(1-float32(p))+1.2, straightRGBA(246, 212, 108, uint8(225*alpha)), true)
-			dt := float64(f.t) * stepSec
-			// Warm barn-dust puffs
-			if f.t < 38 {
-				dp := float32(f.t) / 38.0
-				for k := 0; k < 6; k++ {
-					ang := float64(k) * math.Pi / 3.0
-					dx := float32(math.Cos(ang)*float64(24+dp*52))
-					dy := float32(math.Sin(ang)*float64(18+dp*36))
-					vector.DrawFilledCircle(screen, float32(x)+dx, float32(y)+dy, 10+12*dp, straightRGBA(232, 206, 146, uint8(96*(1-dp))), true)
-				}
-			}
-			// 22 tumbling golden hay-straw stalks
-			for k := 0; k < 22; k++ {
-				seed := math.Sin(float64(k*83+f.frame*7)) * 43758.5453
-				rf := seed - math.Floor(seed)
-				ang0 := float64(k)*2*math.Pi/22.0 + (rf-0.5)*0.25
-				spd := 95.0 + 185.0*rf
-				hx := x + math.Cos(ang0)*spd*dt
-				hy := y + math.Sin(ang0)*spd*dt + 290.0*dt*dt
-				rotH := ang0 + dt*(7.0+rf*6.0)
-				ca, sa := float32(math.Cos(rotH)), float32(math.Sin(rotH))
-				stClr := straightRGBA(238, uint8(192+int(38*rf)), 72, uint8(245*alpha))
-				vector.StrokeLine(screen, float32(hx)-ca*11, float32(hy)-sa*11, float32(hx)+ca*11, float32(hy)+sa*11, 2.6, stClr, true)
-			}
+			drawShieldFx(screen, f, x, y, p, alpha)
 		}
 		if g.assets != nil && g.assets.hater != nil {
 			op := &ebiten.DrawImageOptions{}
@@ -1131,7 +560,610 @@ func (g *game) drawPowerFx(screen *ebiten.Image, ox, oy float64) {
 	}
 }
 
-// drawTallyBonuses shows power-up and 1UP results inside the tally header ribbon: the 1UP heart on
+func drawLaserFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y, p float64, alpha float32) (sx, sy float64, tint [3]float32) {
+	sx, sy = 1.0, 1.0
+	tint = [3]float32{1, 1, 1}
+	mx, my := float32(px+42+ox), float32(py-10+oy)
+	gx, gy := float32(x), float32(y)
+	dx, dy := gx-mx, gy-my
+	dist := float32(math.Hypot(float64(dx), float64(dy)))
+	if dist < 1 {
+		dist = 1
+	}
+	nx, ny := -dy/dist, dx/dist
+	// 1. Multi-layer plasma beam + muzzle flash + counter-rotating helical ribbons (f.t < 18)
+	if f.t < 18 {
+		ba := float32(1.0)
+		if f.t >= 10 {
+			ba = float32(18-f.t) / 8.0
+		}
+		// Muzzle star + expanding cyan ring at Donkey
+		ringR := float32(10 + f.t*2)
+		vector.StrokeCircle(screen, mx, my, ringR, 2.5*ba+0.5, color.RGBA{120, 236, 255, uint8(190 * ba)}, true)
+		vector.DrawFilledCircle(screen, mx, my, 12*ba+4, color.RGBA{255, 255, 255, uint8(230 * ba)}, true)
+		for k := 0; k < 4; k++ {
+			ang := float64(k)*math.Pi/4 + float64(f.t)*0.35
+			rl := float32(18 + 8*math.Sin(float64(f.t)*0.9))
+			vector.StrokeLine(screen, mx-float32(math.Cos(ang))*rl, my-float32(math.Sin(ang))*rl, mx+float32(math.Cos(ang))*rl, my+float32(math.Sin(ang))*rl, 2.5*ba, color.RGBA{255, 240, 120, uint8(220 * ba)}, true)
+		}
+		// Outer magenta glow, mid electric cyan beam
+		vector.StrokeLine(screen, mx, my, gx, gy, 18*ba+2, color.RGBA{236, 72, 196, uint8(115 * ba)}, true)
+		vector.StrokeLine(screen, mx, my, gx, gy, 9*ba+1, color.RGBA{120, 236, 255, uint8(220 * ba)}, true)
+		// Jagged crackling white-hot core
+		const segs = 12
+		px0, py0 := mx, my
+		for sIdx := 1; sIdx <= segs; sIdx++ {
+			u := float32(sIdx) / segs
+			jit := float32(0)
+			if sIdx < segs {
+				jit = float32(math.Sin(float64(f.t)*3.7+float64(sIdx)*5.1)) * 7.5 * ba
+			}
+			px1 := mx + dx*u + nx*jit
+			py1 := my + dy*u + ny*jit
+			vector.StrokeLine(screen, px0, py0, px1, py1, 3.5*ba+0.5, color.RGBA{255, 255, 255, uint8(255 * ba)}, true)
+			px0, py0 = px1, py1
+		}
+		// Two counter-rotating helical energy ribbons spiraling along the beam
+		for hIdx := 0; hIdx < 2; hIdx++ {
+			hClr := color.RGBA{255, 242, 110, uint8(210 * ba)}
+			if hIdx == 1 {
+				hClr = color.RGBA{255, 110, 224, uint8(200 * ba)}
+			}
+			signH := float64(1 - hIdx*2)
+			hx0, hy0 := mx, my
+			for sIdx := 1; sIdx <= 18; sIdx++ {
+				u := float32(sIdx) / 18.0
+				amp := float32(14.0*math.Sin(float64(u)*math.Pi)) * ba
+				off := float32(math.Sin(float64(u)*14.0-float64(f.t)*0.75)*signH) * amp
+				hx1 := mx + dx*u + nx*off
+				hy1 := my + dy*u + ny*off
+				vector.StrokeLine(screen, hx0, hy0, hx1, hy1, 2.2*ba+0.5, hClr, true)
+				hx0, hy0 = hx1, hy1
+			}
+		}
+	}
+	// 2. Beam-path plasma sparks (20 deterministic orbs drifting outward over f.t = 0..42)
+	if f.t < 42 {
+		bp := float64(f.t) / 42.0
+		ba := float32(1.0 - bp)
+		pCols := [4]color.RGBA{
+			{120, 236, 255, uint8(235 * ba)},
+			{236, 72, 196, uint8(230 * ba)},
+			{255, 244, 116, uint8(225 * ba)},
+			{255, 255, 255, uint8(245 * ba)},
+		}
+		for i := 0; i < 20; i++ {
+			u := float32(0.05 + 0.90*float64(i)/19.0)
+			seed := math.Sin(float64(i*73+f.frame*11)) * 43758.5453
+			frac := seed - math.Floor(seed)
+			dir := float32(1.0)
+			if i%2 == 1 {
+				dir = -1.0
+			}
+			drift := dir * float32((18.0+58.0*frac)*bp)
+			along := float32((frac - 0.5) * 28.0 * bp)
+			sxP := mx + dx*u + nx*drift + (dx/dist)*along
+			syP := my + dy*u + ny*drift + (dy/dist)*along
+			rad := float32(2.0+2.8*(1.0-bp)) * float32(0.7+0.3*math.Abs(math.Sin(float64(f.t)*0.6+float64(i))))
+			vector.DrawFilledCircle(screen, sxP, syP, rad, pCols[i%4], true)
+		}
+	}
+	// 3. Double expanding shockwave rings + 22 radial goat-disintegration sparks
+	s := math.Max(0.05, 1-p*2.2)
+	sx, sy = s, s
+	tint = [3]float32{0.7, 1.6, 2.0}
+	if f.t < 32 {
+		rp := float32(f.t) / 32.0
+		ra := uint8(210 * (1.0 - rp))
+		vector.StrokeCircle(screen, gx, gy, 18+88*rp, 3.5*(1-rp)+0.8, color.RGBA{120, 236, 255, ra}, true)
+		if f.t >= 4 {
+			rp2 := float32(f.t-4) / 28.0
+			ra2 := uint8(190 * (1.0 - rp2))
+			vector.StrokeCircle(screen, gx, gy, 12+66*rp2, 2.5*(1-rp2)+0.6, color.RGBA{236, 72, 196, ra2}, true)
+		}
+	}
+	iCols := [4]color.RGBA{
+		{120, 236, 255, uint8(240 * alpha)},
+		{236, 72, 196, uint8(230 * alpha)},
+		{255, 240, 120, uint8(230 * alpha)},
+		{255, 255, 255, uint8(245 * alpha)},
+	}
+	for i := 0; i < 22; i++ {
+		seed := math.Sin(float64(i*97+f.frame*17)) * 43758.5453
+		rf := seed - math.Floor(seed)
+		a := float64(i)*2*math.Pi/22.0 + (rf-0.5)*0.22
+		speed := 90.0 + 135.0*rf
+		tSec := float64(f.t) * stepSec
+		// Dragged radial burst + subtle gravity
+		d := speed * (1.0 - math.Exp(-tSec*3.2)) / 3.2 * 2.1
+		spx := gx + float32(math.Cos(a)*d)
+		spy := gy + float32(math.Sin(a)*d+160.0*tSec*tSec)
+		twinkle := float32(0.55 + 0.45*math.Abs(math.Sin(float64(f.t)*0.7+float64(i*3))))
+		c := iCols[i%4]
+		c.A = uint8(float32(c.A) * twinkle)
+		vector.DrawFilledCircle(screen, spx, spy, 2.4+2.6*(1-float32(p))*twinkle, c, true)
+	}
+	return sx, sy, tint
+}
+
+func drawLassoFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y float64, alpha float32) {
+	dpx, dpy := float32(px+24+ox), float32(py-44+oy)
+	gx, gy := float32(x), float32(y-12)
+	ropeCol := color.RGBA{222, 168, 66, uint8(255 * alpha)}
+	ropeHi := color.RGBA{255, 232, 140, uint8(235 * alpha)}
+	drawEllip := func(cx, cy, rx, ry, thickness float32, clr color.RGBA) {
+		var lp vector.Path
+		for k := 0; k <= 24; k++ {
+			ang := float64(k) / 24.0 * 2 * math.Pi
+			ex := cx + rx*float32(math.Cos(ang))
+			ey := cy + ry*float32(math.Sin(ang))
+			if k == 0 {
+				lp.MoveTo(ex, ey)
+			} else {
+				lp.LineTo(ex, ey)
+			}
+		}
+		lp.Close()
+		vs, is := lp.AppendVerticesAndIndicesForStroke(nil, nil, &vector.StrokeOptions{Width: thickness})
+		r, gr, b, a := clr.RGBA()
+		rf, gf, bf, af := float32(r)/65535, float32(gr)/65535, float32(b)/65535, float32(a)/65535
+		for k := range vs {
+			vs[k].ColorR, vs[k].ColorG, vs[k].ColorB, vs[k].ColorA = rf, gf, bf, af
+		}
+		screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+	}
+	switch {
+	case f.t < 10:
+		// Throwing whip-wave catenary rope from Donkey toward goat + flying lasso loop
+		prog := float32(f.t+1) / 10.0
+		const segs = 12
+		tx0, ty0 := dpx, dpy
+		for sIdx := 1; sIdx <= segs; sIdx++ {
+			u := float32(sIdx) / segs * prog
+			sag := float32(math.Sin(float64(u)*math.Pi)) * 34.0 * (1.0 - prog*0.65)
+			whip := float32(math.Sin(float64(u)*10.0-float64(f.t)*1.4)) * 20.0 * (1.0 - u*0.25)
+			tx1 := dpx + (gx-dpx)*u
+			ty1 := dpy + (gy-dpy)*u + sag + whip
+			vector.StrokeLine(screen, tx0, ty0, tx1, ty1, 4.0, ropeCol, true)
+			vector.StrokeLine(screen, tx0, ty0-1, tx1, ty1-1, 1.5, ropeHi, true)
+			tx0, ty0 = tx1, ty1
+		}
+		drawEllip(tx0, ty0, 32-10*prog, 14+6*prog, 3.8, ropeCol)
+		drawEllip(tx0, ty0-1, 32-10*prog, 14+6*prog, 1.5, ropeHi)
+	case f.t < 26:
+		// Taut vibrating rope + cinching elliptical golden noose + knot
+		cinch := float32(f.t-10) / 16.0
+		vib := float32(math.Sin(float64(f.t)*2.6)) * 5.0 * (1.0 - cinch)
+		midX, midY := (dpx+gx)*0.5, (dpy+gy)*0.5+vib
+		vector.StrokeLine(screen, dpx, dpy, midX, midY, 3.8, ropeCol, true)
+		vector.StrokeLine(screen, midX, midY, gx, gy, 3.8, ropeCol, true)
+		vector.StrokeLine(screen, dpx, dpy-1, midX, midY-1, 1.4, ropeHi, true)
+		vector.StrokeLine(screen, midX, midY-1, gx, gy-1, 1.4, ropeHi, true)
+		rx := 42.0 - 18.0*cinch
+		ry := 18.0 - 6.0*cinch
+		drawEllip(gx, gy+4, rx, ry, 4.2, ropeCol)
+		drawEllip(gx, gy+3, rx, ry, 1.6, ropeHi)
+		// Honda knot on the side of the noose
+		vector.DrawFilledCircle(screen, gx-rx+2, gy+4, 4.5, ropeHi, true)
+	default:
+		// Skyward yank: tightened loop stays around the tumbling goat with whipping rope tail
+		drawEllip(gx, gy+4, 24, 12, 4.0, ropeCol)
+		drawEllip(gx, gy+3, 24, 12, 1.5, ropeHi)
+		vector.DrawFilledCircle(screen, gx-22, gy+4, 4.0, ropeHi, true)
+		px0, py0 := gx-22, gy+4
+		for k := 1; k <= 6; k++ {
+			u := float32(k) / 6.0
+			px1 := gx - 22 - u*46 + float32(math.Sin(float64(f.t)*0.6+float64(k)*1.2))*9*u
+			py1 := gy + 4 + u*92
+			vector.StrokeLine(screen, px0, py0, px1, py1, 3.4*(1-u*0.4), ropeCol, true)
+			px0, py0 = px1, py1
+		}
+	}
+	// Bullwhip crack flash & expanding golden star burst (f.t == 8..16)
+	if f.t >= 8 && f.t <= 16 {
+		fp := float32(f.t-8) / 8.0
+		fa := uint8(245 * (1.0 - fp))
+		fx0, fy0 := gx-20, gy-10
+		vector.DrawFilledCircle(screen, fx0, fy0, 18*(1-fp)+4, color.RGBA{255, 248, 200, fa}, true)
+		vector.StrokeCircle(screen, fx0, fy0, 14+38*fp, 3.0*(1-fp)+0.8, color.RGBA{255, 224, 96, fa}, true)
+		for k := 0; k < 8; k++ {
+			ang := float64(k)*math.Pi/4 + float64(f.t)*0.2
+			r0 := 8.0 + 14.0*float64(fp)
+			r1 := 24.0 + 28.0*float64(fp)
+			vector.StrokeLine(screen, fx0+float32(math.Cos(ang)*r0), fy0+float32(math.Sin(ang)*r0), fx0+float32(math.Cos(ang)*r1), fy0+float32(math.Sin(ang)*r1), 2.2*(1-fp)+0.5, color.RGBA{255, 236, 130, fa}, true)
+		}
+	}
+}
+
+func (g *game) drawPianoFx(screen *ebiten.Image, f goatFx, x, y float64, alpha float32) {
+	// Draw flattened goat FIRST on impact, then crashing grand piano + shattering debris ON TOP.
+	dropRaw := math.Min(1, float64(f.t)/12.0)
+	drop := dropRaw * dropRaw // accelerating gravity fall!
+	groundShadowY := float32(y + 30)
+	if f.t < 12 {
+		// Expanding darkening ground shadow telegraphing the falling grand piano
+		srx := float32(28 + 56*drop)
+		sry := float32(6 + 9*drop)
+		fillEllipse(screen, float32(x), groundShadowY, srx, sry, straightRGBA(18, 12, 8, uint8(45+135*drop)))
+		// Vertical falling air-rush streaks
+		for k := 0; k < 5; k++ {
+			sxL := float32(x - 62 + float64(k*31))
+			syTop := float32(-140 + (y-40+140)*drop - 24 - float64((k*19)%36))
+			vector.StrokeLine(screen, sxL, syTop-34, sxL, syTop+22, 2.2, straightRGBA(255, 248, 224, uint8(135*dropRaw)), true)
+		}
+	} else {
+		// Draw squashed goat peeking out beneath the wrecked grand piano!
+		if g.assets != nil && g.assets.hater != nil {
+			op := &ebiten.DrawImageOptions{}
+			op.Filter = ebiten.FilterLinear
+			op.GeoM.Translate(-48, -36)
+			op.GeoM.Scale(1.42, 0.22)
+			op.GeoM.Translate(x, y+26)
+			op.ColorScale.Scale(alpha, alpha, alpha, alpha)
+			screen.DrawImage(g.assets.haterFrame(f.frame), op)
+		}
+	}
+	// Compute piano squash/rebound scale & tilt
+	pwW := 162.0
+	scX, scY := 1.0, 1.0
+	tilt := -0.08 * (1.0 - dropRaw)
+	pyCenter := -110.0 + (y-42+110.0)*drop
+	if f.t >= 12 {
+		imp := float64(f.t - 12)
+		if imp < 10 {
+			wob := math.Exp(-imp*0.32) * math.Sin(imp*1.1)
+			scX = 1.0 + 0.18*wob
+			scY = 1.0 - 0.20*wob
+		}
+		tilt = 0.065 + 0.04*math.Exp(-imp*0.25)*math.Cos(imp*0.9)
+		pyCenter = y - 40 + (1.0-scY)*44
+	}
+	g.drawGrandPianoSprite(screen, x, pyCenter, pwW, scX, scY, tilt, alpha)
+
+	// Shattering debris on impact (f.t >= 12)
+	if f.t >= 12 {
+		dt := float64(f.t-12) * stepSec
+		da := float32(math.Max(0, 1.0-float64(f.t-12)/70.0))
+		// Sideways impact dust plumes (organic billowing cloud clusters)
+		if f.t < 42 {
+			dp := float32(f.t-12) / 30.0
+			fade := 1.0 - dp
+			for _, dir := range []float32{-1, 1} {
+				for k := 0; k < 4; k++ {
+					fk := float32(k)
+					bx := float32(x) + dir*(46+fk*26+dp*(58+fk*24))
+					by := groundShadowY - 4 - fk*6*dp - float32(k%2)*7
+					rad := 11 + fk*3.5 + 10*dp
+					vector.DrawFilledCircle(screen, bx, by, rad, straightRGBA(236, 222, 198, uint8(58*fade)), true)
+					vector.DrawFilledCircle(screen, bx+dir*rad*0.42, by-rad*0.32, rad*0.64, straightRGBA(246, 236, 218, uint8(66*fade)), true)
+					vector.DrawFilledCircle(screen, bx-dir*rad*0.28, by+rad*0.22, rad*0.52, straightRGBA(214, 196, 168, uint8(44*fade)), true)
+				}
+			}
+		}
+		// 12 tumbling white ivory & black ebony piano keys
+		for k := 0; k < 12; k++ {
+			seed := math.Sin(float64(k*53+f.frame*7)) * 43758.5453
+			rf := seed - math.Floor(seed)
+			vx := (rf*2 - 1) * 260.0
+			vy := -(190.0 + float64(k%4)*55.0)
+			kx := x + vx*dt
+			ky := y - 22 + vy*dt + 520.0*dt*dt
+			if ky > y+36 {
+				ky = y + 36
+			}
+			isBlack := k%3 == 1
+			kw, kh := float32(16), float32(5)
+			kClr := color.RGBA{252, 246, 232, uint8(245 * da)}
+			if isBlack {
+				kw, kh = 11, 4
+				kClr = color.RGBA{28, 22, 20, uint8(245 * da)}
+			}
+			ang := float64(k)*0.8 + dt*(8.0+rf*6.0)
+			ca, sa := float32(math.Cos(ang)), float32(math.Sin(ang))
+			vector.StrokeLine(screen, float32(kx)-ca*kw*0.5, float32(ky)-sa*kw*0.5, float32(kx)+ca*kw*0.5, float32(ky)+sa*kw*0.5, kh, kClr, true)
+		}
+		// 4 coiling brass/steel piano strings springing upward out of the lid
+		for k := 0; k < 4; k++ {
+			bx := float32(x - 36 + float64(k*24))
+			by := float32(y - 62)
+			prevX, prevY := bx, by
+			for s := 1; s <= 12; s++ {
+				u := float32(s) / 12.0
+				lift := float32(math.Min(1.0, dt*3.4)) * (42.0 + float32(k%2)*22.0)
+				ang := float64(s)*1.25 - float64(f.t)*0.35 + float64(k)*1.7
+				nx := bx + float32(math.Sin(ang))*(7.0+6.0*u) + float32(k-1)*10*u
+				ny := by - u*lift - float32(math.Cos(ang))*4.0*u
+				vector.StrokeLine(screen, prevX, prevY, nx, ny, 1.9, straightRGBA(232, 198, 102, uint8(230*da)), true)
+				prevX, prevY = nx, ny
+			}
+		}
+		// 10 mahogany wood splinters tumbling outward
+		for k := 0; k < 10; k++ {
+			seed := math.Sin(float64(k*79+f.frame*13)) * 43758.5453
+			rf := seed - math.Floor(seed)
+			vx := (rf*2 - 1) * 310.0
+			vy := -(160.0 + float64(k%3)*75.0)
+			sx0 := x + vx*dt
+			sy0 := y - 16 + vy*dt + 580.0*dt*dt
+			if sy0 > y+36 {
+				sy0 = y + 36
+			}
+			ang := float64(k)*1.3 + dt*11.0
+			ca, sa := float32(math.Cos(ang)), float32(math.Sin(ang))
+			vector.StrokeLine(screen, float32(sx0)-ca*9, float32(sy0)-sa*9, float32(sx0)+ca*9, float32(sy0)+sa*9, 3.2, straightRGBA(98, 46, 26, uint8(240*da)), true)
+		}
+		// 5 crooked cartoon music notes floating upward out of the wreckage
+		for k := 0; k < 5; k++ {
+			nx := float32(x - 44 + float64(k*22) + math.Sin(dt*4.5+float64(k)*1.4)*14.0)
+			ny := float32(y - 68 - dt*(48.0+float64(k%3)*18.0))
+			nCol := straightRGBA(255, 238, 152, uint8(240*da))
+			drawEighthNote(screen, nx, ny, 1.0, nCol)
+		}
+	}
+}
+
+func drawShockFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y, p float64, alpha float32) {
+	// Triple forward-sweeping golden-amber acoustic shockwave arcs blasting from Donkey through goat
+	ox0, oy0 := float32(px+34+ox), float32(py-10+oy)
+	for k := 0; k < 3; k++ {
+		kp := math.Mod(float64(f.t)*0.075+float64(k)*0.33, 1.0)
+		if f.t < 56 {
+			arcR := float32(36 + 240*kp)
+			aa := uint8(225 * (1.0 - kp) * float64(alpha))
+			var ap vector.Path
+			for s := 0; s <= 18; s++ {
+				ang := -0.78 + 1.56*float64(s)/18.0
+				ax := ox0 + arcR*float32(math.Cos(ang))
+				ay := oy0 + arcR*float32(math.Sin(ang))
+				if s == 0 {
+					ap.MoveTo(ax, ay)
+				} else {
+					ap.LineTo(ax, ay)
+				}
+			}
+			vs, is := ap.AppendVerticesAndIndicesForStroke(nil, nil, &vector.StrokeOptions{Width: float32(6.5*(1-kp) + 1.5)})
+			col := straightRGBA(255, uint8(186+54*(1-kp)), uint8(72+90*(1-kp)), aa)
+			rr, gg, bb, a2 := col.RGBA()
+			rf, gf, bf, af := float32(rr)/65535, float32(gg)/65535, float32(bb)/65535, float32(a2)/65535
+			for i := range vs {
+				vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = rf, gf, bf, af
+			}
+			screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+		}
+	}
+	// Impact ring & horizontal speed streaks trailing behind the blasted goat
+	rr := float32(32 + 160*p)
+	vector.StrokeCircle(screen, float32(x), float32(y), rr, 4*(1-float32(p))+1, straightRGBA(255, 200, 120, uint8(190*alpha)), true)
+	for k := 0; k < 5; k++ {
+		syS := float32(y - 26 + float64(k*13))
+		sl := float32(36 + (k%3)*24)
+		vector.StrokeLine(screen, float32(x)-sl-26, syS, float32(x)-20, syS, 2.6, straightRGBA(255, 224, 150, uint8(185*alpha)), true)
+	}
+	// 14 flying musical notes, treble sparks & golden rosin dust
+	for k := 0; k < 14; k++ {
+		seed := math.Sin(float64(k*67+f.frame*9)) * 43758.5453
+		rf := seed - math.Floor(seed)
+		ang := -0.6 + rf*1.2
+		dist := (28.0 + 185.0*p) * (0.65 + 0.55*rf)
+		nx := float32(x + math.Cos(ang)*dist - 16)
+		ny := float32(y + math.Sin(ang)*dist - 22*p)
+		if k < 6 {
+			drawEighthNote(screen, nx, ny, 0.85, straightRGBA(255, 214, 112, uint8(235*alpha)))
+		} else {
+			vector.DrawFilledCircle(screen, nx, ny, 2.2+2.4*(1-float32(p)), straightRGBA(255, 232, 168, uint8(215*alpha)), true)
+		}
+	}
+}
+
+func (g *game) drawFreezeFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y float64, alpha float32) {
+	// Yodel frost-wave acoustic rings expanding from Donkey (f.t < 14)
+	if f.t < 14 {
+		dx0, dy0 := float32(px+36+ox), float32(py-22+oy)
+		for k := 0; k < 3; k++ {
+			rp := float32(f.t)/14.0 + float32(k)*0.22
+			if rp <= 1.0 {
+				vector.StrokeCircle(screen, dx0+rp*110, dy0, 14+38*rp, 3.0*(1-rp)+0.8, straightRGBA(198, 244, 255, uint8(215*(1-rp))), true)
+			}
+		}
+	}
+	// TWO-PASS 3D REFRACTIVE ICE CUBE:
+	// Pass 1 (BACK): deep glacial interior + 3D top/right back facets + 8 suspended frozen air bubbles
+	cx, cy := float32(x), float32(y)
+	hw, hh := float32(57), float32(51)  // 114x102 front face
+	ex, ey := float32(22), float32(-20) // 3D oblique extrusion
+	drawQuad := func(x0, y0, x1, y1, x2, y2, x3, y3 float32, clr color.RGBA) {
+		var qp vector.Path
+		qp.MoveTo(x0, y0)
+		qp.LineTo(x1, y1)
+		qp.LineTo(x2, y2)
+		qp.LineTo(x3, y3)
+		qp.Close()
+		fillPath(screen, &qp, clr)
+	}
+	// Back interior depth box
+	drawQuad(cx-hw+ex, cy-hh+ey, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, cx-hw+ex, cy+hh+ey, straightRGBA(72, 162, 214, uint8(122*alpha)))
+	// Soft ground frost reflection under cube
+	fillEllipse(screen, cx+6, cy+hh+6, hw+14, 10, straightRGBA(168, 232, 255, uint8(82*alpha)))
+	// 8 frozen interior air bubbles behind goat
+	for k := 0; k < 8; k++ {
+		seed := math.Sin(float64(k*43+f.frame*5)) * 43758.5453
+		rf := seed - math.Floor(seed)
+		bx := cx - hw*0.72 + float32(rf)*hw*1.44
+		by := cy - hh*0.72 + float32(math.Mod(float64(k)*0.31, 1.0))*hh*1.44
+		vector.DrawFilledCircle(screen, bx, by, 2.2+float32(k%3)*1.3, straightRGBA(232, 250, 255, uint8(135*alpha)), true)
+	}
+	// Shivering icy-frosted goat encased INSIDE the solid ice cube!
+	shiverX := 0.0
+	if f.t < 10 {
+		shiverX = math.Sin(float64(f.t)*3.2) * 3.5
+	}
+	if g.assets != nil && g.assets.hater != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.GeoM.Translate(-48, -36)
+		op.GeoM.Scale(0.96, 0.96)
+		op.GeoM.Translate(x+shiverX, y+2)
+		op.ColorScale.Scale(0.62*alpha, 0.94*alpha, 1.55*alpha, alpha)
+		screen.DrawImage(g.assets.haterFrame(f.frame), op)
+	}
+	// Pass 2 (FRONT REFRACTIVE CRYSTAL SHELL):
+	// Translucent front crystal face
+	drawQuad(cx-hw, cy-hh, cx+hw, cy-hh, cx+hw, cy+hh, cx-hw, cy+hh, straightRGBA(162, 226, 255, uint8(92*alpha)))
+	// Bright frosted snow-rim top 3D facet
+	drawQuad(cx-hw, cy-hh, cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, cx-hw+ex, cy-hh+ey, straightRGBA(228, 248, 255, uint8(146*alpha)))
+	// Cooler deep glacial right 3D facet
+	drawQuad(cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, cx+hw, cy+hh, straightRGBA(104, 188, 232, uint8(126*alpha)))
+	// 2 parallel diagonal glossy glass specular sheen bands across front crystal face
+	drawQuad(cx-hw+10, cy-hh+4, cx-hw+34, cy-hh+4, cx-hw+58, cy+hh-4, cx-hw+34, cy+hh-4, straightRGBA(255, 255, 255, uint8(62*alpha)))
+	drawQuad(cx-hw+46, cy-hh+4, cx-hw+58, cy-hh+4, cx-hw+82, cy+hh-4, cx-hw+70, cy+hh-4, straightRGBA(255, 255, 255, uint8(44*alpha)))
+	// 3 forked internal ice-fracture crack lines
+	crackCol := straightRGBA(240, 252, 255, uint8(205*alpha))
+	vector.StrokeLine(screen, cx-hw+18, cy-hh+22, cx-16, cy-8, 1.8, crackCol, true)
+	vector.StrokeLine(screen, cx-16, cy-8, cx-4, cy+12, 1.4, crackCol, true)
+	vector.StrokeLine(screen, cx-16, cy-8, cx-32, cy+10, 1.2, crackCol, true)
+	vector.StrokeLine(screen, cx+hw-14, cy+10, cx+20, cy+26, 1.6, crackCol, true)
+	vector.StrokeLine(screen, cx+20, cy+26, cx+6, cy+42, 1.2, crackCol, true)
+	// Sharp hanging triangular icicles along top & bottom edges
+	for k := 0; k < 5; k++ {
+		ix := cx - hw + 14 + float32(k*22)
+		ih := float32(11 + (k%3)*7)
+		var ic vector.Path
+		ic.MoveTo(ix-5, cy-hh)
+		ic.LineTo(ix+5, cy-hh)
+		ic.LineTo(ix, cy-hh+ih)
+		ic.Close()
+		fillPath(screen, &ic, straightRGBA(236, 252, 255, uint8(195*alpha)))
+	}
+	for k := 0; k < 4; k++ {
+		ix := cx - hw + 18 + float32(k*26)
+		ih := float32(10 + (k%2)*6)
+		var ic vector.Path
+		ic.MoveTo(ix-4.5, cy+hh-2)
+		ic.LineTo(ix+4.5, cy+hh-2)
+		ic.LineTo(ix, cy+hh+ih)
+		ic.Close()
+		fillPath(screen, &ic, straightRGBA(218, 246, 255, uint8(200*alpha)))
+	}
+	// Crisp beveled white-cyan outer edges (front + 3D top/right rim)
+	edgeCol := straightRGBA(242, 252, 255, uint8(232*alpha))
+	vector.StrokeRect(screen, cx-hw, cy-hh, hw*2, hh*2, 2.8, edgeCol, false)
+	vector.StrokeLine(screen, cx-hw, cy-hh, cx-hw+ex, cy-hh+ey, 2.4, edgeCol, true)
+	vector.StrokeLine(screen, cx+hw, cy-hh, cx+hw+ex, cy-hh+ey, 2.4, edgeCol, true)
+	vector.StrokeLine(screen, cx+hw, cy+hh, cx+hw+ex, cy+hh+ey, 2.4, edgeCol, true)
+	vector.StrokeLine(screen, cx-hw+ex, cy-hh+ey, cx+hw+ex, cy-hh+ey, 2.4, edgeCol, true)
+	vector.StrokeLine(screen, cx+hw+ex, cy-hh+ey, cx+hw+ex, cy+hh+ey, 2.4, edgeCol, true)
+	// Impact frost burst: 22 particles (6-pointed snowflakes, diamond ice shards, cold mist puffs)
+	if f.t < 48 {
+		bp := float64(f.t) / 48.0
+		ba := float32(1.0 - bp)
+		for k := 0; k < 22; k++ {
+			seed := math.Sin(float64(k*61+f.frame*11)) * 43758.5453
+			rf := seed - math.Floor(seed)
+			ang := float64(k)*2*math.Pi/22.0 + (rf-0.5)*0.25
+			dist := (32.0 + 95.0*bp) * (0.65 + 0.55*rf)
+			fxP := cx + float32(math.Cos(ang)*dist)
+			fyP := cy + float32(math.Sin(ang)*dist)
+			switch k % 3 {
+			case 0: // 6-pointed miniature snowflake
+				drawSnowflake(screen, fxP, fyP, 5.5+2.5*(1-float32(bp)), float64(f.t)*0.08+float64(k), straightRGBA(244, 252, 255, uint8(240*ba)))
+			case 1: // glittering diamond ice shard
+				srD := float32(4.5 * (1 - bp*0.5))
+				drawQuad(fxP, fyP-srD, fxP+srD*0.65, fyP, fxP, fyP+srD, fxP-srD*0.65, fyP, straightRGBA(186, 240, 255, uint8(235*ba)))
+			default: // soft cold-vapor mist puff
+				vector.DrawFilledCircle(screen, fxP, fyP, 8.0+10.0*float32(bp), straightRGBA(224, 246, 255, uint8(78*ba)), true)
+			}
+		}
+	}
+	// Continuous frosty sliding trail: 10 glittering ice motes & swirling cold mist puffs behind cube
+	for k := 0; k < 10; k++ {
+		u := float32(k) / 9.0
+		tx := cx - hw - 10 - u*110 - float32(math.Sin(float64(f.t)*0.3+float64(k)))*10
+		ty := cy + hh*0.55 - float32(math.Abs(math.Sin(float64(f.t)*0.18+float64(k)*1.3)))*52*u
+		ta := float32(1.0-u*0.82) * alpha
+		if k%2 == 0 {
+			vector.DrawFilledCircle(screen, tx, ty, 6+12*u, straightRGBA(228, 248, 255, uint8(66*ta)), true)
+		} else {
+			vector.DrawFilledCircle(screen, tx, ty, 2.4+1.6*(1-u), straightRGBA(248, 254, 255, uint8(230*ta)), true)
+		}
+	}
+}
+
+func drawWarpFx(screen *ebiten.Image, f goatFx, x, y, p float64, alpha float32) (sx, sy, rot float64) {
+	sx, sy, rot = 1.0, 1.0, f.rot
+	// 3 interleaved spinning rainbow vortex spiral arms + 24 prismatic starbursts + implosion flash
+	hues := [7]color.RGBA{{255, 80, 80, 0}, {255, 170, 40, 0}, {255, 240, 70, 0}, {90, 230, 110, 0}, {70, 170, 255, 0}, {120, 90, 255, 0}, {200, 100, 255, 0}}
+	// Expanding rainbow ripples
+	for k := 0; k < 2; k++ {
+		rp := math.Mod(p*2.6+float64(k)*0.45, 1.0)
+		hc := hues[(k*3+f.t/4)%7]
+		hc.A = uint8(190 * (1 - rp) * float64(alpha))
+		vector.StrokeCircle(screen, float32(x), float32(y), float32(24+110*rp), 4.0*(1-float32(rp))+1, hc, true)
+	}
+	// 3 interleaved spinning vortex arms pulling inward
+	for arm := 0; arm < 3; arm++ {
+		baseA := float64(arm)*2*math.Pi/3.0 + p*12.0
+		prevX, prevY := float32(x), float32(y)
+		for sIdx := 1; sIdx <= 14; sIdx++ {
+			u := float64(sIdx) / 14.0
+			rad := (84.0 * u) * (1.0 - p*0.55)
+			ang := baseA + u*3.8
+			nx := float32(x + math.Cos(ang)*rad)
+			ny := float32(y + math.Sin(ang)*rad)
+			hc := hues[(arm*2+sIdx)%7]
+			hc.A = uint8(225 * (1 - u*0.35) * float64(alpha))
+			vector.StrokeLine(screen, prevX, prevY, nx, ny, 4.2*float32(1-u*0.55)+1, hc, true)
+			prevX, prevY = nx, ny
+		}
+	}
+	// 24 prismatic starburst particles
+	for i := 0; i < 24; i++ {
+		a := float64(i)*2*math.Pi/24.0 + p*9.0
+		d := 18.0 + 96.0*p*(0.7+0.4*float64(i%3)/2.0)
+		hc := hues[i%7]
+		hc.A = uint8(230 * alpha)
+		vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), 3.2+2.4*(1-float32(p)), hc, true)
+	}
+	// White-gold implosion star flash (f.t = 18..34)
+	if f.t >= 18 && f.t <= 34 {
+		fp := float32(math.Sin(float64(f.t-18) / 16.0 * math.Pi))
+		vector.DrawFilledCircle(screen, float32(x), float32(y), 26*fp+6, straightRGBA(255, 250, 210, uint8(235*fp)), true)
+	}
+	s := math.Max(0.02, 1-p*1.6)
+	sx, sy = s, s
+	rot = p * 14
+	return sx, sy, rot
+}
+
+func drawShieldFx(screen *ebiten.Image, f goatFx, x, y, p float64, alpha float32) {
+	// Compressing/rebounding elastic golden shock-ring + 22 tumbling golden hay-straw stalks + barn dust
+	elR := float32(28 + 64*p + 12*math.Exp(-float64(f.t)*0.18)*math.Sin(float64(f.t)*1.1))
+	vector.StrokeCircle(screen, float32(x), float32(y), elR, 4.8*(1-float32(p))+1.2, straightRGBA(246, 212, 108, uint8(225*alpha)), true)
+	dt := float64(f.t) * stepSec
+	// Warm barn-dust puffs
+	if f.t < 38 {
+		dp := float32(f.t) / 38.0
+		for k := 0; k < 6; k++ {
+			ang := float64(k) * math.Pi / 3.0
+			dx := float32(math.Cos(ang) * float64(24+dp*52))
+			dy := float32(math.Sin(ang) * float64(18+dp*36))
+			vector.DrawFilledCircle(screen, float32(x)+dx, float32(y)+dy, 10+12*dp, straightRGBA(232, 206, 146, uint8(96*(1-dp))), true)
+		}
+	}
+	// 22 tumbling golden hay-straw stalks
+	for k := 0; k < 22; k++ {
+		seed := math.Sin(float64(k*83+f.frame*7)) * 43758.5453
+		rf := seed - math.Floor(seed)
+		ang0 := float64(k)*2*math.Pi/22.0 + (rf-0.5)*0.25
+		spd := 95.0 + 185.0*rf
+		hx := x + math.Cos(ang0)*spd*dt
+		hy := y + math.Sin(ang0)*spd*dt + 290.0*dt*dt
+		rotH := ang0 + dt*(7.0+rf*6.0)
+		ca, sa := float32(math.Cos(rotH)), float32(math.Sin(rotH))
+		stClr := straightRGBA(238, uint8(192+int(38*rf)), 72, uint8(245*alpha))
+		vector.StrokeLine(screen, float32(hx)-ca*11, float32(hy)-sa*11, float32(hx)+ca*11, float32(hy)+sa*11, 2.6, stClr, true)
+	}
+}
+
 // the left (red = earned, grey = missed, absent if it never appeared), and one orb per power-up
 // that appeared on the right (bright = caught, dim = missed) with the number of goats it handled.
 func (g *game) drawTallyBonuses(screen *ebiten.Image, ribbonX0, ribbonX1, ribbonCY float32) {
