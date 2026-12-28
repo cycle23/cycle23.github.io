@@ -24,9 +24,11 @@ func (g *game) fireWinCodaChord(stage int) {
 			}
 			g.l8Mobile.TriggerChime(midi, cg)
 		}
-		g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-			Tick: s.ticks, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
-		})
+		if !g.l8UseMobileAudio() {
+			g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
+				Tick: s.ticks, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
+			})
+		}
 		s.slotPulse[slot] = 1.0
 		if vis {
 			s.addSongNoteEx(slot, inst, l8PlayheadX+offsetX, midi, dur, vel, true, false, false)

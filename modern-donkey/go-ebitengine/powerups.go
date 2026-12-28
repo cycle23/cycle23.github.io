@@ -484,7 +484,7 @@ func fillPath(screen *ebiten.Image, p *vector.Path, clr color.Color) {
 		vs[i].ColorB = bf
 		vs[i].ColorA = af
 	}
-	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 }
 
 func (g *game) drawPowerOrbAndFx(screen *ebiten.Image, ox, oy float64) {
@@ -710,7 +710,7 @@ func drawLassoFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y float64, a
 		for k := range vs {
 			vs[k].ColorR, vs[k].ColorG, vs[k].ColorB, vs[k].ColorA = rf, gf, bf, af
 		}
-		screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+		screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 	}
 	switch {
 	case f.t < 10:
@@ -928,7 +928,7 @@ func drawShockFx(screen *ebiten.Image, f goatFx, px, py, ox, oy, x, y, p float64
 			for i := range vs {
 				vs[i].ColorR, vs[i].ColorG, vs[i].ColorB, vs[i].ColorA = rf, gf, bf, af
 			}
-			screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+			screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 		}
 	}
 	// Impact ring & horizontal speed streaks trailing behind the blasted goat
@@ -1310,7 +1310,7 @@ func (g *game) drawPowerAura(screen *ebiten.Image, ox, oy float64) {
 		for k := range vs {
 			vs[k].ColorR, vs[k].ColorG, vs[k].ColorB, vs[k].ColorA = 0.87, 0.66, 0.25, 1
 		}
-		screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+		screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 		for k := 0; k < 6; k++ {
 			ang := t*11.0 + float64(k)*math.Pi/3.0
 			hx := lcx + rx*float32(math.Cos(ang))

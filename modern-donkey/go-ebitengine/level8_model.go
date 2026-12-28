@@ -1239,7 +1239,7 @@ func (g *game) updateL8FlourishAndFlight(s *level8State) {
 				}
 			}
 			s.slotPulse[fn.slot] = math.Max(s.slotPulse[fn.slot], 0.92)
-			if fn.recordInSong {
+			if fn.recordInSong && !g.l8UseMobileAudio() {
 				g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
 					Tick: s.ticks, Inst: fn.inst, Midi: fn.midi, Vel: fn.vel, DurTicks: fn.durTicks, Slurred: fn.slurred,
 				})
@@ -2154,9 +2154,11 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 			}
 			s.slotPulse[nt.slot] = math.Max(s.slotPulse[nt.slot], 0.72)
 			s.lastPulseVel = math.Min(1.0, float64(vel)/100.0)
-			g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-				Tick: s.ticks, Inst: nt.inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
-			})
+			if !g.l8UseMobileAudio() {
+				g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
+					Tick: s.ticks, Inst: nt.inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
+				})
+			}
 		}
 		if nt.x > -90 {
 			aliveN = append(aliveN, *nt)

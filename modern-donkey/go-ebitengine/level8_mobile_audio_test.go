@@ -4,6 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"os"
+	"regexp"
+	"strings"
 	"testing"
 
 	"modern-donkey/chamber"
@@ -158,17 +161,37 @@ func TestLevel8MobileNeverAllocatesMeltysynth(t *testing.T) {
 	if g.l8Mobile == nil || !g.l8Mobile.loadedMoves {
 		t.Fatalf("expected mobile enterLevel8 to load all movement OGG stems and chimes")
 	}
-	// Exercise intro chime cue, flourish chime, and ending chime with nil ensemble.
+	// Exercise intro chime cue, flourish chime, barline/note playback, and ending chime with nil ensemble.
 	g.l8.preIntroTicks = 0
 	g.l8.introTicks = l8IntroDurTicks
 	g.updateL8Intro(g.l8)
-	g.l8.flourish = append(g.l8.flourish, l8FlourishNote{delay: 0, inst: chamber.InstChoir, midi: 72, vel: 120, durTicks: 40, slot: l8SlotViolin})
+	g.l8.flourish = append(g.l8.flourish, l8FlourishNote{delay: 0, inst: chamber.InstChoir, midi: 72, vel: 120, durTicks: 40, slot: l8SlotViolin, recordInSong: true})
 	g.updateL8FlourishAndFlight(g.l8)
+	g.l8.songNotes = append(g.l8.songNotes, l8SongNote{x: l8PlayheadX, slot: l8SlotViolin, inst: chamber.InstViolin, midi: 69, durTicks: 30, vel: 100})
+	g.updateL8BarlinesAndNotes(g.l8)
 	g.fireWinCodaChord(1)
 	if g.l8Ensemble != nil {
 		t.Fatalf("mobile Level 8 gameplay must never allocate meltysynth Ensemble")
 	}
+	if len(g.l8Composition.Events) != 0 {
+		t.Fatalf("mobile Level 8 must disable event recording, got %d events", len(g.l8Composition.Events))
+	}
 	_ = fmt.Sprint(g.l8.winCodaStage)
+}
+
+func TestLevel8NoHardcodedAntiAliasTrue(t *testing.T) {
+	reAA := regexp.MustCompile(`,\s*true\)|AntiAlias:\s*true`)
+	for _, f := range []string{"level8_art.go", "level8_render.go", "level8_render_hud.go"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if reAA.MatchString(line) {
+				t.Fatalf("%s:%d contains hardcoded AntiAlias/true (triggers 2560x1440 FBO flush on mobile): %s", f, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
 }
 
 func BenchmarkL8MobileStreamRead(b *testing.B) {

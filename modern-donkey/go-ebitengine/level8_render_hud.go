@@ -48,7 +48,9 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 	ensureUITextures()
 	vector.DrawFilledRect(screen, x0-4, yTop-2, inner+14, tubeH+14, straightRGBA(10, 6, 4, 118), false)
 	vector.DrawFilledRect(screen, x0-7, yTop-6, inner+14, tubeH+12, straightRGBA(38, 24, 16, 246), false)
-	drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	if !s.mobile {
+		drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	}
 	vector.StrokeRect(screen, x0-7, yTop-6, inner+14, tubeH+12, 2.4, straightRGBA(222, 184, 98, 245), false)
 	vector.StrokeRect(screen, x0-2, yTop-2, inner+4, tubeH+4, 1.4, straightRGBA(136, 102, 52, 225), false)
 	for _, rv := range [4][2]float32{{x0 - 4, yTop + 4}, {x1 + 4, yTop + 4}, {x0 - 4, yBot - 4}, {x1 + 4, yBot - 4}} {
@@ -57,6 +59,9 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 	// Dark translucent cylindrical glass chamber interior
 	vector.DrawFilledRect(screen, x0, yTop, inner, tubeH, straightRGBA(20, 16, 18, 232), false)
 	for i := 1; i < 18; i++ {
+		if s.mobile && i%3 != 0 {
+			continue
+		}
 		ty := yBot - float32(i)*tubeH/18.0
 		tw := float32(5)
 		if i%3 == 0 {
@@ -139,7 +144,7 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 		wp.LineTo(x1, fillY+5)
 		wp.Close()
 		fillPath(screen, &wp, straightRGBA(255, 246, 206, 232))
-		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.0, straightRGBA(255, 252, 236, 220), true)
+		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.0, straightRGBA(255, 252, 236, 220), vecAA())
 	}
 
 	// Curved cylindrical glass edge shading & specular strip
@@ -163,7 +168,7 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 			ang := t*2.1 + float64(i)*math.Pi/4.0
 			rx := cx + float32(math.Cos(ang))*22
 			ry := crownY + float32(math.Sin(ang))*22
-			vector.StrokeLine(screen, cx, crownY, rx, ry, 2.0, straightRGBA(246, 224, 152, 165), true)
+			vector.StrokeLine(screen, cx, crownY, rx, ry, 2.0, straightRGBA(246, 224, 152, 165), vecAA())
 		}
 	}
 	crownClr := straightRGBA(132, 102, 58, 240)
@@ -175,7 +180,7 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 	}
 	drawFillCircleFast(screen, cx, crownY+1.5, 12.5, straightRGBA(16, 10, 6, 180))
 	drawFillCircleFast(screen, cx, crownY, 12, straightRGBA(40, 28, 18, 245))
-	vector.StrokeCircle(screen, cx, crownY, 12, 2.2, crownClr, true)
+	vector.StrokeCircle(screen, cx, crownY, 12, 2.2, crownClr, vecAA())
 	drawFillCircleFast(screen, cx, crownY, 5.5, crownClr)
 
 	// 6. Three sculpted Tier Lock Rings (I, II, III) with 3D two-facet diamond jewels
@@ -214,16 +219,16 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 		drawFillCircleFast(screen, nx, ny+1.5, nr+1.5, straightRGBA(16, 10, 6, 140))
 		fillPath(screen, &fTop, litClr)
 		fillPath(screen, &fBot, shadeClr)
-		vector.StrokeLine(screen, nx, ny-nr, nx+nr, ny, 1.5, bandClr, true)
-		vector.StrokeLine(screen, nx+nr, ny, nx, ny+nr, 1.5, bandClr, true)
-		vector.StrokeLine(screen, nx, ny+nr, nx-nr, ny, 1.5, bandClr, true)
-		vector.StrokeLine(screen, nx-nr, ny, nx, ny-nr, 1.5, bandClr, true)
+		vector.StrokeLine(screen, nx, ny-nr, nx+nr, ny, 1.5, bandClr, vecAA())
+		vector.StrokeLine(screen, nx+nr, ny, nx, ny+nr, 1.5, bandClr, vecAA())
+		vector.StrokeLine(screen, nx, ny+nr, nx-nr, ny, 1.5, bandClr, vecAA())
+		vector.StrokeLine(screen, nx-nr, ny, nx, ny-nr, 1.5, bandClr, vecAA())
 		drawShadowedText(screen, face, tierLabels[i], float64(nx), float64(ny), fg)
 
 		if unlocked && s.finaleTier == tier && s.encoreMeterFlash > 0 {
 			prog := float32(1.0 - flashFrac)
 			ringR := 14.0 + prog*34.0
-			vector.StrokeCircle(screen, cx, ry, ringR, 2.8, straightRGBA(248, 224, 146, uint8(flashFrac*165)), true)
+			vector.StrokeCircle(screen, cx, ry, ringR, 2.8, straightRGBA(248, 224, 146, uint8(flashFrac*165)), vecAA())
 		}
 	}
 
@@ -270,7 +275,9 @@ func drawLevel8DiscordMeter(screen *ebiten.Image, face *text.GoTextFace, s *leve
 	ensureUITextures()
 	vector.DrawFilledRect(screen, x0-4, yTop-2, inner+14, tubeH+14, straightRGBA(10, 6, 4, 118), false)
 	vector.DrawFilledRect(screen, x0-7, yTop-6, inner+14, tubeH+12, straightRGBA(38, 24, 18, 246), false)
-	drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	if !s.mobile {
+		drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	}
 	rimClr := straightRGBA(218, 178, 86, 240)
 	if d > 0.05 || spotlight {
 		rimClr = straightRGBA(234, 108, 102, 248)
@@ -279,6 +286,9 @@ func drawLevel8DiscordMeter(screen *ebiten.Image, face *text.GoTextFace, s *leve
 	vector.StrokeRect(screen, x0-2, yTop-2, inner+4, tubeH+4, 1.3, straightRGBA(136, 82, 74, 225), false)
 	vector.DrawFilledRect(screen, x0, yTop, inner, tubeH, straightRGBA(20, 26, 24, 232), false)
 	for i := 1; i < 12; i++ {
+		if s.mobile && i%3 != 0 {
+			continue
+		}
 		ty := yBot - float32(i)*tubeH/12.0
 		tw := float32(4.5)
 		if i%3 == 0 {
@@ -308,7 +318,7 @@ func drawLevel8DiscordMeter(screen *ebiten.Image, face *text.GoTextFace, s *leve
 			}
 			vector.DrawFilledRect(screen, x0, topY, inner, by-topY, straightRGBA(r, g, b, 244), false)
 		}
-		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.2, straightRGBA(255, 198, 182, 232), true)
+		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.2, straightRGBA(255, 198, 182, 232), vecAA())
 	}
 
 	vector.DrawFilledRect(screen, x0, yTop+2, 4, tubeH-4, straightRGBA(8, 6, 12, 85), false)
@@ -334,7 +344,7 @@ func drawLevel8DiscordMeter(screen *ebiten.Image, face *text.GoTextFace, s *leve
 	}
 	drawFillCircleFast(screen, cx, jewelY+1.5, 11.5, straightRGBA(16, 10, 6, 180))
 	drawFillCircleFast(screen, cx, jewelY, 11, straightRGBA(38, 22, 20, 245))
-	vector.StrokeCircle(screen, cx, jewelY, 11, 2.0, jewelClr, true)
+	vector.StrokeCircle(screen, cx, jewelY, 11, 2.0, jewelClr, vecAA())
 	drawFillCircleFast(screen, cx, jewelY, 5.0, jewelClr)
 
 	drawRoundedPill(screen, face, "DISCORD", float64(cx), 116, 78, 24, color.RGBA{34, 22, 22, 242}, topBd, color.RGBA{255, 236, 232, 255})

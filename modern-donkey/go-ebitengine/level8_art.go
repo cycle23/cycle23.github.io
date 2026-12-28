@@ -129,6 +129,10 @@ func drawFillCircleFast(screen *ebiten.Image, cx, cy, r float32, clr color.RGBA)
 	drawFillEllipseFast(screen, cx, cy, r, r, clr)
 }
 
+func vecAA() bool {
+	return !isMobileBrowser()
+}
+
 func strokePath(screen *ebiten.Image, p *vector.Path, width float32, clr color.RGBA) {
 	if clr.A == 0 || width <= 0 {
 		return
@@ -148,7 +152,7 @@ func strokePath(screen *ebiten.Image, p *vector.Path, width float32, clr color.R
 		vs[i].ColorB = bf
 		vs[i].ColorA = af
 	}
-	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: !isMobileBrowser()})
+	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 }
 
 func drawGrainOverlay(screen, tex *ebiten.Image, x, y, w, h, alpha float32) {
@@ -169,6 +173,21 @@ func drawRoundedPill(screen *ebiten.Image, face *text.GoTextFace, msg string, cx
 	ensureUITextures()
 	r := h / 2
 	x0, y0 := float32(cx)-w/2, float32(cy)-h/2
+	bd := withAlpha(border, border.A)
+	ir := r - 2
+	innerBg := withAlpha(bg, bg.A)
+	if isMobileBrowser() {
+		drawFillCircleFast(screen, x0+r, y0+r, r, bd)
+		drawFillCircleFast(screen, x0+w-r, y0+r, r, bd)
+		vector.DrawFilledRect(screen, x0+r, y0, w-2*r, h, bd, false)
+		drawFillCircleFast(screen, x0+r, y0+r, ir, innerBg)
+		drawFillCircleFast(screen, x0+w-r, y0+r, ir, innerBg)
+		vector.DrawFilledRect(screen, x0+r, y0+2, w-2*r, h-4, innerBg, false)
+		if face != nil && msg != "" {
+			drawCenteredText(screen, face, msg, cx, cy, fg)
+		}
+		return
+	}
 	// 1. Soft premultiplied cast shadow
 	fillEllipse(screen, float32(cx), float32(cy)+3.5, w/2+2, h/2+1.5, straightRGBA(12, 8, 6, 95))
 	// 2. Sculpted lower bevel lip + metallic border capsule
@@ -177,25 +196,20 @@ func drawRoundedPill(screen *ebiten.Image, face *text.GoTextFace, msg string, cx
 	drawFillCircleFast(screen, x0+w-r, y0+r+1.5, r, lip)
 	vector.DrawFilledRect(screen, x0+r, y0+1.5, w-2*r, h, lip, false)
 
-	bd := withAlpha(border, border.A)
 	drawFillCircleFast(screen, x0+r, y0+r, r, bd)
 	drawFillCircleFast(screen, x0+w-r, y0+r, r, bd)
 	vector.DrawFilledRect(screen, x0+r, y0, w-2*r, h, bd, false)
 	// Crisp top specular highlight edge
-	vector.StrokeLine(screen, x0+r, y0+1.0, x0+w-r, y0+1.0, 1.2, straightRGBA(255, 248, 224, 110), true)
+	vector.StrokeLine(screen, x0+r, y0+1.0, x0+w-r, y0+1.0, 1.2, straightRGBA(255, 248, 224, 110), vecAA())
 
 	// 3. Inner curved 3D body
-	ir := r - 2
-	innerBg := withAlpha(bg, bg.A)
 	drawFillCircleFast(screen, x0+r, y0+r, ir, innerBg)
 	drawFillCircleFast(screen, x0+w-r, y0+r, ir, innerBg)
 	vector.DrawFilledRect(screen, x0+r, y0+2, w-2*r, h-4, innerBg, false)
 
 	// Subtle brushed texture + upper sheen band + lower trough shade (kept inside capsule straight edges to avoid shoulder seams)
 	if w > 2*r+4 && h > 10 {
-		if !isMobileBrowser() {
-			drawGrainOverlay(screen, uiBrushedGrain, x0+r, y0+2, w-2*r, h-4, 0.20)
-		}
+		drawGrainOverlay(screen, uiBrushedGrain, x0+r, y0+2, w-2*r, h-4, 0.20)
 		vector.DrawFilledRect(screen, x0+r, y0+2.5, w-2*r, (h-4)*0.40, straightRGBA(255, 250, 234, 22), false)
 		vector.DrawFilledRect(screen, x0+r, y0+h-5.0, w-2*r, 2.5, straightRGBA(8, 6, 10, 44), false)
 	}
@@ -260,7 +274,7 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 		prog := float32(16-ns.flash) / 16.0
 		wr := r + 5 + prog*30
 		wa := float64(1.0-prog) * 0.58
-		vector.StrokeCircle(screen, fx, fy, wr, 2.0, sc(color.RGBA{238, 212, 152, 255}, wa), true)
+		vector.StrokeCircle(screen, fx, fy, wr, 2.0, sc(color.RGBA{238, 212, 152, 255}, wa), vecAA())
 	}
 
 	// Tapered brushstroke sustain ribbon
@@ -278,9 +292,9 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 			w0 := float32(math.Sin(t0*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
 			w1 := float32(math.Sin(t1*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
 			if !ns.mobile {
-				vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw+1.8, sc(color.RGBA{236, 218, 174, 48}, 1.0-t0*0.65), true)
+				vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw+1.8, sc(color.RGBA{236, 218, 174, 48}, 1.0-t0*0.65), vecAA())
 			}
-			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw, sc(ns.clr, 0.62-t0*0.40), true)
+			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw, sc(ns.clr, 0.62-t0*0.40), vecAA())
 		}
 	}
 
@@ -300,10 +314,10 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 		by := fy - 2
 		tx := bx + float32(math.Sin(ns.tilt))*stemH
 		ty := by - float32(math.Cos(ns.tilt))*stemH
-		vector.StrokeLine(screen, bx, by, tx, ty, 2.2, sc(color.RGBA{42, 30, 22, 220}, 1.0), true)
+		vector.StrokeLine(screen, bx, by, tx, ty, 2.2, sc(color.RGBA{42, 30, 22, 220}, 1.0), vecAA())
 		if ns.isFlagged {
-			vector.StrokeLine(screen, tx, ty, tx+11, ty+9, 2.2, sc(ns.clr, 1.0), true)
-			vector.StrokeLine(screen, tx+11, ty+9, tx+7, ty+17, 1.7, sc(ns.clr, 0.85), true)
+			vector.StrokeLine(screen, tx, ty, tx+11, ty+9, 2.2, sc(ns.clr, 1.0), vecAA())
+			vector.StrokeLine(screen, tx+11, ty+9, tx+7, ty+17, 1.7, sc(ns.clr, 0.85), vecAA())
 		}
 	}
 
@@ -320,18 +334,18 @@ func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
 func drawGoatThorn(screen *ebiten.Image, x, y, t float64) {
 	fx, fy := float32(x), float32(y)
 	pulse := float32(0.92 + 0.12*math.Sin(t*8.5))
-	vector.DrawFilledCircle(screen, fx, fy, 24*pulse, straightRGBA(218, 48, 36, 72), true)
+	drawFillCircleFast(screen, fx, fy, 24*pulse, straightRGBA(218, 48, 36, 72))
 	// Jagged crimson-gold star spikes
 	for i := 0; i < 6; i++ {
 		ang := t*1.1 + float64(i)*math.Pi/3
 		tipX := fx + float32(math.Cos(ang))*22*pulse
 		tipY := fy + float32(math.Sin(ang))*22*pulse
-		vector.StrokeLine(screen, fx, fy, tipX, tipY, 3.2, straightRGBA(186, 36, 32, 245), true)
-		vector.StrokeLine(screen, fx, fy, tipX, tipY, 1.4, straightRGBA(255, 226, 72, 230), true)
+		vector.StrokeLine(screen, fx, fy, tipX, tipY, 3.2, straightRGBA(186, 36, 32, 245), vecAA())
+		vector.StrokeLine(screen, fx, fy, tipX, tipY, 1.4, straightRGBA(255, 226, 72, 230), vecAA())
 	}
-	vector.DrawFilledCircle(screen, fx, fy, 11, straightRGBA(46, 18, 20, 245), true)
-	vector.StrokeLine(screen, fx-5, fy-5, fx+5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), true)
-	vector.StrokeLine(screen, fx+5, fy-5, fx-5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), true)
+	drawFillCircleFast(screen, fx, fy, 11, straightRGBA(46, 18, 20, 245))
+	vector.StrokeLine(screen, fx-5, fy-5, fx+5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), vecAA())
+	vector.StrokeLine(screen, fx+5, fy-5, fx-5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), vecAA())
 }
 
 func drawFermataSymbol(screen *ebiten.Image, cx, cy float64, clr color.RGBA) {
@@ -343,9 +357,9 @@ func drawFermataSymbol(screen *ebiten.Image, cx, cy float64, clr color.RGBA) {
 		vector.StrokeLine(screen,
 			fx+float32(math.Cos(a0))*18, fy+float32(math.Sin(a0))*14,
 			fx+float32(math.Cos(a1))*18, fy+float32(math.Sin(a1))*14,
-			3.0, c, true)
+			3.0, c, vecAA())
 	}
-	vector.DrawFilledCircle(screen, fx, fy-4, 3.5, c, true)
+	drawFillCircleFast(screen, fx, fy-4, 3.5, c)
 }
 
 // drawInstrumentMedallion renders a 3D cast-brass cameo medallion with bevel highlights & linen grain.
@@ -421,17 +435,17 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 		case chamber.InstViolin, chamber.InstViola:
 			fillEllipse(screen, fx, fy+4, 8, 10, ic)
 			fillEllipse(screen, fx, fy-5, 6, 7, ic)
-			vector.StrokeLine(screen, fx, fy-11, fx, fy-19, 2.4, color.RGBA{58, 38, 24, 255}, true)
+			vector.StrokeLine(screen, fx, fy-11, fx, fy-19, 2.4, color.RGBA{58, 38, 24, 255}, vecAA())
 		case chamber.InstCello, chamber.InstContrabass:
 			fillEllipse(screen, fx, fy+6, 11, 12, ic)
 			fillEllipse(screen, fx, fy-5, 7.5, 7.5, ic)
-			vector.StrokeLine(screen, fx, fy-12, fx, fy-20, 2.8, color.RGBA{52, 34, 20, 255}, true)
-			vector.StrokeLine(screen, fx, fy+16, fx, fy+21, 1.8, color.RGBA{90, 90, 90, 255}, true)
+			vector.StrokeLine(screen, fx, fy-12, fx, fy-20, 2.8, color.RGBA{52, 34, 20, 255}, vecAA())
+			vector.StrokeLine(screen, fx, fy+16, fx, fy+21, 1.8, color.RGBA{90, 90, 90, 255}, vecAA())
 		case chamber.InstTimpani:
 			fillEllipse(screen, fx, fy+5, 15, 11, ic)
 			fillEllipse(screen, fx, fy-2, 15, 5.5, color.RGBA{242, 226, 188, 255})
-			vector.StrokeLine(screen, fx-11, fy-15, fx-2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, true)
-			vector.StrokeLine(screen, fx+11, fy-15, fx+2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, true)
+			vector.StrokeLine(screen, fx-11, fy-15, fx-2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, vecAA())
+			vector.StrokeLine(screen, fx+11, fy-15, fx+2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, vecAA())
 		}
 	}
 

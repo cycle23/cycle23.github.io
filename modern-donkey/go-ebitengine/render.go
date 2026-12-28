@@ -193,6 +193,10 @@ func drawShadowedText(screen *ebiten.Image, face *text.GoTextFace, msg string, c
 		ebitenutil.DebugPrintAt(screen, msg, int(cx)-len(msg)*3, int(cy))
 		return
 	}
+	if isMobileBrowser() {
+		drawCenteredText(screen, face, msg, cx, cy, clr)
+		return
+	}
 	_, _, _, a := clr.RGBA()
 	shadowA := uint8((uint32(150) * a) / 65535)
 	if shadowA > 4 {

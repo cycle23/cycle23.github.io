@@ -26,8 +26,8 @@ func (g *game) pickLevel8DonkeyFrame() *ebiten.Image {
 }
 
 func drawSwirlyEye(screen *ebiten.Image, cx, cy, r float32, spin float64) {
-	vector.DrawFilledCircle(screen, cx, cy, r+1.5, color.RGBA{26, 22, 20, 255}, true)
-	vector.DrawFilledCircle(screen, cx, cy, r, color.RGBA{252, 250, 245, 255}, true)
+	drawFillCircleFast(screen, cx, cy, r+1.5, color.RGBA{26, 22, 20, 255})
+	drawFillCircleFast(screen, cx, cy, r, color.RGBA{252, 250, 245, 255})
 	var p vector.Path
 	const segs = 28
 	const turns = 2.4
@@ -52,7 +52,7 @@ func drawSwirlyEye(screen *ebiten.Image, cx, cy, r float32, spin float64) {
 		vs[i].ColorB = bC
 		vs[i].ColorA = aC
 	}
-	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
+	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: vecAA()})
 }
 
 func drawDizzyStar(screen *ebiten.Image, cx, cy, r float32, rot float64, clr color.RGBA) {
@@ -234,9 +234,9 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	sub := float64((elapsed-l8IntroZoomTicks)%48) / 48.0
 	ringR := float32(58 + sub*48)
 	ringA := uint8((1.0 - sub) * 215)
-	vector.StrokeCircle(screen, worldW/2, 290, ringR, 4.0, color.RGBA{248, 232, 188, ringA}, true)
-	vector.DrawFilledCircle(screen, worldW/2, 290, 60, color.RGBA{38, 28, 22, 244}, true)
-	vector.StrokeCircle(screen, worldW/2, 290, 60, 3.8, gold, true)
+	vector.StrokeCircle(screen, worldW/2, 290, ringR, 4.0, color.RGBA{248, 232, 188, ringA}, vecAA())
+	drawFillCircleFast(screen, worldW/2, 290, 60, color.RGBA{38, 28, 22, 244})
+	vector.StrokeCircle(screen, worldW/2, 290, 60, 3.8, gold, vecAA())
 	numFace := titleFace
 	if numFace == nil {
 		if subFace != nil {
@@ -342,7 +342,7 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 		for i := 0; i < 16; i++ {
 			mx := posMod(float64(i)*97-s.scrollX*0.55, worldW)
 			my := 120 + posMod(float64(i)*53+math.Sin(t*1.6+float64(i))*22, 410)
-			vector.DrawFilledCircle(screen, float32(mx), float32(my), float32(2.5+float64(i%3)), straightRGBA(92, 206, 182, 72), true)
+			drawFillCircleFast(screen, float32(mx), float32(my), float32(2.5+float64(i%3)), straightRGBA(92, 206, 182, 72))
 		}
 	case l8ModShimmer:
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(18, 34, 62, 28), false)
@@ -350,12 +350,12 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 			mx := float32(posMod(float64(i)*83+120-s.scrollX*0.22, worldW))
 			my := float32(108 + posMod(float64(i)*61, 340))
 			tw := float32(0.55 + 0.45*math.Sin(t*3.8+float64(i)*1.3))
-			vector.DrawFilledCircle(screen, mx, my, 1.8+tw*2.0, straightRGBA(196, 238, 250, uint8(68+tw*84)), true)
+			drawFillCircleFast(screen, mx, my, 1.8+tw*2.0, straightRGBA(196, 238, 250, uint8(68+tw*84)))
 			if i%3 == 0 {
 				mx2 := float32(posMod(float64(i+1)*83+120-s.scrollX*0.22, worldW))
 				my2 := float32(108 + posMod(float64(i+1)*61, 340))
 				if math.Abs(float64(mx2-mx)) < 260 {
-					vector.StrokeLine(screen, mx, my, mx2, my2, 1.0, straightRGBA(146, 214, 238, 36), true)
+					vector.StrokeLine(screen, mx, my, mx2, my2, 1.0, straightRGBA(146, 214, 238, 36), vecAA())
 				}
 			}
 		}
@@ -364,7 +364,7 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 		for i := 0; i < 7; i++ {
 			ly := float32(124 + i*62)
 			lx := float32(posMod(float64(i)*240-s.scrollX*0.85, worldW+240) - 120)
-			vector.StrokeLine(screen, lx, ly, lx+140, ly, 1.6, straightRGBA(182, 160, 232, 42), true)
+			vector.StrokeLine(screen, lx, ly, lx+140, ly, 1.6, straightRGBA(182, 160, 232, 42), vecAA())
 		}
 	case l8ModHorizon:
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(24, 18, 46, 30), false)
@@ -425,15 +425,15 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 				ang := t*0.35 + float64(i)*2*math.Pi/float64(rays)
 				rx := dkx + float32(math.Cos(ang)*520)
 				ry := dky + float32(math.Sin(ang)*520)
-				vector.StrokeLine(screen, dkx, dky, rx, ry, 4.5, straightRGBA(246, 224, 164, 26), true)
+				vector.StrokeLine(screen, dkx, dky, rx, ry, 4.5, straightRGBA(246, 224, 164, 26), vecAA())
 			}
 		}
 		glowR := float32(120 + 60*math.Sin(math.Min(1, prog)*math.Pi*0.5))
-		vector.DrawFilledCircle(screen, dkx, dky, glowR, straightRGBA(244, 226, 178, 38), true)
+		drawFillCircleFast(screen, dkx, dky, glowR, straightRGBA(244, 226, 178, 38))
 		if s.finaleTier >= 3 {
 			pulse := float32(math.Sin(t*5.0) * 8.0)
-			vector.StrokeCircle(screen, dkx, dky, glowR+22+pulse, 3.2, straightRGBA(248, 218, 134, 110), true)
-			vector.StrokeCircle(screen, dkx, dky, glowR+48-pulse, 2.0, straightRGBA(246, 232, 192, 92), true)
+			vector.StrokeCircle(screen, dkx, dky, glowR+22+pulse, 3.2, straightRGBA(248, 218, 134, 110), vecAA())
+			vector.StrokeCircle(screen, dkx, dky, glowR+48-pulse, 2.0, straightRGBA(246, 232, 192, 92), vecAA())
 		}
 		resTick, crestTxt, bonusTxt := 118, "GRAND FINALE — SYMPHONY COMPLETE!", "+500 FINALE BONUS"
 		switch s.finaleTier {
@@ -514,13 +514,13 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 		}
 		bx := float32(bl.x)
 		if bl.isDouble {
-			vector.StrokeLine(screen, bx, 148, bx, 492, 2.4, straightRGBA(196, 156, 86, 175), true)
-			vector.StrokeLine(screen, bx+6, 148, bx+6, 492, 3.4, straightRGBA(222, 188, 118, 200), true)
+			vector.StrokeLine(screen, bx, 148, bx, 492, 2.4, straightRGBA(196, 156, 86, 175), vecAA())
+			vector.StrokeLine(screen, bx+6, 148, bx+6, 492, 3.4, straightRGBA(222, 188, 118, 200), vecAA())
 			if bl.label != "" && face != nil {
 				drawRoundedPill(screen, face, bl.label, bl.x+68, 128, 156, 22, color.RGBA{44, 32, 22, 232}, color.RGBA{218, 184, 112, 235}, color.RGBA{250, 238, 204, 255})
 			}
 		} else {
-			vector.StrokeLine(screen, bx, 148, bx, 492, 1.3, straightRGBA(158, 132, 92, 68), true)
+			vector.StrokeLine(screen, bx, 148, bx, 492, 1.3, straightRGBA(158, 132, 92, 68), vecAA())
 		}
 	}
 
@@ -603,7 +603,7 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 	pnoPulse := s.slotPulse[l8SlotPerc]
 	beamAlpha := uint8(16 + s.lastPulseVel*18 + pnoPulse*14)
 	vector.DrawFilledRect(screen, float32(l8PlayheadX-14), float32(l8SkyY0), 28, float32(l8SkyY1-l8SkyY0), straightRGBA(244, 228, 188, beamAlpha), false)
-	vector.StrokeLine(screen, float32(l8PlayheadX), float32(l8SkyY0), float32(l8PlayheadX), float32(l8SkyY1), 1.8, straightRGBA(232, 208, 152, uint8(74+s.lastPulseVel*46+pnoPulse*26)), true)
+	vector.StrokeLine(screen, float32(l8PlayheadX), float32(l8SkyY0), float32(l8PlayheadX), float32(l8SkyY1), 1.8, straightRGBA(232, 208, 152, uint8(74+s.lastPulseVel*46+pnoPulse*26)), vecAA())
 
 }
 
@@ -644,7 +644,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			if b.isLow {
 				ribClr = straightRGBA(244, 168, 102, 138)
 			}
-			vector.StrokeLine(screen, float32(prev.x), float32(prev.y), float32(b.x), float32(by), 2.6, ribClr, true)
+			vector.StrokeLine(screen, float32(prev.x), float32(prev.y), float32(b.x), float32(by), 2.6, ribClr, vecAA())
 		}
 		lastByTrack[fk] = struct{ x, y float64 }{b.x, by}
 	}
@@ -657,7 +657,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				u1 := math.Min(1.0, float64(k+1)/float64(steps))
 				x0, y0 := lh.x+(rj.x-lh.x)*u0, lh.y+(rj.y-lh.y)*u0
 				x1, y1 := lh.x+(rj.x-lh.x)*u1, lh.y+(rj.y-lh.y)*u1
-				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(116, 224, 208, 128), true)
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(116, 224, 208, 128), vecAA())
 			}
 		}
 		if ll, ok := forkLastLow[fkID]; ok {
@@ -667,7 +667,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				u1 := math.Min(1.0, float64(k+1)/float64(steps))
 				x0, y0 := ll.x+(rj.x-ll.x)*u0, ll.y+(rj.y-ll.y)*u0
 				x1, y1 := ll.x+(rj.x-ll.x)*u1, ll.y+(rj.y-ll.y)*u1
-				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(244, 168, 102, 128), true)
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(244, 168, 102, 128), vecAA())
 			}
 		}
 	}
@@ -683,7 +683,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		mx := (hi.x + lo.x) * 0.5
 		for ly := yMin + 36; ly < yMax-36; ly += 16 {
 			yEnd := math.Min(ly+8, yMax-36)
-			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.0, straightRGBA(236, 212, 146, 155), true)
+			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.0, straightRGBA(236, 212, 146, 155), vecAA())
 		}
 		drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 40, 20, color.RGBA{46, 34, 22, 226}, color.RGBA{232, 206, 148, 228}, roosterYellow)
 	}
@@ -706,7 +706,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			glow = straightRGBA(246, 178, 114, 70)
 		} else if b.forkID > 0 && b.track == 0 {
 			glow = straightRGBA(248, 222, 134, 76)
-			vector.StrokeCircle(screen, float32(b.x), float32(by), 31, 2.0, straightRGBA(248, 222, 134, 165), true)
+			vector.StrokeCircle(screen, float32(b.x), float32(by), 31, 2.0, straightRGBA(248, 222, 134, 165), vecAA())
 		}
 		drawPresetSprite(screen, g.assets, img, b.x, by, 54, glow, 0)
 		if b.forkID > 0 && b.track == 1 && !leadHighDrawn {
@@ -757,7 +757,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			if yEnd > yMax-44 {
 				yEnd = yMax - 44
 			}
-			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.2, straightRGBA(236, 212, 146, 175), true)
+			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.2, straightRGBA(236, 212, 146, 175), vecAA())
 		}
 		drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 44, 22, color.RGBA{46, 34, 22, 232}, color.RGBA{232, 206, 148, 235}, roosterYellow)
 	}
@@ -786,7 +786,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 	for i := range s.signs {
 		sg := &s.signs[i]
 		sy := sg.y + math.Sin(sg.phase)*16
-		vector.DrawFilledCircle(screen, float32(sg.x), float32(sy), 44, straightRGBA(242, 224, 182, 46), true)
+		drawFillCircleFast(screen, float32(sg.x), float32(sy), 44, straightRGBA(242, 224, 182, 46))
 		if g.fonts != nil {
 			g.drawTallySign(screen, sg.prop, sg.x, sy, 0.92)
 		} else {
@@ -811,7 +811,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 	// 7. Golden Movement Roosters
 	for _, r := range s.roosters {
 		ry := r.y + math.Sin(r.phase)*28
-		vector.DrawFilledCircle(screen, float32(r.x), float32(ry), 34, straightRGBA(244, 216, 142, 48), true)
+		drawFillCircleFast(screen, float32(r.x), float32(ry), 34, straightRGBA(244, 216, 142, 48))
 		if g.assets != nil && g.assets.coin != nil {
 			if cf := g.assets.coinFrame(g.frames); cf != nil {
 				op := &ebiten.DrawImageOptions{}
@@ -821,7 +821,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				screen.DrawImage(cf, op)
 			}
 		} else {
-			vector.DrawFilledCircle(screen, float32(r.x), float32(ry), 22, roosterYellow, true)
+			drawFillCircleFast(screen, float32(r.x), float32(ry), 22, roosterYellow)
 		}
 		drawRoundedPill(screen, face, "NEXT PART ->", r.x, ry-46, 118, 22, color.RGBA{46, 32, 20, 238}, color.RGBA{232, 202, 128, 235}, color.RGBA{250, 236, 198, 255})
 	}
@@ -849,12 +849,12 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		}
 		oc := withAlpha(base, 64)
 		bd := withAlpha(base, 235)
-		vector.DrawFilledCircle(screen, float32(o.x), float32(oy), 36, oc, true)
-		vector.StrokeCircle(screen, float32(o.x), float32(oy), 31, 1.8, withAlpha(base, 145), true)
+		drawFillCircleFast(screen, float32(o.x), float32(oy), 36, oc)
+		vector.StrokeCircle(screen, float32(o.x), float32(oy), 31, 1.8, withAlpha(base, 145), vecAA())
 		if g.assets != nil && g.assets.l8Orb != nil {
 			drawScaledSprite(screen, g.assets.l8Orb, o.x, oy, 56)
 		} else {
-			vector.DrawFilledCircle(screen, float32(o.x), float32(oy), 19, bd, true)
+			drawFillCircleFast(screen, float32(o.x), float32(oy), 19, bd)
 		}
 		pw := float32(126)
 		if len(lbl) > 13 {
@@ -872,7 +872,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		case l8SkyFirework:
 			// 3D crimson-lacquered rocket cylinder + brass bands + conical cap + glowing fuse
 			clr := color.RGBA{238, 186, 104, 235}
-			vector.DrawFilledCircle(screen, cx, cy, 24*pulse, straightRGBA(198, 72, 68, 42), true)
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(198, 72, 68, 42))
 			fillEllipse(screen, cx, cy+16, 12, 4, straightRGBA(12, 8, 6, 80))
 			// Barrel left lit half / right shaded half
 			vector.DrawFilledRect(screen, cx-7, cy-8, 7, 22, straightRGBA(212, 64, 68, 245), false)
@@ -894,13 +894,13 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			capShade.Close()
 			fillPath(screen, &capShade, straightRGBA(168, 122, 46, 210))
 			// Fuse ember
-			vector.StrokeLine(screen, cx, cy+14, cx+3, cy+19, 1.5, straightRGBA(186, 156, 112, 235), true)
-			vector.DrawFilledCircle(screen, cx+3, cy+19, 2.8*pulse, straightRGBA(255, 228, 134, 240), true)
+			vector.StrokeLine(screen, cx, cy+14, cx+3, cy+19, 1.5, straightRGBA(186, 156, 112, 235), vecAA())
+			drawFillCircleFast(screen, cx+3, cy+19, 2.8*pulse, straightRGBA(255, 228, 134, 240))
 			drawRoundedPill(screen, face, "FIREWORKS", st.x, sy-34, 98, 20, color.RGBA{46, 24, 28, 232}, clr, color.RGBA{255, 242, 206, 255})
 		case l8SkyAurora:
 			// 3D 4-facet beveled crystal prism (distinct lit & shaded triangular facets)
 			clr := color.RGBA{96, 218, 192, 235}
-			vector.DrawFilledCircle(screen, cx, cy, 24*pulse, straightRGBA(88, 188, 198, 42), true)
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(88, 188, 198, 42))
 			r := float32(17) * pulse
 			var f1, f2, f3, f4 vector.Path
 			f1.MoveTo(cx, cy-r)
@@ -923,14 +923,14 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			fillPath(screen, &f2, straightRGBA(72, 188, 178, 242))
 			fillPath(screen, &f3, straightRGBA(126, 118, 222, 242))
 			fillPath(screen, &f4, straightRGBA(72, 66, 152, 242))
-			vector.StrokeLine(screen, cx, cy-r, cx, cy+r, 1.4, straightRGBA(248, 252, 255, 190), true)
+			vector.StrokeLine(screen, cx, cy-r, cx, cy+r, 1.4, straightRGBA(248, 252, 255, 190), vecAA())
 			drawRoundedPill(screen, face, "AURORA", st.x, sy-34, 86, 20, color.RGBA{22, 34, 48, 232}, clr, color.RGBA{228, 252, 246, 255})
 		case l8SkyMeteor:
 			// 3D tilted brushed-brass astrolabe ring + faceted star core
 			clr := color.RGBA{148, 214, 242, 235}
-			vector.DrawFilledCircle(screen, cx, cy, 24*pulse, straightRGBA(92, 168, 224, 42), true)
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(92, 168, 224, 42))
 			// Rear shaded arc
-			vector.StrokeCircle(screen, cx, cy, 16*pulse, 2.8, straightRGBA(92, 118, 148, 210), true)
+			vector.StrokeCircle(screen, cx, cy, 16*pulse, 2.8, straightRGBA(92, 118, 148, 210), vecAA())
 			// Faceted core star
 			var star vector.Path
 			for i := 0; i < 8; i++ {
@@ -957,26 +957,26 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				y0 := cy + float32(math.Sin(a0)*8*float64(pulse))
 				x1 := cx + float32(math.Cos(a1)*20*float64(pulse))
 				y1 := cy + float32(math.Sin(a1)*8*float64(pulse))
-				vector.StrokeLine(screen, x0, y0, x1, y1, 2.4, straightRGBA(236, 206, 134, 240), true)
+				vector.StrokeLine(screen, x0, y0, x1, y1, 2.4, straightRGBA(236, 206, 134, 240), vecAA())
 			}
 			drawRoundedPill(screen, face, "STARFALL", st.x, sy-34, 90, 20, color.RGBA{22, 32, 48, 232}, clr, color.RGBA{232, 248, 255, 255})
 		case l8SkyLanterns:
 			// 3D festival paper lantern (carved wooden collars, curved ribbed amber barrel, warm candle core)
 			clr := color.RGBA{242, 192, 114, 235}
-			vector.DrawFilledCircle(screen, cx, cy, 24*pulse, straightRGBA(228, 152, 58, 42), true)
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(228, 152, 58, 42))
 			fillEllipse(screen, cx, cy, 12.5, 13.5, straightRGBA(218, 138, 52, 245))
 			fillEllipse(screen, cx-2.5, cy-1, 8.5, 12, straightRGBA(248, 196, 108, 240))
 			fillEllipse(screen, cx-3, cy+1, 4.5, 6.5, straightRGBA(255, 242, 186, 210))
-			vector.StrokeLine(screen, cx-5, cy-11, cx-5, cy+11, 1.0, straightRGBA(136, 76, 28, 145), true)
-			vector.StrokeLine(screen, cx+4, cy-11, cx+4, cy+11, 1.0, straightRGBA(112, 60, 22, 165), true)
+			vector.StrokeLine(screen, cx-5, cy-11, cx-5, cy+11, 1.0, straightRGBA(136, 76, 28, 145), vecAA())
+			vector.StrokeLine(screen, cx+4, cy-11, cx+4, cy+11, 1.0, straightRGBA(112, 60, 22, 165), vecAA())
 			vector.DrawFilledRect(screen, cx-8, cy-14.5, 16, 4, straightRGBA(66, 42, 22, 250), false)
 			vector.DrawFilledRect(screen, cx-6, cy+10.5, 12, 3.5, straightRGBA(52, 32, 16, 250), false)
 			drawRoundedPill(screen, face, "LANTERNS", st.x, sy-34, 92, 20, color.RGBA{46, 30, 18, 232}, clr, color.RGBA{255, 242, 212, 255})
 		default:
 			// 3D botanical emerald-gold sprouting bud & twin leaves (Wild Bloom on midground hills)
 			clr := color.RGBA{128, 226, 168, 235}
-			vector.DrawFilledCircle(screen, cx, cy, 24*pulse, straightRGBA(62, 178, 118, 44), true)
-			vector.StrokeLine(screen, cx, cy+15, cx, cy-4, 2.8, straightRGBA(62, 148, 86, 245), true)
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(62, 178, 118, 44))
+			vector.StrokeLine(screen, cx, cy+15, cx, cy-4, 2.8, straightRGBA(62, 148, 86, 245), vecAA())
 			// Twin sculpted leaves
 			var lLeft, lRight vector.Path
 			lLeft.MoveTo(cx, cy+6)
@@ -994,9 +994,9 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				ang := -math.Pi/2 + float64(p)*2*math.Pi/5.0
 				px := cx + float32(math.Cos(ang))*7*pulse
 				py := (cy - 10) + float32(math.Sin(ang))*7*pulse
-				vector.DrawFilledCircle(screen, px, py, 4.5, straightRGBA(244, 178, 192, 245), true)
+				drawFillCircleFast(screen, px, py, 4.5, straightRGBA(244, 178, 192, 245))
 			}
-			vector.DrawFilledCircle(screen, cx, cy-10, 3.8, straightRGBA(252, 218, 104, 250), true)
+			drawFillCircleFast(screen, cx, cy-10, 3.8, straightRGBA(252, 218, 104, 250))
 			drawRoundedPill(screen, face, "WILD BLOOM", st.x, sy-34, 104, 20, color.RGBA{22, 42, 30, 232}, clr, color.RGBA{226, 252, 236, 255})
 		}
 	}
@@ -1019,8 +1019,8 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				} else if e.tierNum >= 3 {
 					tc = straightRGBA(138, 224, 214, uint8(frac*125))
 				}
-				vector.StrokeLine(screen, float32(e.trailX[k]), float32(e.trailY[k]), float32(e.trailX[k+1]), float32(e.trailY[k+1]), w, tc, true)
-				vector.DrawFilledCircle(screen, float32(e.trailX[k+1]), float32(e.trailY[k+1]), float32(1.2+frac*4.8), tc, true)
+				vector.StrokeLine(screen, float32(e.trailX[k]), float32(e.trailY[k]), float32(e.trailX[k+1]), float32(e.trailY[k+1]), w, tc, vecAA())
+				drawFillCircleFast(screen, float32(e.trailX[k+1]), float32(e.trailY[k+1]), float32(1.2+frac*4.8), tc)
 			}
 		}
 		pulse := float32(1.0 + 0.10*math.Sin(t*(7.5+float64(e.tierNum)*2.2)))
@@ -1037,15 +1037,15 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			rimClr = straightRGBA(158, 236, 224, 248)
 		}
 		cx, cy := float32(e.x), float32(ey)
-		vector.DrawFilledCircle(screen, cx, cy, 34*pulse, glowClr, true)
-		vector.StrokeCircle(screen, cx, cy, 30*pulse, 2.2, rimClr, true)
+		drawFillCircleFast(screen, cx, cy, 34*pulse, glowClr)
+		vector.StrokeCircle(screen, cx, cy, 30*pulse, 2.2, rimClr, vecAA())
 		if e.tierNum >= 2 {
 			orbits := e.tierNum
 			for i := 0; i < orbits; i++ {
 				oa := t*(4.8+float64(e.tierNum)*0.8) + float64(i)*2.0*math.Pi/float64(orbits)
 				sx := cx + float32(math.Cos(oa))*34*pulse
 				sy := cy + float32(math.Sin(oa))*34*pulse
-				vector.DrawFilledCircle(screen, sx, sy, 3.2, straightRGBA(255, 248, 218, 240), true)
+				drawFillCircleFast(screen, sx, sy, 3.2, straightRGBA(255, 248, 218, 240))
 			}
 		}
 		// Animated flapping Golden Rooster tilted slightly into its vertical dive/climb
@@ -1066,7 +1066,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				screen.DrawImage(cf, op)
 			}
 		} else {
-			vector.DrawFilledCircle(screen, cx, cy, 18, roosterYellow, true)
+			drawFillCircleFast(screen, cx, cy, 18, roosterYellow)
 		}
 		roman := "ROOSTER I"
 		if e.tierNum == 2 {
@@ -1109,10 +1109,10 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				if xEnd < l8PlayheadX-10 {
 					xEnd = l8PlayheadX - 10
 				}
-				vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(222, 62, 68, 175), true)
+				vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(222, 62, 68, 175), vecAA())
 			}
 			pulse := float32(math.Abs(math.Sin(float64(g.frames) * 0.45)))
-			vector.DrawFilledCircle(screen, float32(gx+32*sc), float32(gy+28), 7+5*pulse, straightRGBA(226, 202, 168, 135), true)
+			drawFillCircleFast(screen, float32(gx+32*sc), float32(gy+28), 7+5*pulse, straightRGBA(226, 202, 168, 135))
 			drawRoundedPill(screen, face, "!", gx, gy-float64(82*sc), 34, 24, color.RGBA{186, 44, 48, 240}, color.RGBA{255, 255, 255, 255}, color.White)
 		} else if gt.phase == l8GoatCharge {
 			sx *= 1.18
@@ -1122,12 +1122,12 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			goatLbl = "CHARGING!"
 			for j := 0; j < 3; j++ {
 				ly := float32(gy - 14 + float64(j)*15)
-				vector.StrokeLine(screen, float32(gx+44*sc), ly, float32(gx+96*sc+float64(j*12)), ly, 3.0, straightRGBA(238, 92, 78, 185), true)
+				vector.StrokeLine(screen, float32(gx+44*sc), ly, float32(gx+96*sc+float64(j*12)), ly, 3.0, straightRGBA(238, 92, 78, 185), vecAA())
 			}
 		}
 
 		pulse := float32(1.0 + 0.12*math.Sin(float64(g.frames)*0.26))
-		vector.DrawFilledCircle(screen, float32(gx), float32(gy), float32(42*sc)*pulse, gc, true)
+		drawFillCircleFast(screen, float32(gx), float32(gy), float32(42*sc)*pulse, gc)
 		ringClr := straightRGBA(232, 186, 168, 180)
 		if gt.recoilTicks > 0 {
 			ringClr = straightRGBA(255, 255, 255, 220)
@@ -1135,7 +1135,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				ringClr = straightRGBA(228, 62, 68, 235)
 			}
 		}
-		vector.StrokeCircle(screen, float32(gx), float32(gy), float32(46*sc)*pulse, 2.6, ringClr, true)
+		vector.StrokeCircle(screen, float32(gx), float32(gy), float32(46*sc)*pulse, 2.6, ringClr, vecAA())
 		if g.assets != nil && g.assets.hater != nil {
 			if gf := g.assets.haterFrame(animFrames); gf != nil {
 				b := gf.Bounds()
@@ -1162,7 +1162,7 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 	}
 	dx, dy := l8PlayheadX+ox, l8DonkeyBaseY+s.donkeyY+oy
 	if s.celebrateTicks > 0 {
-		vector.DrawFilledCircle(screen, float32(dx), float32(dy-6), 58, straightRGBA(246, 218, 128, 48), true)
+		drawFillCircleFast(screen, float32(dx), float32(dy-6), 58, straightRGBA(246, 218, 128, 48))
 	}
 	// Active 12x (3-phrase) Chorus Magnet halo & tractor arcs pulling Roosters & Visual Sky Triggers
 	if s.chorusMagnetTicks > 0 {
@@ -1181,13 +1181,13 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 				y0 := (1-u0)*(1-u0)*ty + 2*(1-u0)*u0*my + u0*u0*dy
 				x1 := (1-u1)*(1-u1)*tx + 2*(1-u1)*u1*mx + u1*u1*dx
 				y1 := (1-u1)*(1-u1)*ty + 2*(1-u1)*u1*my + u1*u1*dy
-				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.4, straightRGBA(146, 244, 222, uint8(168*pulse)), true)
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.4, straightRGBA(146, 244, 222, uint8(168*pulse)), vecAA())
 			}
 			for j := 0; j < 2; j++ {
 				u := math.Mod(t*1.9+float64(j)*0.5, 1.0)
 				bx := (1-u)*(1-u)*tx + 2*(1-u)*u*mx + u*u*dx
 				by := (1-u)*(1-u)*ty + 2*(1-u)*u*my + u*u*dy
-				vector.DrawFilledCircle(screen, float32(bx), float32(by), 4.0, straightRGBA(252, 226, 138, uint8(230*pulse)), true)
+				drawFillCircleFast(screen, float32(bx), float32(by), 4.0, straightRGBA(252, 226, 138, uint8(230*pulse)))
 			}
 		}
 		for i := range s.roosters {
@@ -1208,26 +1208,26 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 				drawMagArc(st.x, st.y+math.Sin(st.phase)*18)
 			}
 		}
-		vector.DrawFilledCircle(screen, float32(dx), float32(dy-4), 60, straightRGBA(112, 232, 210, uint8(34*pulse)), true)
-		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 62, 2.8, straightRGBA(146, 244, 222, uint8(215*pulse)), true)
-		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 54, 2.0, straightRGBA(202, 148, 252, uint8(192*pulse)), true)
+		drawFillCircleFast(screen, float32(dx), float32(dy-4), 60, straightRGBA(112, 232, 210, uint8(34*pulse)))
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 62, 2.8, straightRGBA(146, 244, 222, uint8(215*pulse)), vecAA())
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 54, 2.0, straightRGBA(202, 148, 252, uint8(192*pulse)), vecAA())
 		for k := 0; k < 3; k++ {
 			ang := t*3.4 + float64(k)*2*math.Pi/3.0
 			oxS := float32(dx + math.Cos(ang)*61.0)
 			oyS := float32(dy - 4 + math.Sin(ang)*61.0)
-			vector.DrawFilledCircle(screen, oxS, oyS, 5.4, straightRGBA(252, 226, 138, uint8(118*pulse)), true)
-			vector.DrawFilledCircle(screen, oxS, oyS, 2.9, straightRGBA(255, 252, 232, uint8(242*pulse)), true)
+			drawFillCircleFast(screen, oxS, oyS, 5.4, straightRGBA(252, 226, 138, uint8(118*pulse)))
+			drawFillCircleFast(screen, oxS, oyS, 2.9, straightRGBA(255, 252, 232, uint8(242*pulse)))
 		}
 	} else if s.chorusCombo > 0 && s.ending == l8EndNone {
 		// Subtle escalating combo shimmer & orbiting sparkle beads per completed phrase (1/3, 2/3)
 		phrases := (s.chorusCombo % l8ChorusMagnetTarget) / 4
 		if phrases > 0 {
-			vector.StrokeCircle(screen, float32(dx), float32(dy-4), 56, 1.5, straightRGBA(136, 232, 214, uint8(60+phrases*35)), true)
+			vector.StrokeCircle(screen, float32(dx), float32(dy-4), 56, 1.5, straightRGBA(136, 232, 214, uint8(60+phrases*35)), vecAA())
 			for k := 0; k < phrases; k++ {
 				ang := t*2.4 + float64(k)*math.Pi
 				oxS := float32(dx + math.Cos(ang)*56.0)
 				oyS := float32(dy - 4 + math.Sin(ang)*56.0)
-				vector.DrawFilledCircle(screen, oxS, oyS, 3.6, straightRGBA(252, 226, 138, 215), true)
+				drawFillCircleFast(screen, oxS, oyS, 3.6, straightRGBA(252, 226, 138, 215))
 			}
 		}
 	}
@@ -1235,7 +1235,7 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 		fp := 1.0 - float64(s.chorusMagnetFlash)/34.0
 		fr := float32(54.0 + fp*92.0)
 		fa := uint8((1.0 - fp) * 218.0)
-		vector.StrokeCircle(screen, float32(dx), float32(dy-4), fr, 4.2*float32(1.0-fp*0.6), straightRGBA(252, 228, 138, fa), true)
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), fr, 4.2*float32(1.0-fp*0.6), straightRGBA(252, 228, 138, fa), vecAA())
 	}
 	if donkeyFrame := g.pickLevel8DonkeyFrame(); donkeyFrame != nil {
 		b := donkeyFrame.Bounds()
@@ -1276,15 +1276,15 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 		for k := 0; k < 3; k++ {
 			px := float32(dx) + float32(k-1)*16
 			py := float32(dy - 66)
-			vector.DrawFilledCircle(screen, px, py, 5.8, straightRGBA(24, 28, 34, 210), true)
+			drawFillCircleFast(screen, px, py, 5.8, straightRGBA(24, 28, 34, 210))
 			if k < donePhrases {
-				vector.DrawFilledCircle(screen, px, py, 4.4, straightRGBA(252, 224, 134, 245), true)
+				drawFillCircleFast(screen, px, py, 4.4, straightRGBA(252, 224, 134, 245))
 			} else if k == donePhrases && inPhrase > 0 {
 				r := float32(1.8 + float64(inPhrase)*0.75)
-				vector.DrawFilledCircle(screen, px, py, r, straightRGBA(136, 240, 218, 242), true)
-				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(136, 240, 218, 185), true)
+				drawFillCircleFast(screen, px, py, r, straightRGBA(136, 240, 218, 242))
+				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(136, 240, 218, 185), vecAA())
 			} else {
-				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(168, 198, 206, 155), true)
+				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(168, 198, 206, 155), vecAA())
 			}
 		}
 	}
@@ -1296,9 +1296,9 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 	for _, rng := range s.rings {
 		prog := 1.0 - float64(rng.life)/float64(rng.maxLife)
 		rad := float32(18) + float32(prog)*rng.maxR
-		vector.StrokeCircle(screen, float32(rng.x), float32(rng.y), rad, 3.0, withAlpha(rng.clr, uint8((1.0-prog)*145)), true)
+		vector.StrokeCircle(screen, float32(rng.x), float32(rng.y), rad, 3.0, withAlpha(rng.clr, uint8((1.0-prog)*145)), vecAA())
 		if rad > 26 {
-			vector.StrokeCircle(screen, float32(rng.x), float32(rng.y), rad*0.68, 1.8, straightRGBA(255, 248, 226, uint8((1.0-prog)*110)), true)
+			vector.StrokeCircle(screen, float32(rng.x), float32(rng.y), rad*0.68, 1.8, straightRGBA(255, 248, 226, uint8((1.0-prog)*110)), vecAA())
 		}
 	}
 	for _, sp := range s.sparkles {
@@ -1329,7 +1329,7 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 	}
 
 	if s.hoverValid && s.ending == l8EndNone && !g.controls().isMobile() {
-		vector.StrokeCircle(screen, float32(s.hoverX), float32(s.hoverY), 24, 2.0, straightRGBA(242, 232, 206, 175), true)
+		vector.StrokeCircle(screen, float32(s.hoverX), float32(s.hoverY), 24, 2.0, straightRGBA(242, 232, 206, 175), vecAA())
 	}
 
 }
@@ -1391,7 +1391,7 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	romans := [5]string{"I", "II", "III", "IV", "V"}
 	pipStart := 544.0
 	pipStep := 58.0
-	vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, true)
+	vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, vecAA())
 	for i := 0; i < 5; i++ {
 		px := pipStart + float64(i)*pipStep
 		fill := color.RGBA{62, 46, 32, 235}
@@ -1406,8 +1406,8 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 			rim = roosterYellow
 			fg = color.White
 		}
-		vector.DrawFilledCircle(screen, float32(px), 32, 16, rim, true)
-		vector.DrawFilledCircle(screen, float32(px), 32, 13.5, fill, true)
+		drawFillCircleFast(screen, float32(px), 32, 16, rim)
+		drawFillCircleFast(screen, float32(px), 32, 13.5, fill)
 		drawCenteredText(screen, face, romans[i], px, 32, fg)
 	}
 
@@ -1654,8 +1654,8 @@ func drawLevel8HighSky(screen *ebiten.Image, s *level8State, t float64) {
 		ty := m.y - (m.vy/spd)*m.length
 		tc := straightRGBA(158, 218, 246, uint8(a*128))
 		hc := straightRGBA(255, 250, 228, uint8(a*220))
-		vector.StrokeLine(screen, float32(tx), float32(ty), float32(m.x), float32(m.y), 2.2, tc, true)
-		vector.DrawFilledCircle(screen, float32(m.x), float32(m.y), 2.8, hc, true)
+		vector.StrokeLine(screen, float32(tx), float32(ty), float32(m.x), float32(m.y), 2.2, tc, vecAA())
+		drawFillCircleFast(screen, float32(m.x), float32(m.y), 2.8, hc)
 	}
 }
 
@@ -1735,7 +1735,7 @@ func drawLevel8FarSpectacles(screen *ebiten.Image, s *level8State) {
 			continue
 		}
 		drawFillCircleFast(screen, float32(sp.x), float32(sp.y), sp.size*2.3, straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*52)))
-		vector.StrokeLine(screen, float32(tx), float32(ty), float32(sp.x), float32(sp.y), sp.size*0.86, straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*124)), true)
+		vector.StrokeLine(screen, float32(tx), float32(ty), float32(sp.x), float32(sp.y), sp.size*0.86, straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*124)), vecAA())
 		drawFillCircleFast(screen, float32(sp.x), float32(sp.y), sp.size*float32(0.55+0.55*a), straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*228)))
 		drawFillCircleFast(screen, float32(sp.x), float32(sp.y), sp.size*0.42, straightRGBA(255, 252, 236, uint8(al*215)))
 	}
@@ -1766,7 +1766,7 @@ func drawLevel8MidSpectacles(screen *ebiten.Image, s *level8State, t float64) {
 			py := float32(p.baseY - u*h)
 			if i > 0 {
 				w := float32(4.2*(1.0-u*0.55) + 1.2)
-				vector.StrokeLine(screen, prevX, prevY, px, py, w, stemClr, true)
+				vector.StrokeLine(screen, prevX, prevY, px, py, w, stemClr, vecAA())
 			}
 			// Paired unfurling botanical leaves at 35% and 65% up the stem
 			if (i == 3 || i == 6) && p.growProg > u*0.85 {
@@ -1856,7 +1856,7 @@ func drawScaledSprite(screen, img *ebiten.Image, cx, cy, target float64) {
 func drawPresetSprite(screen *ebiten.Image, _ *gameAssets, img *ebiten.Image, cx, cy, target float64, glow color.RGBA, flash int) {
 	if flash > 0 {
 		prog := float32(18-flash) / 18.0
-		vector.StrokeCircle(screen, float32(cx), float32(cy), float32(target*0.42)+prog*32, 2.2, straightRGBA(242, 224, 178, uint8((1-prog)*145)), true)
+		vector.StrokeCircle(screen, float32(cx), float32(cy), float32(target*0.42)+prog*32, 2.2, straightRGBA(242, 224, 178, uint8((1-prog)*145)), vecAA())
 	}
 	drawFillCircleFast(screen, float32(cx), float32(cy), float32(target*0.52), glow)
 	if img != nil {
