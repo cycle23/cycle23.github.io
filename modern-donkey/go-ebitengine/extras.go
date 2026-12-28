@@ -228,7 +228,7 @@ func (g *game) spawnGoatMelodyPhrase() {
 		walkMidi := [3]int32{69, 68, 67}
 		g.extraGoats = append(g.extraGoats, entity{
 			x: curX + 260, y: 360 + float64(m-40)*24, vx: vx, scale: 1.6,
-			ch: 0, midi: walkMidi[m-40], vel: 96, dur: 240,
+			ch: 0, midi: walkMidi[m-40], vel: 116, dur: 240,
 		})
 		return
 	}
@@ -293,11 +293,11 @@ func (g *game) spawnGoatMelodyPhrase() {
 				midi -= 12
 			}
 		}
-		vel := int32(82)
+		vel := int32(104)
 		if nt.dur == 0 {
-			vel = 76
+			vel = 94
 		} else if nt.dur >= 3 {
-			vel = 96
+			vel = 118
 		}
 		g.extraGoats = append(g.extraGoats, entity{
 			x: curX, y: 637 - float64(nt.step)*32.0, vx: vx, scale: durScale[nt.dur],
@@ -320,17 +320,17 @@ func (g *game) spawnGoatMelodyPhrase() {
 			}
 			g.extraGoats = append(g.extraGoats, entity{
 				x: curX, y: 637 - float64(m%8)*20.0, vx: vx, scale: durScale[3],
-				ch: 3, midi: bassNote, vel: 102, dur: durTicks[2],
+				ch: 3, midi: bassNote, vel: 122, dur: durTicks[2],
 			})
 			g.extraGoats = append(g.extraGoats, entity{
 				x: curX, y: 580 - float64(m%8)*20.0, vx: vx, scale: durScale[2],
-				ch: 2, midi: celloNote, vel: 92, dur: durTicks[2],
+				ch: 2, midi: celloNote, vel: 112, dur: durTicks[2],
 			})
 		}
 		if ((m >= 4 && m <= 7) || (m >= 16 && m <= 25) || (m >= 34 && m <= 37) || (m >= 46 && m <= 52)) && k%2 == 1 {
 			g.extraGoats = append(g.extraGoats, entity{
 				x: curX, y: 520, vx: vx, scale: 0.6,
-				ch: 4, midi: chd.viola, vel: 86, dur: 28,
+				ch: 4, midi: chd.viola, vel: 106, dur: 28,
 			})
 		}
 		curX += durGap[nt.dur]
@@ -474,6 +474,10 @@ func (g *game) checkExtraGoatCollision() {
 	px, py := g.pinkiePos()
 	for i, eg := range g.extraGoats {
 		if intersectsAABB(eg.x, eg.y, goatBox, px, py, donkeyBox) {
+			if g.curLv() == 6 && g.theme.bigAirActive {
+				g.defeatGoatWithKind(i, powerFreeze)
+				return
+			}
 			if g.powerActive() {
 				g.defeatGoat(i)
 				return

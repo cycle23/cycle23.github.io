@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"math/rand"
 
@@ -10,6 +11,7 @@ import (
 )
 
 func (g *game) Update() error {
+	defer logPanicIfAny("Update")
 	jumpPressed := isJumpJustPressed()
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
@@ -56,6 +58,15 @@ func (g *game) Update() error {
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
+		if g.level == 2 || g.level == 3 {
+			g.phase = phaseIntro
+			g.phaseTimer = miniTutDurTicks
+		}
+		g.levelBannerTicks = 150
+		debugLog("LEVEL", "skip -> level %d (phase=%v)", g.level, g.phase)
+		if g.sound != nil {
+			g.sound.playEvents([]string{"level_announce"}, g.level)
+		}
 		return nil
 	}
 
@@ -93,9 +104,6 @@ func (g *game) Update() error {
 			g.sound.quartet.tick()
 		}
 		g.pw.kind = powerWarp
-		if g.pw.ticks < 60 {
-			g.pw.ticks = 60 // keep swirl/rainbow power active the entire time in classic mode
-		}
 		xr := 0.0
 		for _, eg := range g.extraGoats {
 			if eg.x > xr {
@@ -111,6 +119,9 @@ func (g *game) Update() error {
 	}
 	if g.roosterFlashTicks > 0 {
 		g.roosterFlashTicks--
+	}
+	if g.levelBannerTicks > 0 {
+		g.levelBannerTicks--
 	}
 	if g.celebrateTicks > 0 {
 		g.celebrateTicks--
@@ -168,7 +179,7 @@ func (g *game) Update() error {
 			g.sound.setMusicForLevel(g.level)
 			g.phase = phaseIntro
 			g.phaseTimer = l1IntroDurTicks
-			g.events = append(g.events, "intro")
+			g.events = append(g.events, "level_announce")
 			if g.isFinalLevel() && g.phase == phasePlaying {
 		for _, ev := range g.events {
 			if ev != "hoof" {
@@ -207,6 +218,14 @@ func (g *game) Update() error {
 			g.sound.tick()
 			return nil
 		}
+		if g.level == 2 || g.level == 3 {
+			elapsed := miniTutDurTicks - g.phaseTimer - 1
+			if g.phaseTimer <= 0 || (elapsed >= 18 && isAnyTapOrStartPressed(jumpPressed)) {
+				g.phase = phasePlaying
+			}
+			g.sound.tick()
+			return nil
+		}
 		if g.phaseTimer <= 0 || isAnyTapOrStartPressed(jumpPressed) {
 			g.phase = phasePlaying
 		}
@@ -216,13 +235,36 @@ func (g *game) Update() error {
 
 	if jumpPressed && g.phase == phasePlaying {
 		if g.pinkie.y < 0 && g.jumpsUsed == 1 {
-			// Midair double jump: extra bounce for high-flying roosters.
-			g.pinkie.vy = jumpVY * 0.88
-			g.jumpsUsed = 2
-			g.jumpBuffer = 0
-			g.scaleX = 0.84
-			g.scaleY = 1.20
-			g.events = append(g.events, "double_jump")
+			if g.isL6ApexWindow() {
+				prevVY := g.pinkie.vy
+				g.pinkie.vy = -520
+				g.jumpsUsed = 2
+				g.jumpBuffer = 0
+				g.theme.noJumpCut = true
+				g.theme.apexBoostActive = true
+				g.scaleX = 0.80
+				g.scaleY = 1.28
+				g.events = append(g.events, "double_jump")
+				px, py := g.pinkiePos()
+				for k := 0; k < 12; k++ {
+					ang := float64(k) * 2 * math.Pi / 12
+					g.theme.snowTrail = append(g.theme.snowTrail, snowParticle{
+						x: px, y: py + 12,
+						vx: math.Cos(ang) * (95 + rand.Float64()*85), vy: math.Sin(ang) * (75 + rand.Float64()*65),
+						life: 26, maxLife: 26, size: float32(3.0 + rand.Float64()*2.4),
+					})
+				}
+				g.addThemePopup("APEX SUPER JUMP! ↑↑", px, py-82, color.RGBA{176, 244, 255, 255})
+				debugLog("THEME", "L6 apex super double-jump at y=%.0f vy=%.0f", g.pinkie.y, prevVY)
+			} else {
+				// Midair double jump: extra bounce for high-flying roosters.
+				g.pinkie.vy = jumpVY * 0.88
+				g.jumpsUsed = 2
+				g.jumpBuffer = 0
+				g.scaleX = 0.84
+				g.scaleY = 1.20
+				g.events = append(g.events, "double_jump")
+			}
 		} else {
 			g.jumpBuffer = jumpBufferSec
 		}
@@ -342,6 +384,13 @@ func (g *game) updateLevelTally(advancePressed bool) {
 		g.assets.setLevelTheme(g.level)
 		g.sound.setMusicForLevel(g.level)
 		g.resetRound(false)
+		if g.level == 2 || g.level == 3 {
+			g.phase = phaseIntro
+			g.phaseTimer = miniTutDurTicks
+		}
+		g.levelBannerTicks = 150
+		debugLog("LEVEL", "advance -> level %d (phase=%v)", g.level, g.phase)
+		g.events = append(g.events, "level_announce")
 		return
 	}
 
@@ -411,6 +460,10 @@ func (g *game) updateHit() {
 }
 
 func (g *game) updatePlaying() {
+	if g.theme.meditateTicks > 0 {
+		g.updateMeditationFrame()
+		return
+	}
 	g.frames++
 	prevStride := int(g.groundOffset / dashStridePx)
 	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + float64(g.factor)*groundFactorSpeed) * stepSec
@@ -423,6 +476,10 @@ func (g *game) updatePlaying() {
 	}
 	g.updateStickers()
 	g.updatePinkie()
+	g.updateLevelThemes(g.jumpBuffer > 0 || isJumpJustPressed())
+	if g.theme.meditateTicks > 0 {
+		return
+	}
 	g.updateHater()
 	g.updateCoin()
 	g.updateExtras()
@@ -436,6 +493,9 @@ func (g *game) updatePlaying() {
 	}
 	if g.l7HintTicks > 0 {
 		g.l7HintTicks--
+	}
+	if g.donkBannerTicks > 0 {
+		g.donkBannerTicks--
 	}
 	if g.classicFlip {
 		g.l7HintTicks = 0
@@ -473,18 +533,37 @@ func (g *game) updatePinkie() {
 		g.jumpBuffer = math.Max(0, g.jumpBuffer-stepSec)
 	}
 
+	grav := gravity
+	if g.theme.apexBoostActive && g.pinkie.vy > 0 {
+		grav = gravity * 0.56
+	}
 	g.pinkie.y += g.pinkie.vy * stepSec
-	g.pinkie.vy += gravity * stepSec
+	g.pinkie.vy += grav * stepSec
+	if g.pinkie.y < -455 {
+		g.pinkie.y = -455
+		if g.pinkie.vy < 0 {
+			g.pinkie.vy = 0
+		}
+	}
 
-	// Variable jump height: releasing jump early while ascending softens the arc.
-	if !g.jumpHeld && g.pinkie.vy < 0 {
+	if g.pinkie.vy >= 0 {
+		g.theme.noJumpCut = false
+	}
+	// Variable jump height: releasing jump early while ascending softens the arc
+	// (bypassed on ramp launches, springboards, and L6 apex super double-jumps).
+	if !g.jumpHeld && g.pinkie.vy < 0 && !g.theme.noJumpCut {
 		g.pinkie.vy *= 1 - (1-jumpCutFactor)*6*stepSec
 	}
 
+	if g.theme.cliffFalling {
+		return
+	}
 	if g.pinkie.y >= 0 && g.pinkie.vy > 0 {
 		g.pinkie.y = 0
 		g.pinkie.vy = 0
 		g.jumpsUsed = 0
+		g.theme.noJumpCut = false
+		g.theme.apexBoostActive = false
 		if wasAirborne {
 			g.scaleX = 1.18
 			g.scaleY = 0.84
@@ -506,8 +585,24 @@ func (g *game) updatePinkie() {
 }
 
 func (g *game) updateHater() {
-	baseVX := haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX
+	baseVX := (haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX) * g.themeGoatSpeedMult()
 	lv := ((g.level - 1) % 7) + 1
+
+	// In Level 7 classic goat orchestra, the Giant 2.25x Bottom Goat marches steadily on the ground.
+	if g.isFinalLevel() && g.classicFlip {
+		g.goatMode = goatNormal
+		g.goatTimer = 0
+		g.goatTriggered = false
+		g.hater.vx = baseVX * 0.82
+		g.hater.y = 637
+		g.hater.vy = 0
+		g.hater.x += g.hater.vx * stepSec
+		if g.hater.x < -300 {
+			g.hater = newHater(g.factor)
+			g.hater.x = 1480 + rand.Float64()*480
+		}
+		return
+	}
 
 	// Trigger a level-appropriate challenge once per pass while the goat is comfortably in view [680..980],
 	// unless extra goats are close enough that a brake/charge/hop could make the gap unjumpable.
@@ -680,8 +775,13 @@ func (g *game) recordRoosterRun() {
 }
 
 // roosterValue is the prize for the next rooster: 5 for the first, +5 per consecutive catch.
+// Doubled during Level 4's Golden Ragtime Spotlight!
 func (g *game) roosterValue() int {
-	return (g.streak + 1) * roosterScoreMult
+	v := (g.streak + 1) * roosterScoreMult
+	if g.isRagtimeSpotlight() {
+		v *= 2
+	}
+	return v
 }
 
 func (g *game) updateCoin() {
@@ -847,6 +947,15 @@ func (g *game) updateCoin() {
 				}
 				// Spawn orbs immediately on flip so one is ready right away.
 				g.spawnPowerOrb()
+				// Fairness guard: ensure the Giant 2.25x Bottom Goat starts safely ahead offscreen.
+				if g.hater.x < 1150 {
+					g.hater.x = 1380
+				}
+				g.hater.y = 637
+				g.hater.vy = 0
+				g.goatMode = goatNormal
+				g.goatTimer = 0
+				g.goatTriggered = false
 				g.events = append(g.events, "rooster_tinkle_in")
 				g.syncClassicMode()
 			} else if g.classicMinTicks <= 0 {
@@ -875,16 +984,52 @@ func (g *game) updateCoin() {
 	}
 }
 
+func (g *game) donkOutOfClassic() {
+	g.classicFlip = false
+	g.classicMinTicks = 0
+	g.swirlIntensity = 0
+	g.pw.ticks = 0
+	g.pw.gotFlash = 0
+	g.pw.orb.active = false
+	g.pw.extraOrbs = nil
+	g.extraGoats = g.extraGoats[:0]
+	g.goatScale = math.Min(1.85, g.goatScale+0.16)
+	g.hater = newHater(g.factor)
+	g.hater.x = g.fairGoatX(1600+g.goatSpeed()*g.respawnDelaySec(), -1)
+	g.goatMode = goatNormal
+	g.goatTimer = 0
+	g.goatTriggered = false
+	g.pinkie.vy = -420
+	g.shakeTicks = 18
+	g.donkBannerTicks = 110
+	g.events = append(g.events, "classic_bong", "swirl_fadeout", "rooster_tinkle_out")
+	debugLog("L7", "donkOutOfClassic scale=%.2f haterX=%.0f", g.goatScale, g.hater.x)
+	g.syncClassicMode()
+}
+
 func (g *game) checkHaterCollision() {
 	px, py := g.pinkiePos()
 	sc := g.goatScale
 	if sc <= 0 {
 		sc = 1
 	}
+	if g.isFinalLevel() && g.classicFlip {
+		sc = math.Max(sc, 2.25)
+		hb := hitbox{w: goatBox.w * sc * 0.82, h: goatBox.h * sc * 0.82}
+		hy := g.hater.y - 36*(sc-1)
+		if intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
+			g.donkOutOfClassic()
+		}
+		return
+	}
 	hb := hitbox{w: goatBox.w * sc, h: goatBox.h * sc}
 	// Goat scales upward from its hooves at y+36, so its center rises slightly when larger.
 	hy := g.hater.y - 36*(sc-1)
 	if !intersectsAABB(g.hater.x, hy, hb, px, py, donkeyBox) {
+		return
+	}
+	if g.curLv() == 6 && g.theme.bigAirActive {
+		g.defeatGoatWithKind(-1, powerFreeze)
 		return
 	}
 	if g.powerActive() {
@@ -901,4 +1046,5 @@ func (g *game) takeHit() {
 	g.phaseTimer = transitionTick
 	g.shakeTicks = 16
 	g.events = append(g.events, "hit")
+	debugLog("HIT", "lv=%d lives=%d factor=%d score=%d", g.level, g.lives, g.factor, g.score)
 }

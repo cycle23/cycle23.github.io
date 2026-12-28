@@ -11,7 +11,7 @@ import (
 	"modern-donkey/chamber"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/fonts/*.ttf assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/pieces/*.png assets/props/*.png assets/fonts/*.ttf assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
 var embeddedAssets embed.FS
 
 // levelLayerFileID maps logical level index (0..6, with Original as final Level 7)
@@ -48,14 +48,10 @@ type levelTheme struct {
 }
 
 type levelLayerSet struct {
-	clouds  *ebiten.Image
-	far     *ebiten.Image
-	midFar  *ebiten.Image
-	mid     *ebiten.Image
-	midNear *ebiten.Image
-	near    [2]*ebiten.Image
-	path    [2]*ebiten.Image
-	props   map[string]*ebiten.Image
+	clouds *ebiten.Image
+	pieces [8]*ebiten.Image // isolated scenic cutouts p01..p08 at natural 1.0x aspect
+	path   [2]*ebiten.Image
+	props  map[string]*ebiten.Image
 }
 
 type gameAssets struct {
@@ -66,6 +62,9 @@ type gameAssets struct {
 	smoothDonkeyDash *ebiten.Image
 	smoothDonkeyJump *ebiten.Image
 	smoothDonkeyOops *ebiten.Image
+	donkeyMeditate   *ebiten.Image
+	donkeySkiDash    *ebiten.Image
+	donkeySkiJump    *ebiten.Image
 	packIdx          int
 	levelIdx         int
 	clouds           *ebiten.Image
@@ -77,6 +76,7 @@ type gameAssets struct {
 	pinkieJump       *ebiten.Image
 	pinkieOops       *ebiten.Image
 	scoreboard       *ebiten.Image
+	pwPiano          *ebiten.Image
 	l8Sky            *ebiten.Image
 	l8Far            *ebiten.Image
 	l8Mid            *ebiten.Image
@@ -133,16 +133,13 @@ func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
 			props[key] = img
 		}
 	}
+	var pieces [8]*ebiten.Image
+	for i := 0; i < 8; i++ {
+		pieces[i] = loadEmbeddedPNG(fmt.Sprintf("assets/pieces/l%d_p%02d.png", n, i+1))
+	}
 	ls := &levelLayerSet{
-		clouds:  loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L2_clouds.png", n)),
-		far:     loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L3_far.png", n)),
-		midFar:  loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L4_midfar.png", n)),
-		mid:     loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L5_mid.png", n)),
-		midNear: loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L6_midnear.png", n)),
-		near: [2]*ebiten.Image{
-			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L7_near_a.png", n)),
-			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L7_near_b.png", n)),
-		},
+		clouds: loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L2_clouds.png", n)),
+		pieces: pieces,
 		path: [2]*ebiten.Image{
 			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L8_path_a.png", n)),
 			loadEmbeddedPNG(fmt.Sprintf("assets/layers/l%d_L8_path_b.png", n)),
@@ -249,6 +246,31 @@ func (a *gameAssets) jumpFrame(frames int) *ebiten.Image {
 	return sliceFrame(a.pinkieJump, dashFrameW, frames/jumpWaggle)
 }
 
+func (a *gameAssets) meditateFrame(ticks int) *ebiten.Image {
+	if a == nil || a.donkeyMeditate == nil {
+		return nil
+	}
+	fw := a.donkeyMeditate.Bounds().Dy()
+	if fw <= 0 {
+		return a.donkeyMeditate
+	}
+	return sliceFrame(a.donkeyMeditate, fw, ticks/14)
+}
+
+func (a *gameAssets) skiDashFrame(groundOffset float64) *ebiten.Image {
+	if a == nil || a.donkeySkiDash == nil {
+		return a.dashFrame(groundOffset)
+	}
+	return sliceFrame(a.donkeySkiDash, dashFrameW, int(groundOffset/dashStridePx))
+}
+
+func (a *gameAssets) skiJumpFrame(frames int) *ebiten.Image {
+	if a == nil || a.donkeySkiJump == nil {
+		return a.jumpFrame(frames)
+	}
+	return sliceFrame(a.donkeySkiJump, dashFrameW, frames/jumpWaggle)
+}
+
 func (a *gameAssets) haterFrame(frames int) *ebiten.Image {
 	if a == nil || a.hater == nil {
 		return nil
@@ -292,6 +314,10 @@ func loadAssets() *gameAssets {
 	ga := &gameAssets{
 		packIdx:          2, // Default to Smooth (cartoon donkey on L1-L6, smooth original photo donkey on final L7 Original).
 		props:            nil,
+		pwPiano:          loadEmbeddedPNG("assets/pw_piano.png"),
+		donkeyMeditate:   loadEmbeddedPNG("assets/donkey-meditate.png"),
+		donkeySkiDash:    loadEmbeddedPNG("assets/donkey-ski.png"),
+		donkeySkiJump:    loadEmbeddedPNG("assets/donkey-ski-jump.png"),
 		smoothDonkeyDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
 		smoothDonkeyJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
 		smoothDonkeyOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),

@@ -102,6 +102,9 @@ func randomDistinctLetters3() [3]byte {
 }
 
 func (g *game) updateLifeToken() {
+	if g.curLv() < 3 {
+		return
+	}
 	lt := &g.life
 	if lt.burst > 0 {
 		lt.burst--

@@ -94,9 +94,16 @@ type l8SkyTrigger struct {
 type l8Firework struct {
 	x, y, vx, vy, apexY float64
 	clr                 color.RGBA
-	trailX, trailY      [6]float64
+	trailX, trailY      [10]float64
 	trailLen            int
 	burst               bool
+}
+
+type l8FWFlash struct {
+	x, y          float64
+	life, maxLife int
+	maxR          float32
+	clr           color.RGBA
 }
 
 type l8FWSpark struct {
@@ -104,6 +111,9 @@ type l8FWSpark struct {
 	life, maxLife int
 	size          float32
 	clr           color.RGBA
+	ring          int // 0=core, 1=outer chrysanthemum, 2=glitter/crackle
+	subBurst      bool
+	twinklePh     float64
 }
 
 type l8Meteor struct {
@@ -141,6 +151,26 @@ type l8FarMote struct {
 	clr     color.RGBA
 	life    int
 	maxLife int
+}
+
+type l8SkyParticleKind int
+
+const (
+	l8SkyPartAuroraRibbon l8SkyParticleKind = iota
+	l8SkyPartStarStream
+	l8SkyPartAmbientMote
+	l8SkyPartPrismPetal
+)
+
+type l8SkyParticle struct {
+	x, y, vx, vy  float64
+	waveAmp       float64
+	waveFreq      float64
+	phase         float64
+	life, maxLife int
+	size, tailLen float32
+	kind          l8SkyParticleKind
+	clr           color.RGBA
 }
 
 type l8GoatPhase int
@@ -346,6 +376,9 @@ type l8Songbird struct {
 	phase      float64
 	flockID    int
 	flockSize  int
+	forkID     int
+	track      int // 0=single/rejoin, 1=high, 2=low
+	isLow      bool
 	stepIdx    int
 	toneIdx    int
 	octShift   int32
@@ -354,6 +387,8 @@ type l8Songbird struct {
 	spriteName string
 	isObject   bool
 	caught     bool
+	dismissed  bool
+	missed     bool
 }
 
 // l8SoloRelic is a floating musical object that dynamically solos its string voice & adds to OBJECTS trophies.
@@ -525,6 +560,11 @@ type l8GoatActor struct {
 	aimY        float64
 }
 
+const (
+	l8ChorusMagnetTarget   = 12      // 3 full 4-note chorus phrases in a row
+	l8ChorusMagnetDurTicks = 15 * 60 // 15s Rooster & Visual Sky Magnet
+)
+
 type level8State struct {
 	ticks        int
 	totalTicks   int
@@ -565,9 +605,14 @@ type level8State struct {
 	birds         []l8Songbird
 	relics        []l8SoloRelic
 	signs         []l8SignActor
-	nextFlockID   int
-	activeFlockID int
-	flockCaught   int
+	nextFlockID     int
+	activeFlockID   int
+	flockCaught     int
+	chorusModeCycle int
+	nextForkID      int
+	chorusCombo       int
+	chorusMagnetTicks int
+	chorusMagnetFlash int
 	relicCycle    int
 	signCycle     int
 	lanternCycle  int
@@ -604,14 +649,16 @@ type level8State struct {
 	skyTriggers []l8SkyTrigger
 	nextSkyTick int
 	skyCycle    int
-	fireworks   []l8Firework
-	fwSparks    []l8FWSpark
-	auroraTicks int
-	meteorTicks int
+	fireworks        []l8Firework
+	fwSparks         []l8FWSpark
+	fwFlashes        []l8FWFlash
+	auroraTicks      int
+	meteorTicks      int
 	meteors          []l8Meteor
 	skyLanterns      []l8SkyLantern
 	midPlants        []l8MidPlant
 	farMotes         []l8FarMote
+	skyParticles     []l8SkyParticle
 	celebrateTicks   int
 	meteorSoundCount int
 
@@ -635,6 +682,8 @@ type level8State struct {
 	nextRelicTick   int
 	nextSignTick    int
 	nextBarX              float64
+	preIntroTicks         int
+	preIntroVoiced        bool
 	introTicks            int
 	ending                l8EndingState
 	endingTicks           int
@@ -791,16 +840,49 @@ var l8FireworkPalette = []color.RGBA{
 	{244, 152, 168, 255}, // rose-coral
 	{146, 232, 238, 255}, // cyan-teal
 	{208, 184, 250, 255}, // lavender-ivory
+	{122, 236, 178, 255}, // emerald-mint
+	{252, 178, 108, 255}, // electric apricot-gold
 }
 
 func (s *level8State) launchFireworks(count int) {
 	for i := 0; i < count; i++ {
 		clr := l8FireworkPalette[(len(s.fireworks)+i+rand.Intn(len(l8FireworkPalette)))%len(l8FireworkPalette)]
-		x := 260.0 + rand.Float64()*860.0
-		vy := -(340.0 + rand.Float64()*90.0)
-		apex := 118.0 + rand.Float64()*132.0
+		x := 220.0 + rand.Float64()*920.0
+		vy := -(350.0 + rand.Float64()*115.0 + float64(i%3)*22.0)
+		apex := 92.0 + rand.Float64()*148.0
 		s.fireworks = append(s.fireworks, l8Firework{
-			x: x, y: 545.0, vx: (rand.Float64() - 0.5) * 44.0, vy: vy, apexY: apex, clr: clr,
+			x: x, y: 548.0 + float64(i*10), vx: (rand.Float64() - 0.5) * 60.0, vy: vy, apexY: apex, clr: clr,
+		})
+	}
+}
+
+var l8AuroraParticlePalette = []color.RGBA{
+	{72, 224, 194, 255},  // luminous emerald
+	{156, 128, 242, 255}, // silk violet
+	{126, 226, 246, 255}, // aurora cyan
+	{242, 204, 126, 255}, // warm gold
+}
+
+func (s *level8State) spawnAuroraFlowBurst(count int) {
+	for i := 0; i < count; i++ {
+		if len(s.skyParticles) >= 140 {
+			break
+		}
+		clr := l8AuroraParticlePalette[(i+rand.Intn(len(l8AuroraParticlePalette)))%len(l8AuroraParticlePalette)]
+		life := 120 + rand.Intn(100)
+		s.skyParticles = append(s.skyParticles, l8SkyParticle{
+			x:       80.0 + rand.Float64()*(worldW-80.0),
+			y:       66.0 + rand.Float64()*202.0,
+			vx:      -(115.0 + rand.Float64()*110.0),
+			vy:      (rand.Float64() - 0.5) * 16.0,
+			waveAmp: 18.0 + rand.Float64()*18.0,
+			waveFreq: 0.032 + rand.Float64()*0.025,
+			phase:   rand.Float64() * 2 * math.Pi,
+			life:    life, maxLife: life,
+			size:    float32(2.0 + rand.Float64()*2.0),
+			tailLen: float32(28.0 + rand.Float64()*28.0),
+			kind:    l8SkyPartAuroraRibbon,
+			clr:     clr,
 		})
 	}
 }
@@ -885,17 +967,53 @@ func (s *level8State) updateSkySpectacles() (fwBursts int, spawnedMeteor bool) {
 		if fw.y <= fw.apexY || fw.vy >= -40 {
 			fw.burst = true
 			fwBursts++
-			const sparks = 18
-			for j := 0; j < sparks; j++ {
-				ang := float64(j)*2*math.Pi/float64(sparks) + (rand.Float64()-0.5)*0.22
-				spd := 70.0 + rand.Float64()*95.0
-				life := 58 + rand.Intn(34)
-				s.fwSparks = append(s.fwSparks, l8FWSpark{
-					x: fw.x, y: fw.y,
-					vx: math.Cos(ang) * spd, vy: math.Sin(ang)*spd - 18.0,
-					life: life, maxLife: life,
-					size: float32(2.2 + rand.Float64()*2.4), clr: fw.clr,
-				})
+			s.fwFlashes = append(s.fwFlashes, l8FWFlash{
+				x: fw.x, y: fw.y, life: 22, maxLife: 22, maxR: 132, clr: fw.clr,
+			})
+			if len(s.fwSparks) < 560 {
+				compClr := l8FireworkPalette[(rand.Intn(len(l8FireworkPalette)-1)+1)%len(l8FireworkPalette)]
+				if compClr == fw.clr {
+					compClr = color.RGBA{255, 240, 176, 255}
+				}
+				// Ring 0: 12 bright warm-ivory core sparks
+				for j := 0; j < 12; j++ {
+					ang := float64(j)*2*math.Pi/12.0 + (rand.Float64()-0.5)*0.18
+					spd := 55.0 + rand.Float64()*57.0
+					life := 36 + rand.Intn(17)
+					s.fwSparks = append(s.fwSparks, l8FWSpark{
+						x: fw.x, y: fw.y,
+						vx: math.Cos(ang) * spd, vy: math.Sin(ang)*spd - 12.0,
+						life: life, maxLife: life,
+						size: float32(3.4 + rand.Float64()*1.2), clr: color.RGBA{255, 248, 224, 255},
+						ring: 0, twinklePh: rand.Float64() * 2 * math.Pi,
+					})
+				}
+				// Ring 1: 24 grand outer chrysanthemum/willow sparks
+				for j := 0; j < 24; j++ {
+					ang := float64(j)*2*math.Pi/24.0 + (rand.Float64()-0.5)*0.14
+					spd := 145.0 + rand.Float64()*110.0
+					life := 72 + rand.Intn(37)
+					s.fwSparks = append(s.fwSparks, l8FWSpark{
+						x: fw.x, y: fw.y,
+						vx: math.Cos(ang) * spd, vy: math.Sin(ang)*spd - 22.0,
+						life: life, maxLife: life,
+						size: float32(3.2 + rand.Float64()*1.6), clr: fw.clr,
+						ring: 1, twinklePh: rand.Float64() * 2 * math.Pi,
+					})
+				}
+				// Ring 2: 12 complementary twinkling accent sparks (4 trigger secondary crackle sub-bursts)
+				for j := 0; j < 12; j++ {
+					ang := float64(j)*2*math.Pi/12.0 + 0.26 + (rand.Float64()-0.5)*0.20
+					spd := 95.0 + rand.Float64()*85.0
+					life := 64 + rand.Intn(33)
+					s.fwSparks = append(s.fwSparks, l8FWSpark{
+						x: fw.x, y: fw.y,
+						vx: math.Cos(ang) * spd, vy: math.Sin(ang)*spd - 16.0,
+						life: life, maxLife: life,
+						size: float32(2.6 + rand.Float64()*1.4), clr: compClr,
+						ring: 2, subBurst: j%3 == 0, twinklePh: rand.Float64() * 2 * math.Pi,
+					})
+				}
 			}
 			continue
 		}
@@ -904,18 +1022,133 @@ func (s *level8State) updateSkySpectacles() (fwBursts int, spawnedMeteor bool) {
 	s.fireworks = aliveFW
 
 	aliveFS := s.fwSparks[:0]
+	var subSparks []l8FWSpark
 	for i := range s.fwSparks {
 		sp := &s.fwSparks[i]
 		sp.x += sp.vx * stepSec
 		sp.y += sp.vy * stepSec
-		sp.vx *= 0.965
-		sp.vy = sp.vy*0.975 + 135*stepSec
+		sp.vx *= 0.968
+		grav := 125.0
+		if sp.ring == 1 {
+			grav = 148.0
+		}
+		sp.vy = sp.vy*0.976 + grav*stepSec
 		sp.life--
+		if sp.subBurst && sp.life == 24 && len(s.fwSparks)+len(subSparks) < 560 {
+			sp.subBurst = false
+			s.fwFlashes = append(s.fwFlashes, l8FWFlash{
+				x: sp.x, y: sp.y, life: 14, maxLife: 14, maxR: 48, clr: color.RGBA{255, 240, 186, 255},
+			})
+			for k := 0; k < 6; k++ {
+				ang := float64(k)*2*math.Pi/6.0 + rand.Float64()*0.3
+				spd := 48.0 + rand.Float64()*47.0
+				life := 24 + rand.Intn(13)
+				subSparks = append(subSparks, l8FWSpark{
+					x: sp.x, y: sp.y,
+					vx: math.Cos(ang) * spd, vy: math.Sin(ang) * spd,
+					life: life, maxLife: life,
+					size: float32(2.0 + rand.Float64()*1.0), clr: color.RGBA{255, 242, 186, 255},
+					ring: 2, twinklePh: rand.Float64() * 2 * math.Pi,
+				})
+			}
+		}
 		if sp.life > 0 {
 			aliveFS = append(aliveFS, *sp)
 		}
 	}
-	s.fwSparks = aliveFS
+	s.fwSparks = append(aliveFS, subSparks...)
+
+	aliveFl := s.fwFlashes[:0]
+	for i := range s.fwFlashes {
+		fl := &s.fwFlashes[i]
+		fl.life--
+		if fl.life > 0 {
+			aliveFl = append(aliveFl, *fl)
+		}
+	}
+	s.fwFlashes = aliveFl
+
+	// Stream flowing sky particles driven by aurora, meteors, space-rock modifiers, and gentle baseline motes.
+	auroraLive := s.auroraTicks > 0 || (s.modKind == l8ModTremolo && s.modTicks > 0)
+	if auroraLive && s.ticks%2 == 0 && len(s.skyParticles) < 140 {
+		clr := l8AuroraParticlePalette[rand.Intn(len(l8AuroraParticlePalette))]
+		life := 130 + rand.Intn(90)
+		s.skyParticles = append(s.skyParticles, l8SkyParticle{
+			x: worldW + 24, y: 66.0 + rand.Float64()*202.0,
+			vx: -(115.0 + rand.Float64()*110.0), vy: (rand.Float64() - 0.5) * 14.0,
+			waveAmp: 18.0 + rand.Float64()*18.0, waveFreq: 0.030 + rand.Float64()*0.025,
+			phase: rand.Float64() * 2 * math.Pi, life: life, maxLife: life,
+			size: float32(2.0 + rand.Float64()*2.0), tailLen: float32(28.0 + rand.Float64()*28.0),
+			kind: l8SkyPartAuroraRibbon, clr: clr,
+		})
+	}
+	starLive := s.meteorTicks > 0 || (s.modKind == l8ModShimmer && s.modTicks > 0)
+	if starLive && s.ticks%3 == 0 && len(s.skyParticles) < 140 {
+		clr := color.RGBA{204, 238, 252, 255}
+		if rand.Intn(3) == 0 {
+			clr = color.RGBA{252, 236, 194, 255}
+		}
+		life := 95 + rand.Intn(65)
+		s.skyParticles = append(s.skyParticles, l8SkyParticle{
+			x: worldW + 24, y: 40.0 + rand.Float64()*280.0,
+			vx: -(175.0 + rand.Float64()*120.0), vy: 16.0 + rand.Float64()*36.0,
+			waveAmp: 6.0 + rand.Float64()*8.0, waveFreq: 0.04,
+			phase: rand.Float64() * 2 * math.Pi, life: life, maxLife: life,
+			size: float32(1.8 + rand.Float64()*1.6), tailLen: float32(22.0 + rand.Float64()*24.0),
+			kind: l8SkyPartStarStream, clr: clr,
+		})
+	}
+	if s.modTicks > 0 && s.ticks%4 == 0 && len(s.skyParticles) < 140 {
+		var clr color.RGBA
+		kind := l8SkyPartPrismPetal
+		switch s.modKind {
+		case l8ModEcho:
+			clr = color.RGBA{164, 196, 246, 255}
+			kind = l8SkyPartAmbientMote
+		case l8ModHorizon:
+			clr = color.RGBA{244, 196, 148, 255}
+		case l8ModKeyShift:
+			clr = color.RGBA{226, 148, 196, 255}
+		case l8ModHarpRiver:
+			clr = color.RGBA{112, 224, 198, 255}
+		default:
+			kind = -1
+		}
+		if kind >= 0 {
+			life := 140 + rand.Intn(80)
+			s.skyParticles = append(s.skyParticles, l8SkyParticle{
+				x: worldW + 20, y: 78.0 + rand.Float64()*310.0,
+				vx: -(68.0 + rand.Float64()*62.0), vy: (rand.Float64() - 0.5) * 18.0,
+				waveAmp: 12.0 + rand.Float64()*14.0, waveFreq: 0.028 + rand.Float64()*0.02,
+				phase: rand.Float64() * 2 * math.Pi, life: life, maxLife: life,
+				size: float32(2.2 + rand.Float64()*2.0), tailLen: 14,
+				kind: kind, clr: clr,
+			})
+		}
+	}
+	if s.ticks%14 == 0 && len(s.skyParticles) < 140 {
+		life := 200 + rand.Intn(100)
+		s.skyParticles = append(s.skyParticles, l8SkyParticle{
+			x: worldW + 16, y: 70.0 + rand.Float64()*300.0,
+			vx: -(48.0 + rand.Float64()*36.0), vy: (rand.Float64() - 0.5) * 10.0,
+			waveAmp: 9.0 + rand.Float64()*9.0, waveFreq: 0.022 + rand.Float64()*0.015,
+			phase: rand.Float64() * 2 * math.Pi, life: life, maxLife: life,
+			size: float32(1.8 + rand.Float64()*1.4), tailLen: 10,
+			kind: l8SkyPartAmbientMote, clr: color.RGBA{252, 236, 196, 255},
+		})
+	}
+	aliveSP := s.skyParticles[:0]
+	for i := range s.skyParticles {
+		p := &s.skyParticles[i]
+		p.phase += p.waveFreq
+		p.x += p.vx * stepSec
+		p.y += (p.vy + math.Cos(p.phase)*p.waveAmp) * stepSec
+		p.life--
+		if p.life > 0 && p.x > -90 {
+			aliveSP = append(aliveSP, *p)
+		}
+	}
+	s.skyParticles = aliveSP
 
 	if s.auroraTicks > 0 {
 		s.auroraTicks--
@@ -1016,6 +1249,7 @@ func (g *game) catchSkyTrigger(st *l8SkyTrigger) {
 	case l8SkyAurora:
 		s.auroraTicks = 9 * 60
 		s.spawnFarMotes(14, color.RGBA{124, 232, 208, 255})
+		s.spawnAuroraFlowBurst(28)
 		s.queueFlourish(0, chamber.InstViola, pitchInRange(chd.Tones[0]+sh, 55, 69), 60, 64, true, l8SlotCello)
 		s.queueFlourish(14, chamber.InstViolin, pitchInRange(chd.Tones[1]+sh, 64, 78), 64, 64, true, l8SlotViolin)
 		s.queueFlourish(28, chamber.InstViolin, pitchInRange(chd.Tones[2]+sh, 67, 81), 66, 68, true, l8SlotViolin)
@@ -1195,7 +1429,11 @@ func (s *level8State) transposeQueuedNotes(delta int32) {
 			m = chInfo.MaxMidi
 		}
 		b.midi = m
-		b.y = midiToStaffY(m)
+		if b.isLow {
+			b.y = lowChorusVisualY(m, 0)
+		} else {
+			b.y = midiToStaffY(m)
+		}
 	}
 }
 
@@ -1824,6 +2062,78 @@ func pickChorusHarmonyMidi(chd chamber.Chord, shift, melodyMidi int32) int32 {
 	return best
 }
 
+// pickChorusLowHarmonyMidi selects a consonant triad tone in the lower Choir register
+// (A2..A3, clamped to InstChoir.MinMidi..MaxMidi) preferring warm 3rds/6ths/5ths below melodyMidi.
+func pickChorusLowHarmonyMidi(chd chamber.Chord, shift, melodyMidi int32) int32 {
+	info := chamber.Catalog[chamber.InstChoir]
+	lo, hi := int32(45), int32(57)
+	if lo < info.MinMidi {
+		lo = info.MinMidi
+	}
+	if hi > info.MaxMidi {
+		hi = info.MaxMidi
+	}
+	best := pitchInRange(chd.Tones[0]+shift-12, lo, hi)
+	bestScore := -999
+	for m := lo; m <= hi; m++ {
+		pc := ((m % 12) + 12) % 12
+		isTriad := false
+		for t := 0; t < 3; t++ {
+			if pc == (((chd.Tones[t] + shift) % 12) + 12) % 12 {
+				isTriad = true
+				break
+			}
+		}
+		if !isTriad {
+			continue
+		}
+		diff := melodyMidi - m
+		ad := diff
+		if ad < 0 {
+			ad = -ad
+		}
+		mod := ad % 12
+		if mod == 1 || mod == 11 {
+			continue
+		}
+		score := 0
+		switch mod {
+		case 3, 4:
+			score = 100
+		case 8, 9:
+			score = 92
+		case 5, 7:
+			score = 78
+		case 0:
+			score = 52
+		default:
+			score = 32
+		}
+		if m >= 48 && m <= 55 {
+			score += 10
+		}
+		if score > bestScore {
+			bestScore = score
+			best = m
+		}
+	}
+	return best
+}
+
+// lowChorusVisualY places lower chorus targets in a clear lower corridor below high chorus notes.
+func lowChorusVisualY(lowMidi int32, highY float64) float64 {
+	y := midiToStaffY(lowMidi)
+	if y < 368 {
+		y = 368
+	} else if y > 486 {
+		y = 486
+	}
+	if highY > 0 && y-highY < 175 {
+		y = math.Min(488, highY+180)
+	}
+	return y
+}
+
 func measureMelodySteps(mv, barInSec int, style l8MeasureStyle) []l8MelodyStep {
 	switch style {
 	case l8StyleRising:
@@ -1898,24 +2208,98 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 	}
 	s.nextFlockID++
 	fid := s.nextFlockID
+	mode := s.chorusModeCycle % 6
+	s.chorusModeCycle++
+	// Pattern of 6: 0=High single, 1=Dual Fork, 2=Low single, 3=Dual Fork, 4=Dual Fork, 5=Low single.
+	isDual := (mode == 1 || mode == 3 || mode == 4) && len(steps) >= 2
+	isLowOnly := mode == 2 || mode == 5
+	sprite, isObj := s.pickChorusSprite(fid)
+	if isDual {
+		s.nextForkID++
+		fkID := s.nextForkID
+		if !s.walkChorusShown {
+			s.walkChorusShown = true
+			s.setBanner("CHORUS FORK! Pick High or Low — 3 full phrases (12) unlocks Rooster & Sky Magnet!")
+		}
+		for i, st := range steps {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			vm := pitchInRange(pc, 62, 79)
+			if st.octShift > 0 && vm+12 <= 81 {
+				vm += 12
+			}
+			if i == len(steps)-1 {
+				// Shared mid-register rejoin note where High & Low branches converge cleanly.
+				jm := pitchInRange(pc, 58, 67)
+				jy := midiToStaffY(jm)
+				if jy < 265 {
+					jy = 265
+				} else if jy > 335 {
+					jy = 335
+				}
+				s.birds = append(s.birds, l8Songbird{
+					x: bx + l8BarPx*st.beat, y: jy, vx: s.scrollVX,
+					phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+					forkID: fkID, track: 0, isLow: false, stepIdx: i,
+					toneIdx: st.toneIdx, octShift: st.octShift, midi: jm, durTicks: st.durTicks + 18,
+					spriteName: sprite, isObject: isObj,
+				})
+				continue
+			}
+			hm := pickChorusHarmonyMidi(chd, shift, vm)
+			hy := midiToStaffY(hm)
+			if hy > 255 {
+				hy = 255
+			}
+			lm := pickChorusLowHarmonyMidi(chd, shift, vm)
+			ly := lowChorusVisualY(lm, hy)
+			// Track 1: High Chorus
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: hy, vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: fkID, track: 1, isLow: false, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+			// Track 2: Low Chorus
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: ly, vx: s.scrollVX,
+				phase: float64(i)*0.75 + 1.1, flockID: fid, flockSize: len(steps),
+				forkID: fkID, track: 2, isLow: true, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		}
+		return
+	}
 	if !s.walkChorusShown {
 		s.walkChorusShown = true
 		s.setBanner("CHORUS ENTERING! Fly through glowing props to sing vocal harmony")
 	}
-	sprite, isObj := s.pickChorusSprite(fid)
 	for i, st := range steps {
 		pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
 		vm := pitchInRange(pc, 62, 79)
 		if st.octShift > 0 && vm+12 <= 81 {
 			vm += 12
 		}
-		hm := pickChorusHarmonyMidi(chd, shift, vm)
-		s.birds = append(s.birds, l8Songbird{
-			x: bx + l8BarPx*st.beat, y: midiToStaffY(hm), vx: s.scrollVX,
-			phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps), stepIdx: i,
-			toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
-			spriteName: sprite, isObject: isObj,
-		})
+		if isLowOnly {
+			lm := pickChorusLowHarmonyMidi(chd, shift, vm)
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: lowChorusVisualY(lm, 0), vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: 0, track: 0, isLow: true, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		} else {
+			hm := pickChorusHarmonyMidi(chd, shift, vm)
+			s.birds = append(s.birds, l8Songbird{
+				x: bx + l8BarPx*st.beat, y: midiToStaffY(hm), vx: s.scrollVX,
+				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
+				forkID: 0, track: 0, isLow: false, stepIdx: i,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				spriteName: sprite, isObject: isObj,
+			})
+		}
 	}
 }
 
@@ -2164,11 +2548,26 @@ func (s *level8State) spawnMovementBar() {
 
 func (g *game) catchSongbird(b *l8Songbird) {
 	s := g.l8
-	if s == nil || b == nil || b.caught {
+	if s == nil || b == nil || b.caught || b.dismissed {
 		return
 	}
 	b.caught = true
 	by := b.y + math.Sin(b.phase)*5
+	// Lock out the opposite branch of a Dual High/Low Chorus Fork while keeping the shared rejoin active.
+	if b.forkID > 0 && b.track != 0 {
+		for i := range s.birds {
+			ob := &s.birds[i]
+			if !ob.caught && ob.forkID == b.forkID && ob.track != 0 && ob.track != b.track {
+				ob.caught = true
+				ob.dismissed = true
+				dissolveClr := color.RGBA{128, 224, 212, 255}
+				if ob.isLow {
+					dissolveClr = color.RGBA{244, 174, 108, 255}
+				}
+				s.emitSparkles(ob.x, ob.y+math.Sin(ob.phase)*5, 4, dissolveClr)
+			}
+		}
+	}
 	s.jumpStrain = 0
 	s.discord = math.Max(0, s.discord-0.15)
 	s.choirSurgeTicks = 72
@@ -2181,6 +2580,7 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		}
 	}
 	g.score += 40
+	s.chorusCombo++
 	if b.flockID != s.activeFlockID {
 		s.activeFlockID = b.flockID
 		s.flockCaught = 1
@@ -2234,6 +2634,29 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		phraseTarget = 4
 	}
 	teal := color.RGBA{128, 224, 212, 255}
+	if b.isLow {
+		teal = color.RGBA{246, 178, 114, 255}
+	}
+	earnedMagnet := s.chorusCombo > 0 && s.chorusCombo%l8ChorusMagnetTarget == 0
+	modCombo := s.chorusCombo % l8ChorusMagnetTarget
+	if earnedMagnet {
+		s.chorusMagnetTicks = l8ChorusMagnetDurTicks
+		s.chorusMagnetFlash = 34
+		if g.sound != nil {
+			g.sound.playEvents([]string{"l8_shield_up"}, 8)
+		}
+		magClr := color.RGBA{152, 240, 216, 255}
+		s.rings = append(s.rings, l8ImpactRing{x: l8PlayheadX, y: l8DonkeyBaseY + s.donkeyY, maxR: 132, life: 32, maxLife: 32, clr: magClr})
+		s.emitSparkles(l8PlayheadX, l8DonkeyBaseY+s.donkeyY, 16, color.RGBA{252, 224, 134, 255})
+		s.emitImpact(b.x, by, "CHORUS MAGNET! (12x)", magClr, magClr)
+		s.setBanner("3-PHRASE COMBO! Rooster & Visual Sky Magnet active!")
+	} else if modCombo == 4 || modCombo == 8 {
+		phNum := modCombo / 4
+		ringClr := color.RGBA{136, 232, 214, 255}
+		s.rings = append(s.rings, l8ImpactRing{x: l8PlayheadX, y: l8DonkeyBaseY + s.donkeyY, maxR: 102, life: 26, maxLife: 26, clr: ringClr})
+		s.emitSparkles(l8PlayheadX, l8DonkeyBaseY+s.donkeyY, 8, color.RGBA{252, 224, 134, 255})
+		s.emitImpact(b.x, by, fmt.Sprintf("PHRASE COMBO %d/3!", phNum), ringClr, ringClr)
+	}
 	if streak >= phraseTarget {
 		g.score += 100
 		g.run.l8Songbirds++
@@ -2243,9 +2666,11 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		if g.sound != nil {
 			g.sound.playEvents([]string{"l8_fw_launch"}, 8)
 		}
-		s.emitImpact(b.x, by, "CHORUS PHRASE!", teal, teal)
-		s.setBanner("CHORUS PHRASE! Clean vocal harmony!")
-	} else {
+		if !earnedMagnet && modCombo != 4 && modCombo != 8 {
+			s.emitImpact(b.x, by, "CHORUS PHRASE!", teal, teal)
+			s.setBanner("CHORUS PHRASE! Clean vocal harmony!")
+		}
+	} else if !earnedMagnet && modCombo != 4 && modCombo != 8 {
 		s.emitImpact(b.x, by, fmt.Sprintf("CHORUS +%d", streak), teal, teal)
 	}
 }
@@ -2526,6 +2951,8 @@ func (g *game) enterLevel8() {
 	g.startL8Audio(l8LiveBaseGain)
 	g.level = 8
 	g.l8 = newLevel8State(g.controls().isMobile())
+	g.l8.preIntroTicks = 195
+	g.l8.preIntroVoiced = false
 	g.l8.introTicks = l8IntroDurTicks
 	g.l8.banner = ""
 	g.l8.bannerTick = 0
@@ -2947,6 +3374,12 @@ func (g *game) updateLevel8() {
 	if s.goatHitFlash > 0 {
 		s.goatHitFlash--
 	}
+	if s.chorusMagnetTicks > 0 {
+		s.chorusMagnetTicks--
+	}
+	if s.chorusMagnetFlash > 0 {
+		s.chorusMagnetFlash--
+	}
 	for i := range s.goats {
 		if s.goats[i].recoilTicks > 0 {
 			s.goats[i].recoilTicks--
@@ -3003,6 +3436,24 @@ func (g *game) updateLevel8() {
 	}
 
 	if g.handleLevel8Input() {
+		return
+	}
+
+	if s.preIntroTicks > 0 {
+		if !s.preIntroVoiced {
+			s.preIntroVoiced = true
+			g.events = append(g.events, "level_announce")
+			if g.sound != nil {
+				g.sound.playEvents([]string{"level_announce"}, 8)
+			}
+		}
+		s.donkeyY = 0
+		s.donkeyVY = 0
+		if s.preIntroTicks > 1 {
+			s.preIntroTicks--
+		} else if !g.sound.anyVOPlaying() {
+			s.preIntroTicks = 0
+		}
 		return
 	}
 
@@ -3774,16 +4225,31 @@ func (g *game) updateLevel8() {
 	}
 	s.goats = aliveG
 
-	aliveB := s.birds[:0]
+	// Two-pass songbird update so rival-branch fork dismissals never trigger false misses.
 	for i := range s.birds {
 		b := &s.birds[i]
 		b.phase += 0.08
 		b.x += s.scrollVX * stepSec
+		if b.caught || b.dismissed {
+			continue
+		}
 		by := b.y + math.Sin(b.phase)*5
-		if !b.caught && math.Abs(b.x-l8PlayheadX) < 62 && math.Abs(by-donkeyScreenY) < 88 {
+		yLim := 88.0
+		if b.forkID > 0 && b.track != 0 {
+			yLim = 76.0
+		}
+		if math.Abs(b.x-l8PlayheadX) < 62 && math.Abs(by-donkeyScreenY) < yLim {
 			g.catchSongbird(b)
 		}
-		if !b.caught && b.x > -80 {
+	}
+	aliveB := s.birds[:0]
+	for i := range s.birds {
+		b := &s.birds[i]
+		if !b.caught && !b.dismissed && !b.missed && b.x < l8PlayheadX-66 {
+			b.missed = true
+			s.chorusCombo = 0
+		}
+		if !b.caught && !b.dismissed && b.x > -80 {
 			aliveB = append(aliveB, *b)
 		}
 	}
@@ -3842,12 +4308,26 @@ func (g *game) updateLevel8() {
 	}
 	s.lanterns = aliveL
 
+	const magPullStep = 640.0 * stepSec
+	pullTowardDonkey := func(x, y, maxStep float64) (float64, float64) {
+		dx, dy := l8PlayheadX-x, donkeyScreenY-y
+		dist := math.Hypot(dx, dy)
+		if dist <= 0.001 || dist <= maxStep {
+			return l8PlayheadX, donkeyScreenY
+		}
+		return x + dx/dist*maxStep, y + dy/dist*maxStep
+	}
 	aliveRoost := s.roosters[:0]
 	for i := range s.roosters {
 		r := &s.roosters[i]
 		r.phase += 0.08
 		r.x += r.vx * stepSec
 		ry := r.y + math.Sin(r.phase)*28
+		if s.chorusMagnetTicks > 0 && !r.caught && r.x > l8PlayheadX-50 && r.x < worldW+40 {
+			r.x, r.y = pullTowardDonkey(r.x, r.y, magPullStep)
+			r.phase *= 0.82
+			ry = r.y
+		}
 		if !r.caught && math.Abs(r.x-l8PlayheadX) < 72 && math.Abs(ry-donkeyScreenY) < 98 {
 			r.caught = true
 			g.advanceMovement(r.x, ry)
@@ -3881,6 +4361,11 @@ func (g *game) updateLevel8() {
 		st.phase += 0.08
 		st.x += st.vx * stepSec
 		sy := st.y + math.Sin(st.phase)*18
+		if s.chorusMagnetTicks > 0 && !st.caught && st.x > l8PlayheadX-50 && st.x < worldW+40 {
+			st.x, st.y = pullTowardDonkey(st.x, st.y, magPullStep)
+			st.phase *= 0.82
+			sy = st.y
+		}
 		if !st.caught && math.Abs(st.x-l8PlayheadX) < 56 && math.Abs(sy-donkeyScreenY) < 62 {
 			g.catchSkyTrigger(st)
 		}
@@ -3914,7 +4399,13 @@ func (g *game) updateLevel8() {
 			e.ampY = 92
 		}
 		e.phase += e.phaseSpeed
-		if e.zipsLeft > 0 && e.x > l8PlayheadX+165 {
+		if s.chorusMagnetTicks > 0 && !e.caught && e.x > l8PlayheadX-50 && e.x < worldW+40 {
+			e.x, e.y = pullTowardDonkey(e.x, e.y, magPullStep)
+			e.baseY = e.y
+			e.zipsLeft = 0
+			e.burstTicks = 0
+		} else {
+			if e.zipsLeft > 0 && e.x > l8PlayheadX+165 {
 			e.zipTimer--
 			if e.zipTimer <= 0 {
 				e.zipsLeft--
@@ -3952,6 +4443,7 @@ func (g *game) updateLevel8() {
 			e.y = targetY
 		} else {
 			e.y += (targetY - e.y) * 0.28
+		}
 		}
 		// Shift true comet ribbon trail buffer
 		if e.trailLen < len(e.trailX) {

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
+	"io"
+	"math"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +18,12 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/music_ragtime.ogg",
 		"assets/audio/music_fiddle_hybrid.ogg",
 		"assets/audio/music_polka.ogg",
+		"assets/audio/pw_yodel_get.ogg",
+		"assets/audio/pw_yodel_hit.ogg",
+		"assets/audio/pw_piano_crash.ogg",
+		"assets/audio/pw_fiddle_shock.ogg",
+		"assets/audio/lvlvo/l6_clear.ogg",
+		"assets/audio/lvlvo/l7_clear.ogg",
 		"assets/audio/hoof.ogg",
 		"assets/audio/coin.ogg",
 		"assets/audio/jump.ogg",
@@ -294,5 +304,206 @@ func TestVolumeControlClamp(t *testing.T) {
 	}
 	if ga.masterVolume() != 1.0 {
 		t.Fatalf("expected clamp at 1.0, got %v", ga.masterVolume())
+	}
+}
+
+func TestTrophyAudioRateLogarithmic(t *testing.T) {
+	if r := trophyAudioRate(1.0); r != 1.0 {
+		t.Fatalf("1x expected 1.0, got %v", r)
+	}
+	if r := trophyAudioRate(0.5); r != 1.0 {
+		t.Fatalf("0.5x expected 1.0, got %v", r)
+	}
+	if r := trophyAudioRate(5.0); math.Abs(r-(1.0+math.Log10(5.0))) > 1e-6 {
+		t.Fatalf("5x expected %.4f, got %.4f", 1.0+math.Log10(5.0), r)
+	}
+	if r := trophyAudioRate(10.0); math.Abs(r-2.0) > 1e-6 {
+		t.Fatalf("10x expected 2.0, got %v", r)
+	}
+	if r := trophyAudioRate(20.0); r != 2.0 {
+		t.Fatalf("20x expected clamp at 2.0, got %v", r)
+	}
+}
+
+func TestTrophyVoiceRateAndFiveStageZoom(t *testing.T) {
+	if r := trophyVoiceRate(1.0); r != 1.0 {
+		t.Fatalf("expected trophyVoiceRate(1)=1.0, got %.4f", r)
+	}
+	if r := trophyVoiceRate(5.0); math.Abs(r-(1.0+math.Log10(5.0))) > 1e-6 {
+		t.Fatalf("expected trophyVoiceRate(5)~1.699, got %.4f", r)
+	}
+	if r := trophyVoiceRate(10.0); math.Abs(r-2.0) > 1e-6 {
+		t.Fatalf("expected trophyVoiceRate(10)=2.0, got %.4f", r)
+	}
+	if r := trophyVoiceRate(25.0); r <= 2.0 || r >= 5.0 {
+		t.Fatalf("expected 2.0 < trophyVoiceRate(25) < 5.0, got %.4f", r)
+	}
+	if r := trophyVoiceRate(50.0); math.Abs(r-5.0) > 1e-6 {
+		t.Fatalf("expected trophyVoiceRate(50)=5.0, got %.4f", r)
+	}
+	if r := trophyVoiceRate(100.0); r != 5.0 {
+		t.Fatalf("expected trophyVoiceRate(100)=5.0, got %.4f", r)
+	}
+	pcm := make([]byte, 4000*4)
+	st := newVarSpeedPCMStream(pcm, 5.0, false)
+	out := make([]byte, 800*4)
+	n, err := st.Read(out)
+	if err != nil && n == 0 {
+		t.Fatalf("expected 5x varSpeedPCMStream to emit samples, n=%d err=%v", n, err)
+	}
+	g := newGame()
+	g.trophyToggleSpeed = 1.0
+	want := []float64{5, 10, 25, 50, 1}
+	for _, w := range want {
+		g.cycleTrophySpeed()
+		if g.trophyToggleSpeed != w {
+			t.Fatalf("cycleTrophySpeed got %.0f, want %.0f", g.trophyToggleSpeed, w)
+		}
+	}
+}
+
+func TestVarSpeedPCMStream(t *testing.T) {
+	pcm := make([]byte, 1000*4)
+	for i := 0; i < 1000; i++ {
+		v := int16(math.Sin(2*math.Pi*float64(i)/40.0) * 16000)
+		binary.LittleEndian.PutUint16(pcm[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(pcm[i*4+2:], uint16(v))
+	}
+	loop := newVarSpeedPCMStream(pcm, 1.0, true)
+	buf := make([]byte, 200*4)
+	for _, rate := range []float64{1.0, 1.7, 2.0} {
+		loop.SetTargetRate(rate)
+		n, err := loop.Read(buf)
+		if err != nil || n != len(buf) {
+			t.Fatalf("loop read rate=%v: n=%d err=%v", rate, n, err)
+		}
+		var nonZero int
+		for i := 0; i < n; i += 4 {
+			if int16(binary.LittleEndian.Uint16(buf[i:])) != 0 {
+				nonZero++
+			}
+		}
+		if nonZero == 0 {
+			t.Fatalf("loop read rate=%v produced silence", rate)
+		}
+	}
+	if pos, err := loop.Seek(0, io.SeekStart); err != nil || pos != 0 {
+		t.Fatalf("Seek(0) failed: pos=%d err=%v", pos, err)
+	}
+	one := newVarSpeedPCMStream(pcm, 2.0, false)
+	total := 0
+	for {
+		n, err := one.Read(buf)
+		total += n
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("one-shot unexpected err: %v", err)
+		}
+	}
+	if total == 0 || total >= len(pcm) {
+		t.Fatalf("one-shot 2x expected 0 < total < %d, got %d", len(pcm), total)
+	}
+}
+
+func TestPowerUpSFXNonEmpty(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pcm  []byte
+	}{
+		{"lasso_bullwhip", buildLassoSFX()},
+		{"laser_exaggerated", buildExaggeratedLaserSFX()},
+		{"hay_shield", buildHayBaleBounceSFX()},
+		{"ice_freeze", buildIceFreezeSFX()},
+		{"l8_shield_up", buildL8ShieldUpSFX()},
+		{"l8_shield_deflect", buildL8ShieldDeflectSFX()},
+		{"l4_rag_spring", buildL4RagSpringSFX()},
+		{"l5_zen_bowl", buildL5ZenBowlSFX()},
+		{"l6_ski_launch", buildL6SkiLaunchSFX()},
+		{"l6_cliff_fall", buildL6CliffFallSFX()},
+	} {
+		if len(tc.pcm) < sampleRate {
+			t.Fatalf("%s unexpectedly short: %d bytes", tc.name, len(tc.pcm))
+		}
+		var peak float64
+		for i := 0; i+4 <= len(tc.pcm); i += 4 {
+			s := math.Abs(float64(int16(binary.LittleEndian.Uint16(tc.pcm[i:])))) / 32768.0
+			if s > peak {
+				peak = s
+			}
+		}
+		if peak < 0.50 {
+			t.Fatalf("%s peak too low: %.3f", tc.name, peak)
+		}
+	}
+}
+
+func TestAllTrophyVOsPresentAndUnclipped(t *testing.T) {
+	check := func(key string) {
+		path := "assets/audio/trophyvo/" + key + ".ogg"
+		pcm := loadVorbisBytes(path)
+		if len(pcm) == 0 {
+			t.Fatalf("missing or unreadable trophy VO: %s", path)
+		}
+		frames := len(pcm) / 4
+		dur := float64(frames) / float64(sampleRate)
+		if dur < 0.35 {
+			t.Fatalf("%s too short: %.3fs", key, dur)
+		}
+		var peak float64
+		for i := 0; i < frames; i++ {
+			s := math.Abs(float64(int16(binary.LittleEndian.Uint16(pcm[i*4:])))) / 32768.0
+			if s > peak {
+				peak = s
+			}
+		}
+		if peak < 0.05 {
+			t.Fatalf("%s nearly silent: peak=%.4f", key, peak)
+		}
+		head := int(math.Round(0.004 * float64(sampleRate)))
+		if head > frames {
+			head = frames
+		}
+		var sumSq float64
+		for i := 0; i < head; i++ {
+			s := float64(int16(binary.LittleEndian.Uint16(pcm[i*4:]))) / 32768.0
+			sumSq += s * s
+		}
+		ratio := math.Sqrt(sumSq/float64(head)) / peak
+		if ratio >= 0.20 {
+			t.Fatalf("%s clipped onset: first4msRMS/peak=%.3f", key, ratio)
+		}
+	}
+	for k := range stickerDisplayNames {
+		check(k)
+	}
+	for _, pal := range levelPalettes {
+		for _, s := range pal.signs {
+			check(signVoiceKey(s))
+		}
+	}
+	for _, s := range []string{
+		"RISING LIFT", "WALTZ SWAY", "DARK DRAMA", "SPICCATO DANCE",
+		"VELVET ECHO", "KEY SHIFT +5", "PIZZICATO RUSH",
+		"SOLO VIOLIN", "SOLO CELLO", "SOLO BASS",
+		"VIOLIN CELLO DUO", "BASS PIZZ DUO", "VIOLIN PIZZ DUO", "CELLO BASS DUO",
+	} {
+		check(signVoiceKey(s))
+	}
+	for i := 0; i < len(powerDefs); i++ {
+		check(fmt.Sprintf("power_%d", i))
+	}
+	for _, k := range []string{"heart", "rooster", "l8_orb", "l8_symphony"} {
+		check(k)
+	}
+	for _, orphan := range []string{"sign_mountain_goats", "sign_roaring_twenties"} {
+		if f, err := embeddedAssets.Open("assets/audio/trophyvo/" + orphan + ".ogg"); err == nil {
+			_ = f.Close()
+			t.Fatalf("obsolete orphan trophy VO still present: %s", orphan)
+		}
+	}
+	if got := signVoiceKey("DON'T HARSH MY HOP"); !strings.HasPrefix(got, "sign_don_t") {
+		t.Fatalf("unexpected signVoiceKey: %s", got)
 	}
 }

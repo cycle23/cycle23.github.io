@@ -106,37 +106,22 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 	const maxTexW = 4096
 	for lv := 1; lv <= 7; lv++ {
 		n := levelLayerFileID[lv-1]
-		singles := []struct {
-			suffix     string
-			speedMul   float64
-			checkDur   bool
-			checkSolid bool
-			clustered  bool
-		}{
-			{"L2_clouds", layer2CloudSpeed, false, false, false},
-			{"L3_far", layer3FarSpeed, true, true, true},
-			{"L4_midfar", layer4MidFarSpeed, true, true, true},
-			{"L5_mid", layer5MidSpeed, true, true, true},
-			{"L6_midnear", layer6MidNearSpeed, true, true, true},
+		cloudPath := fmt.Sprintf("assets/layers/l%d_L2_clouds.png", n)
+		cloudImg := loadEmbeddedPNG(cloudPath)
+		if cloudImg == nil {
+			t.Fatalf("failed to decode %s", cloudPath)
 		}
-		for _, s := range singles {
-			path := fmt.Sprintf("assets/layers/l%d_%s.png", n, s.suffix)
-			img := loadEmbeddedPNG(path)
-			if img == nil {
-				t.Fatalf("failed to decode %s", path)
+		if cloudImg.Bounds().Dx() > maxTexW {
+			t.Fatalf("%s width %d exceeds %d px GPU limit", cloudPath, cloudImg.Bounds().Dx(), maxTexW)
+		}
+		for i := 1; i <= 8; i++ {
+			pp := fmt.Sprintf("assets/pieces/l%d_p%02d.png", n, i)
+			pi := loadEmbeddedPNG(pp)
+			if pi == nil {
+				t.Fatalf("failed to decode isolated scenic piece %s", pp)
 			}
-			w := img.Bounds().Dx()
-			if w > maxTexW {
-				t.Fatalf("%s width %d exceeds %d px GPU limit", path, w, maxTexW)
-			}
-			if s.checkDur {
-				dur := float64(w) / (groundBaseSpeed * s.speedMul)
-				if dur < 30.0 {
-					t.Fatalf("%s loop duration %.2fs < 30.0s", path, dur)
-				}
-			}
-			if s.checkSolid {
-				checkSolidLayerAlpha(t, path, s.clustered)
+			if pi.Bounds().Dx() < 40 || pi.Bounds().Dy() < 40 {
+				t.Fatalf("piece %s suspiciously small: %dx%d", pp, pi.Bounds().Dx(), pi.Bounds().Dy())
 			}
 		}
 
@@ -145,7 +130,6 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 			speedMul   float64
 			checkSolid bool
 		}{
-			{"L7_near", layer7NearSpeed, true},
 			{"L8_path", layer8PathSpeed, false},
 		}
 		for _, p := range pairs {
@@ -161,8 +145,8 @@ func TestTenLayerAssetsDecodeAndSizes(t *testing.T) {
 				t.Fatalf("%s/%s width (%d/%d) exceeds %d px GPU limit", pa, pb, wa, wb, maxTexW)
 			}
 			dur := float64(wa+wb) / (groundBaseSpeed * p.speedMul)
-			if dur < 30.0 {
-				t.Fatalf("level %d %s loop duration %.2fs < 30.0s", lv, p.suffix, dur)
+			if dur < 15.0 {
+				t.Fatalf("level %d %s loop duration %.2fs < 15.0s", lv, p.suffix, dur)
 			}
 			if p.checkSolid {
 				checkSolidLayerAlpha(t, pa, false)

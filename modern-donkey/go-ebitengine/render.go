@@ -22,6 +22,7 @@ var (
 )
 
 func (g *game) Draw(screen *ebiten.Image) {
+	defer logPanicIfAny("Draw")
 	defer func() {
 		if g.exitConfirm {
 			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 12, 195}, false)
@@ -71,14 +72,46 @@ func (g *game) Draw(screen *ebiten.Image) {
 		}
 		g.introBuf.Clear()
 		g.drawBackground(g.introBuf, 0, 0)
+		g.drawPowerMeter(g.introBuf)
 		g.drawPinkie(g.introBuf, 0, 0)
 		g.drawHud(g.introBuf)
 		g.drawLevel1Intro(screen)
 		g.controls().drawOverlayChrome(g, screen)
 		return
 	}
+	if g.phase == phaseIntro && (g.level == 2 || g.level == 3) {
+		if g.introBuf == nil {
+			g.introBuf = ebiten.NewImage(worldW, worldH)
+		}
+		g.introBuf.Clear()
+		g.drawBackground(g.introBuf, 0, 0)
+		g.drawPinkie(g.introBuf, 0, 0)
+		g.drawHud(g.introBuf)
+		g.drawLevelMiniIntro(screen)
+		g.controls().drawOverlayChrome(g, screen)
+		return
+	}
+	if g.isZenMeditation() {
+		if g.introBuf == nil {
+			g.introBuf = ebiten.NewImage(worldW, worldH)
+		}
+		g.introBuf.Clear()
+		ox, oy := g.shakeOffset()
+		g.drawBackground(g.introBuf, ox, oy)
+		g.drawLevelThemeBack(g.introBuf, ox, oy)
+		g.drawCoin(g.introBuf, ox, oy)
+		g.drawHater(g.introBuf, ox, oy)
+		g.drawExtras(g.introBuf, ox, oy)
+		g.drawLifeToken(g.introBuf, ox, oy)
+		g.drawPowerOrbAndFx(g.introBuf, ox, oy)
+		g.drawHud(g.introBuf)
+		g.drawMeditationZoom(screen)
+		g.controls().drawOverlayChrome(g, screen)
+		return
+	}
 	ox, oy := g.shakeOffset()
 	g.drawBackground(screen, ox, oy)
+	g.drawLevelThemeBack(screen, ox, oy)
 	// Trippy swirly light pattern in L7 classic mode, intensifying with goat-hit swirls.
 	if g.isFinalLevel() && g.classicFlip && g.swirlIntensity > 0.02 {
 		t := float64(g.frames) * stepSec
@@ -107,6 +140,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawPowerOrbAndFx(screen, ox, oy)
 	g.drawPinkie(screen, ox, oy)
 	g.drawPowerAura(screen, ox, oy)
+	g.drawLevelThemeFront(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
 	g.controls().drawOverlayChrome(g, screen)
@@ -303,17 +337,18 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 }
 
 func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
-	if g.isFinalLevel() && g.classicFlip {
-		return
-	}
 	x := g.hater.x + ox
 	y := g.hater.y + oy
 	sc := g.goatScale
 	if sc <= 0 {
 		sc = 1
 	}
-	if g.isFinalLevel() && g.classicFlip {
+	inClassicGiant := g.isFinalLevel() && g.classicFlip
+	if inClassicGiant {
 		sc = math.Max(sc, 2.25)
+		pulse := math.Abs(math.Sin(float64(g.frames) * 0.14))
+		fillEllipse(screen, float32(x), float32(y-36*(sc-1)+10), float32(48*sc), float32(34*sc), straightRGBA(224, 52, 46, uint8(46+30*pulse)))
+		vector.StrokeCircle(screen, float32(x), float32(y-36*(sc-1)), float32(42*sc), 3.0, straightRGBA(255, 198, 72, uint8(130+70*pulse)), true)
 	}
 	if g.assets != nil && g.assets.hater != nil {
 		// Same goat asset animated for windup (squash & telegraph) and charge (stretch, lean, speed lines).
@@ -348,7 +383,11 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 		op.GeoM.Rotate(rot)
 		op.GeoM.Translate(x, y+36)
 		screen.DrawImage(g.assets.haterFrame(animFrames), op)
-		drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
+		if inClassicGiant {
+			drawPillBadge(screen, g.labelFace(), "JUMP! DONK!", x, y+52, terracottaColor, roosterYellow)
+		} else {
+			drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
+		}
 		return
 	}
 	vector.DrawFilledRect(screen, float32(x-42*sc), float32(y-36*sc), float32(84*sc), float32(72*sc), terracottaColor, false)
@@ -361,6 +400,12 @@ func (g *game) pickPinkieFrame() *ebiten.Image {
 	}
 	if g.phase == phaseHit {
 		return g.assets.pinkieOops
+	}
+	if g.curLv() == 6 {
+		if g.pinkie.y < -6 || g.theme.bigAirActive || g.theme.cliffFalling {
+			return g.assets.skiJumpFrame(g.frames)
+		}
+		return g.assets.skiDashFrame(g.groundOffset)
 	}
 	if g.celebrateTicks > 0 {
 		return g.assets.jumpFrame(g.frames * 2)
@@ -414,13 +459,16 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		op.GeoM.Translate(-53, -96)
 		sc := g.controls().spriteScale()
 		op.GeoM.Scale(g.scaleX*sc, g.scaleY*sc)
-		if g.pinkie.y < 0 && g.celebrateTicks == 0 && g.phase != phaseHit {
+		if g.curLv() == 6 && g.phase != phaseHit {
+			op.GeoM.Rotate(g.theme.skiPitch)
+		} else if g.pinkie.y < 0 && g.celebrateTicks == 0 && g.phase != phaseHit {
 			tilt := math.Max(-0.22, math.Min(0.18, g.pinkie.vy*0.00028))
 			op.GeoM.Rotate(tilt)
 		}
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
-		g.drawClockBadge(screen, x, y-70)
+		g.drawDonkeyThemeOutfit(screen, op, frame, g.celebrateTicks > 0)
+		g.drawClockBadge(screen, x, y-78)
 		return
 	}
 	pCol := color.RGBA{255, 102, 179, 255}
@@ -447,7 +495,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	stats := [5]stat{
 		{"SCORE", strconv.Itoa(g.score), mossColor},
 		{"HIGH", strconv.Itoa(g.highScore), inkColor},
-		{"LEVEL", strconv.Itoa(g.level), inkColor},
+		{"LEVEL", fmt.Sprintf("%d/8", g.level), inkColor},
 		{"LIVES", strconv.Itoa(g.lives), terracottaColor},
 		{"FACTOR", strconv.Itoa(g.factor), terracottaColor},
 	}
@@ -484,6 +532,53 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	// Top-left sticker collection card by type (+ dedicated golden object row).
 	if !g.classicFlip && (g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear) {
 		g.drawCollectionHud(screen, badgeFace)
+	}
+	// Vertical Power Duration Meter on the left across all Levels 1-7 (including L7 classic mode).
+	if g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear || g.phase == phaseHit {
+		g.drawPowerMeter(screen)
+	}
+
+	// Non-blocking level theme banner for Levels 2-6 right after advancing.
+	if g.phase == phasePlaying && g.levelBannerTicks > 0 && !g.isFinalLevel() {
+		names := [7]string{
+			"FARMYARD FOLK",
+			"TWILIGHT SYNTH · GOLD COMBOS",
+			"GOLD RUSH CANYON · +1 HEARTS",
+			"ROARING RAGTIME · PIANO SPRINGS!",
+			"MOUNTAIN FIDDLE · ZEN BELL!",
+			"ALPINE POLKA · SKI RAMPS + APEX DOUBLE-JUMP!",
+			"PSYCHEDELIC CLASSIC",
+		}
+		nm := names[(g.level-1)%7]
+		alpha := 1.0
+		if g.levelBannerTicks < 30 {
+			alpha = float64(g.levelBannerTicks) / 30.0
+		}
+		bannerTxt := fmt.Sprintf("LEVEL %d / 8  ·  %s", g.level, nm)
+		bw, bh := float32(520), float32(34)
+		if lf := g.labelFace(); lf != nil {
+			tw, _ := text.Measure(bannerTxt, lf, 0)
+			if fit := float32(tw) + 44; fit > bw {
+				bw = fit
+			}
+		}
+		bx, by := float32(worldW/2)-bw/2, float32(142)-bh/2
+		vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, straightRGBA(232, 198, 108, uint8(230*alpha)), false)
+		vector.DrawFilledRect(screen, bx, by, bw, bh, straightRGBA(26, 20, 18, uint8(226*alpha)), false)
+		drawCenteredText(screen, g.labelFace(), bannerTxt, worldW/2, 142, straightRGBA(252, 240, 202, uint8(255*alpha)))
+	}
+
+	// Brief non-blocking banner when the Giant Bottom Goat donks Donkey out of the L7 orchestra.
+	if g.phase == phasePlaying && g.donkBannerTicks > 0 {
+		alpha := 1.0
+		if g.donkBannerTicks < 24 {
+			alpha = float64(g.donkBannerTicks) / 24.0
+		}
+		const dw, dh = float32(560), float32(36)
+		dx, dy := float32(worldW/2)-dw/2, float32(146)-dh/2
+		vector.DrawFilledRect(screen, dx-2.5, dy-2.5, dw+5, dh+5, straightRGBA(244, 198, 92, uint8(242*alpha)), false)
+		vector.DrawFilledRect(screen, dx, dy, dw, dh, straightRGBA(72, 18, 22, uint8(242*alpha)), false)
+		drawCenteredText(screen, g.labelFace(), "DONKED OUT OF ORCHESTRA! POWER LOST!", worldW/2, 146, straightRGBA(255, 240, 206, uint8(255*alpha)))
 	}
 
 	// Brief, non-blocking Level 7 Sparkle Rooster hint pill.
@@ -726,7 +821,12 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 	if g.controls().isMobile() {
 		x0 = 76.0
 	}
-	for i, it := range items {
+	count := 4
+	if g.curLv() < 2 {
+		count = 3 // Hide unattainable gold-star row on Level 1
+	}
+	for i := 0; i < count; i++ {
+		it := items[i]
 		col, row := i%2, i/2
 		cx := x0 + float64(col)*112.0
 		cy := 34.0 + float64(row)*56.0
@@ -794,27 +894,46 @@ func (g *game) drawLevel1Intro(screen *ebiten.Image) {
 				}
 			}
 		case 2:
-			rx0, ry0, rx1, ry1 = 12, 6, 444, 372
-			focusX, focusY, peakZoom, cardY = 228, 189, 1.26, 532
-			cardTitle = "3 / 4  ·  POWER ORBS, HEARTS & TROPHIES"
-			cardBody = "ORBS BONK GOATS FOR THE PILE  ·  HIT SIGNS & PROPS FOR TROPHIES"
-			// Non-mutating preview Power Orb & Extra Life Heart inside the spotlight window.
-			if orbImg := powerOrbImage(g, powerShield); orbImg != nil {
-				drawImageFit(g.introBuf, orbImg, 342, 224, 60, 1, false)
+			rx0, ry0, rx1, ry1 = 360, 290, 920, 640
+			focusX, focusY, peakZoom, cardY = 640, 465, 1.24, 176
+			cardTitle = "3 / 4  ·  COLLECT SIGNS & PROPS"
+			if g.controls().isMobile() {
+				cardBody = "TAP GLOWING SIGNS & PROPS DIRECTLY TO COLLECT TROPHIES"
 			} else {
-				vector.DrawFilledCircle(g.introBuf, 342, 224, 26, powerDefs[powerShield].core, true)
-				g.drawPowerSymbol(g.introBuf, powerShield, 342, 224, 22)
+				cardBody = "PRESS THE LETTER KEY ON FLIPPED SIGNS & PROPS FOR TROPHIES"
 			}
-			drawPillBadge(g.introBuf, face, "POWER ORB", 342, 264, color.RGBA{46, 62, 42, 240}, roosterYellow)
-			if hImg := heartImage(); hImg != nil {
-				drawImageFit(g.introBuf, hImg, 342, 314, 46, 1, false)
+			// Preview wooden sign & glowing prop inside spotlight window
+			if g.assets != nil {
+				drawTallyIcon(g.introBuf, g, "sign", 525, 490)
+				drawTallyIcon(g.introBuf, g, "object", 755, 490)
 			}
-			drawPillBadge(g.introBuf, face, "EXTRA LIFE", 342, 348, color.RGBA{92, 28, 36, 240}, creamColor)
+			if g.controls().isMobile() {
+				t := float64(g.frames) * stepSec
+				pr := float32(28 + 14*math.Abs(math.Sin(t*4)))
+				vector.StrokeCircle(g.introBuf, 525, 490, pr, 3.0, roosterYellow, true)
+				vector.StrokeCircle(g.introBuf, 755, 490, pr, 3.0, roosterYellow, true)
+				drawPillBadge(g.introBuf, face, "TAP!", 525, 434, color.RGBA{46, 62, 42, 240}, roosterYellow)
+				drawPillBadge(g.introBuf, face, "TAP!", 755, 434, color.RGBA{46, 62, 42, 240}, roosterYellow)
+			} else {
+				vector.DrawFilledCircle(g.introBuf, 525, 434, 20, inkColor, true)
+				vector.DrawFilledCircle(g.introBuf, 525, 434, 17, color.White, true)
+				drawCenteredText(g.introBuf, face, "K", 525, 434, inkColor)
+				vector.DrawFilledCircle(g.introBuf, 755, 434, 20, inkColor, true)
+				vector.DrawFilledCircle(g.introBuf, 755, 434, 17, color.White, true)
+				drawCenteredText(g.introBuf, face, "R", 755, 434, inkColor)
+			}
 		default:
-			rx0, ry0, rx1, ry1 = 310, 4, 970, 108
-			focusX, focusY, peakZoom, cardY = 640, 56, 1.30, 265
-			cardTitle = "4 / 4  ·  CLIMB ALL 8 LEVELS"
-			cardBody = "WATCH SCORE, LIVES & FACTOR  ·  REACH LEVEL 8 TO COMPOSE"
+			rx0, ry0, rx1, ry1 = 4, 130, 290, 578
+			focusX, focusY, peakZoom, cardY = 180, 350, 1.24, 340
+			cardTitle = "4 / 4  ·  POWER ORBS & POWER METER"
+			cardBody = "CATCH POWER ORBS TO BONK GOATS  ·  WATCH YOUR POWER METER!"
+			if orbImg := powerOrbImage(g, powerShield); orbImg != nil {
+				drawImageFit(g.introBuf, orbImg, 186, 336, 64, 1, false)
+			} else {
+				vector.DrawFilledCircle(g.introBuf, 186, 336, 28, powerDefs[powerShield].core, true)
+				g.drawPowerSymbol(g.introBuf, powerShield, 186, 336, 22)
+			}
+			drawPillBadge(g.introBuf, face, "POWER ORB", 186, 382, color.RGBA{46, 62, 42, 240}, roosterYellow)
 		}
 
 		// 4-rectangle dark cutout mask dims everything outside the focused element.
@@ -881,6 +1000,67 @@ func (g *game) drawLevel1Intro(screen *ebiten.Image) {
 	}
 	drawCenteredText(screen, numFace, fmt.Sprintf("%d", num), worldW/2, 290, ivory)
 	drawRoundedPill(screen, face, "GET THEM ROOSTERS!", worldW/2, 380, 260, 32, color.RGBA{28, 22, 16, 240}, gold, ivory)
+}
+
+func (g *game) drawLevelMiniIntro(screen *ebiten.Image) {
+	var face, subFace *text.GoTextFace
+	if g.fonts != nil {
+		face = g.fonts.label
+		subFace = g.fonts.subtitle
+	}
+	screen.DrawImage(g.introBuf, nil)
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 12, 24, 168), false)
+	t := float64(g.frames) * stepSec
+	cx, cy := float32(worldW*0.5), float32(worldH*0.44)
+	cw, ch := float32(720), float32(290)
+	bx, by := cx-cw*0.5, cy-ch*0.5
+	borderClr := color.RGBA{244, 212, 120, 245}
+	if g.level == 3 {
+		borderClr = color.RGBA{240, 82, 104, 245}
+	}
+	vector.DrawFilledRect(screen, bx-3, by-3, cw+6, ch+6, borderClr, false)
+	vector.DrawFilledRect(screen, bx, by, cw, ch, color.RGBA{26, 20, 18, 244}, false)
+
+	if g.level == 2 {
+		drawCenteredText(screen, subFace, "NEW IN LEVEL 2  ·  GOLDEN COMBO TROPHIES!", float64(cx), float64(by+42), color.RGBA{255, 232, 92, 255})
+		// Animated glowing golden prop + desktop 2-letter vs mobile 2x tap preview
+		pulse := float32(0.8 + 0.2*math.Sin(t*5.5))
+		vector.DrawFilledCircle(screen, cx, cy-4, 58*pulse, straightRGBA(255, 224, 48, 72), true)
+		drawTallyIcon(screen, g, "gold", float64(cx), float64(cy-4))
+		if g.controls().isMobile() {
+			drawPillBadge(screen, face, "2x", float64(cx), float64(cy-64), color.RGBA{28, 22, 10, 244}, color.RGBA{255, 232, 72, 255})
+			r1 := float32(34 + 22*posMod(t*1.8, 1.0))
+			r2 := float32(34 + 22*posMod(t*1.8+0.45, 1.0))
+			vector.StrokeCircle(screen, cx, cy-4, r1, 2.5, straightRGBA(255, 232, 72, 190), true)
+			vector.StrokeCircle(screen, cx, cy-4, r2, 2.5, straightRGBA(112, 236, 128, 165), true)
+			drawCenteredText(screen, face, "CATCH ROOSTERS TO UNLOCK GOLD PROPS  ·  TAP THEM TWICE QUICKLY!", float64(cx), float64(by+ch-58), color.RGBA{252, 242, 214, 255})
+		} else {
+			vector.DrawFilledRect(screen, cx-44, cy-82, 88, 34, color.RGBA{255, 224, 48, 220}, false)
+			vector.DrawFilledRect(screen, cx-42, cy-80, 84, 30, color.RGBA{28, 22, 10, 245}, false)
+			drawCenteredText(screen, subFace, "A  B", float64(cx), float64(cy-65), color.RGBA{255, 232, 72, 255})
+			drawCenteredText(screen, face, "CATCH ROOSTERS TO UNLOCK GOLD PROPS  ·  TYPE BOTH LETTERS IN ORDER!", float64(cx), float64(by+ch-58), color.RGBA{252, 242, 214, 255})
+		}
+	} else {
+		drawCenteredText(screen, subFace, "NEW IN LEVEL 3  ·  EXTRA-LIFE HEARTS!", float64(cx), float64(by+42), color.RGBA{255, 128, 146, 255})
+		pulse := float32(1.0 + 0.08*math.Sin(t*6.0))
+		drawHeart(screen, cx, cy-2, 34*pulse, inkColor)
+		drawHeart(screen, cx, cy-2, 30*pulse, color.RGBA{232, 40, 72, 255})
+		drawHeart(screen, cx-2, cy-4, 20*pulse, color.RGBA{255, 92, 118, 255})
+		if g.controls().isMobile() {
+			drawPillBadge(screen, face, "3x", float64(cx), float64(cy-66), color.RGBA{30, 16, 22, 244}, color.RGBA{255, 236, 120, 255})
+			for k := 0; k < 3; k++ {
+				rr := float32(34 + 24*posMod(t*2.0+float64(k)*0.33, 1.0))
+				vector.StrokeCircle(screen, cx, cy-2, rr, 2.2, straightRGBA(255, 128, 146, 165), true)
+			}
+			drawCenteredText(screen, face, "TAP THE SHIMMERING HEART 3 TIMES WHILE OPEN FOR +1 LIFE!", float64(cx), float64(by+ch-58), color.RGBA{252, 242, 214, 255})
+		} else {
+			vector.DrawFilledRect(screen, cx-52, cy-84, 104, 34, color.RGBA{232, 40, 72, 235}, false)
+			vector.DrawFilledRect(screen, cx-50, cy-82, 100, 30, color.RGBA{30, 16, 22, 245}, false)
+			drawCenteredText(screen, subFace, "X  Y  Z", float64(cx), float64(cy-67), color.RGBA{255, 236, 120, 255})
+			drawCenteredText(screen, face, "TYPE ALL 3 LETTERS BEFORE THE HEART FLIPS SHUT FOR +1 LIFE!", float64(cx), float64(by+ch-58), color.RGBA{252, 242, 214, 255})
+		}
+	}
+	drawRoundedPill(screen, face, "SPACE / TAP TO START", float64(cx), float64(by+ch+34), 240, 30, color.RGBA{26, 20, 16, 236}, borderClr, color.RGBA{252, 242, 214, 255})
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {

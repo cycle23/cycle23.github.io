@@ -41,8 +41,9 @@ const (
 	l1IntroStepTicks = 80
 	l1IntroZoomTicks = 320 // 4 x 80 spotlight steps
 	l1IntroDurTicks  = 440 // 320 zoom + 3x40 countdown (7.33s, skippable after 18 ticks)
+	miniTutDurTicks  = 240 // 4.0s L2/L3 feature mini-tutorial (skippable after 18 ticks)
 	levelClearTicks  = 230 // ~3.8s level-clear celebration (matches full VO line)
-	finalLevelSecs   = 90  // Final Level 7 lasts 90s
+	finalLevelSecs   = 60  // Final Level 7 lasts 60s
 	roosterScoreMult = 5   // Score multiplier per rooster grab (keeps difficulty factor unchanged)
 )
 
@@ -102,6 +103,7 @@ type game struct {
 	roosterFlashTicks int
 	celebrateTicks    int
 	l7HintTicks       int
+	donkBannerTicks   int
 	introBuf          *ebiten.Image
 	coinBaseX         float64
 	coinBaseY         float64
@@ -149,17 +151,27 @@ type game struct {
 	extraRoosters     []extraRooster
 	life              lifeTokenState
 	pw                powerState
+	theme             levelThemeState
 	run               runStats
 	finaleWon         bool
 	finaleTicks       int
 	goatPile          []fallingGoat
 	goatPileTicks     int
+	goatPileEchoTicks int
 	goatPileVoiced    bool
+	levelBannerTicks  int
 	trophies          []trophy
 	trophyOrder       []int
 	trophyIdx         int
-	trophyTicks       int
-	trophyPausedInAch bool
+	trophyTicks        int
+	trophyToggleSpeed  float64
+	trophyHoldTicks    int
+	trophyAudioSpeed   float64
+	trophyVoiceSpeed   float64
+	trophyVisualTicks  float64
+	l8ReplayAccum      float64
+	l7ReplayAccum      float64
+	trophyPausedInAch  bool
 	exitConfirm       bool
 	songMeasure       int
 	mobileMode        bool
@@ -264,6 +276,7 @@ func (g *game) resetRound(resetRun bool) {
 		g.run = runStats{}
 		g.goatPile = nil
 		g.goatPileTicks = 0
+		g.goatPileEchoTicks = 0
 	}
 	g.run.committed = false
 	if !g.isFinalLevel() {
@@ -323,6 +336,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.tallyStep = 0
 	g.celebrateTicks = 0
 	g.l7HintTicks = 0
+	g.donkBannerTicks = 0
 	if g.isFinalLevel() && !g.classicFlip {
 		g.l7HintTicks = 300
 	}
@@ -330,6 +344,7 @@ func (g *game) resetRound(resetRun bool) {
 	g.clearExtras()
 	g.resetLifeToken()
 	g.resetPowers()
+	g.resetLevelThemes()
 	g.phase = phasePlaying
 }
 
@@ -344,6 +359,7 @@ func (g *game) respawnAfterHit() {
 	g.goatTimer = 0
 	g.goatTriggered = false
 	g.respawnCoin(0)
+	g.clearThemeHazardsNearSpawn()
 	g.factor = 0
 	g.points = 0
 	g.streak = 0

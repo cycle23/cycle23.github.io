@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"math"
 	"math/rand"
 	"strings"
+	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -24,7 +24,156 @@ type pendingSwirl struct {
 type musicTrack struct {
 	label  string
 	path   string
+	stream *varSpeedPCMStream
 	player *audio.Player
+}
+
+// trophyAudioRate maps visual fast-forward scale logarithmically onto music rate [1.0..2.0]:
+// 1x -> 1.00x, 5x -> ~1.70x, 10x..50x -> 2.00x.
+func trophyAudioRate(visualSpeed float64) float64 {
+	if visualSpeed <= 1.0 {
+		return 1.0
+	}
+	r := 1.0 + math.Log10(visualSpeed)
+	if r > 2.0 {
+		return 2.0
+	}
+	return r
+}
+
+// trophyVoiceRate scales Trophy Room voices logarithmically up to 2.0x at 10x zoom,
+// then climbs linearly to 5.0x at 50x super-zoom.
+func trophyVoiceRate(visualSpeed float64) float64 {
+	if visualSpeed <= 1.0 {
+		return 1.0
+	}
+	if visualSpeed <= 10.0 {
+		return 1.0 + math.Log10(visualSpeed)
+	}
+	r := 2.0 + 3.0*(visualSpeed-10.0)/40.0
+	if r > 5.0 {
+		return 5.0
+	}
+	return r
+}
+
+// varSpeedPCMStream linearly interpolates 44.1 kHz stereo 16-bit PCM with smooth ~35ms rate slew
+// so live transitions between 1x / 1.7x / 2.0x sound like a tape fast-forward with zero clicks.
+type varSpeedPCMStream struct {
+	mu         sync.Mutex
+	data       []byte
+	pos        float64
+	rate       float64
+	targetRate float64
+	loop       bool
+	done       bool
+}
+
+func newVarSpeedPCMStream(data []byte, rate float64, loop bool) *varSpeedPCMStream {
+	if rate <= 0 {
+		rate = 1.0
+	}
+	return &varSpeedPCMStream{
+		data:       data,
+		rate:       rate,
+		targetRate: rate,
+		loop:       loop,
+	}
+}
+
+func (s *varSpeedPCMStream) SetTargetRate(rate float64) {
+	if rate < 0.25 {
+		rate = 0.25
+	} else if rate > 5.5 {
+		rate = 5.5
+	}
+	s.mu.Lock()
+	s.targetRate = rate
+	s.mu.Unlock()
+}
+
+func (s *varSpeedPCMStream) Seek(offset int64, whence int) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inFrames := len(s.data) / 4
+	var target int64
+	switch whence {
+	case io.SeekStart:
+		target = offset / 4
+	case io.SeekCurrent:
+		target = int64(s.pos) + offset/4
+	case io.SeekEnd:
+		target = int64(inFrames) + offset/4
+	}
+	if target < 0 {
+		target = 0
+	}
+	if inFrames > 0 && target >= int64(inFrames) {
+		if s.loop {
+			target %= int64(inFrames)
+		} else {
+			target = int64(inFrames)
+		}
+	}
+	s.pos = float64(target)
+	s.done = false
+	return target * 4, nil
+}
+
+func (s *varSpeedPCMStream) Read(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inFrames := len(s.data) / 4
+	if inFrames < 2 || (!s.loop && s.done) {
+		return 0, io.EOF
+	}
+	outFrames := len(p) / 4
+	if outFrames == 0 {
+		return 0, nil
+	}
+	const slew = 1.0 / (0.035 * float64(sampleRate))
+	written := 0
+	for i := 0; i < outFrames; i++ {
+		if !s.loop && s.pos >= float64(inFrames-1) {
+			s.done = true
+			if written == 0 {
+				return 0, io.EOF
+			}
+			return written, nil
+		}
+		if s.loop {
+			for s.pos >= float64(inFrames) {
+				s.pos -= float64(inFrames)
+			}
+			for s.pos < 0 {
+				s.pos += float64(inFrames)
+			}
+		}
+		idx := int(s.pos)
+		frac := s.pos - float64(idx)
+		idx1 := idx + 1
+		if s.loop {
+			if idx1 >= inFrames {
+				idx1 = 0
+			}
+		} else if idx1 >= inFrames {
+			idx1 = inFrames - 1
+		}
+		off0 := idx * 4
+		off1 := idx1 * 4
+		l0 := int16(binary.LittleEndian.Uint16(s.data[off0:]))
+		r0 := int16(binary.LittleEndian.Uint16(s.data[off0+2:]))
+		l1 := int16(binary.LittleEndian.Uint16(s.data[off1:]))
+		r1 := int16(binary.LittleEndian.Uint16(s.data[off1+2:]))
+		ol := int16(float64(l0)*(1-frac) + float64(l1)*frac)
+		or := int16(float64(r0)*(1-frac) + float64(r1)*frac)
+		binary.LittleEndian.PutUint16(p[written:], uint16(ol))
+		binary.LittleEndian.PutUint16(p[written+2:], uint16(or))
+		written += 4
+		s.rate += (s.targetRate - s.rate) * slew
+		s.pos += s.rate
+	}
+	return written, nil
 }
 
 type sfxSet struct {
@@ -69,11 +218,20 @@ type gameAudio struct {
 	l8GoatGrazeSFX      []byte    // soft muted thud+air-brush for Level 8 Goat hits
 	l8FWLaunchSFX       []byte    // gentle rising firework rocket whistle-hiss
 	l8FWBurstBank       [3][]byte // 3 varied distant festival firework booms + crackle tails
+	l8ShieldUpSFX       []byte    // rising crystalline major-9th chime on 3x Chorus Goat Shield
+	l8ShieldDeflectSFX  []byte    // warm resonant bell-chord deflection + airy whoosh
+	l4RagSpringSFX      []byte    // bouncy 1920s ragtime piano springboard chord
+	l5ZenBowlSFX        []byte    // resonant Tibetan singing bowl shimmer for meditation freeze
+	l6SkiLaunchSFX      []byte    // snowy ski-whoosh + alpine brass fifth fanfare
+	l6CliffFallSFX      []byte    // comical descending alpine slide-whistle
+	meditationDuck      bool
 	buzzerSFX           []byte    // game-ending horn/buzzer right after "1"
 	goatWindupSFX       []byte
 	goatChargeSFX       []byte
 	goatHopSFX          []byte
 	goatPileVO          []byte
+	goatPileSounds      []*audio.Player
+	levelAnnounceVO     [8][]byte
 	finaleWonVO         []byte
 	finaleLostVO        []byte
 	trophyVO            map[string][]byte
@@ -92,7 +250,12 @@ type gameAudio struct {
 	pwCrashSFX          []byte
 	pwFreezeSFX         []byte
 	pwLassoSFX          []byte
+	pwShieldSFX         []byte
 	pwYodelSFX          []byte
+	pwYodelGetVO        []byte
+	pwYodelHitVO        []byte
+	pwPianoCrashVO      []byte
+	pwFiddleShockVO     []byte
 	pwSwirlBank         [4][]byte
 	symphNotes          [10][]byte
 	classicBongSFX      []byte
@@ -108,6 +271,9 @@ type gameAudio struct {
 	roosterCrowPlayer *audio.Player
 	coinVOPlayer      *audio.Player
 	activeVOPlayer      *audio.Player
+	activeVOStream      *varSpeedPCMStream
+	trophySpeed         float64
+	trophyVoiceSpeed    float64
 	pendingCoinVO       []byte
 	pendingLevelClearVO []byte
 	musicIdx            int
@@ -138,19 +304,19 @@ func loadVorbisBytes(path string) []byte {
 	return data
 }
 
-func newLoopPlayer(ctx *audio.Context, path string) *audio.Player {
+func newLoopPlayer(ctx *audio.Context, path string) (*varSpeedPCMStream, *audio.Player) {
 	musicBytes := loadVorbisBytes(path)
 	if musicBytes == nil {
-		return nil
+		return nil, nil
 	}
-	loop := audio.NewInfiniteLoop(bytes.NewReader(musicBytes), int64(len(musicBytes)))
-	player, err := ctx.NewPlayer(loop)
+	stream := newVarSpeedPCMStream(musicBytes, 1.0, true)
+	player, err := ctx.NewPlayer(stream)
 	if err != nil {
 		log.Printf("audio: music player %s failed: %v", path, err)
-		return nil
+		return nil, nil
 	}
 	player.SetVolume(0.22)
-	return player
+	return stream, player
 }
 
 func loadVO45(prefix string) [][]byte {
@@ -410,16 +576,34 @@ func loadAudio() *gameAudio {
 		l8CountBeepD:    buildL8CountBeepSFX(587.33, 0.16, 0.68),
 		l8GoatWhooshSFX: buildL8GoatWhooshSFX(),
 		l8GoatGrazeSFX:  buildL8GoatGrazeSFX(),
-		l8FWLaunchSFX:   buildL8FireworkLaunchSFX(),
-		l8FWBurstBank:   buildL8FireworkBurstBank(),
+		l8FWLaunchSFX:      buildL8FireworkLaunchSFX(),
+		l8FWBurstBank:      buildL8FireworkBurstBank(),
+		l8ShieldUpSFX:      buildL8ShieldUpSFX(),
+		l8ShieldDeflectSFX: buildL8ShieldDeflectSFX(),
+		l4RagSpringSFX:     buildL4RagSpringSFX(),
+		l5ZenBowlSFX:       buildL5ZenBowlSFX(),
+		l6SkiLaunchSFX:     buildL6SkiLaunchSFX(),
+		l6CliffFallSFX:     buildL6CliffFallSFX(),
 		buzzerSFX:     buildBuzzerSFX(),
 		goatWindupSFX: buildGoatWindupSFX(),
 		goatChargeSFX: buildGoatChargeSFX(),
 		goatHopSFX:    buildGoatHopSFX(),
 		goatPileVO:    loadVorbisBytes("assets/audio/goatpile_killed.ogg"),
+		levelAnnounceVO: [8][]byte{
+			loadVorbisBytes("assets/audio/level_announce_1.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_2.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_3.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_4.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_5.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_6.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_7.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_8.ogg"),
+		},
 		finaleWonVO:   loadVorbisBytes("assets/audio/finale_won.ogg"),
 		finaleLostVO:  loadVorbisBytes("assets/audio/finale_lost.ogg"),
 		trophyVO:      make(map[string][]byte),
+		trophySpeed:      1.0,
+		trophyVoiceSpeed: 1.0,
 		doubleJumpSFX: pitchShiftPCM(defaultJump, 1.28),
 		pingSFX:       buildPingSFX(),
 		pingGoldSFX:   buildPingGoldSFX(),
@@ -430,36 +614,57 @@ func loadAudio() *gameAudio {
 		casinoBellSFX: buildCasinoBellSFX(),
 		oneUpSFX:      buildOneUpSFX(),
 		powerUpSFX:    buildSweepSFX(330, 1320, 0.35, 0),
-		pwZapSFX:      buildSweepSFX(1800, 220, 0.22, 1),
-		pwBoingSFX:    buildSweepSFX(180, 520, 0.28, 2),
-		pwCrashSFX:    buildNoiseThudSFX(),
-		pwFreezeSFX:   buildSweepSFX(2400, 1600, 0.32, 3),
-		pwLassoSFX:    buildLassoSFX(),
-		pwYodelSFX:    buildYodelSFX(),
+		pwZapSFX:        buildExaggeratedLaserSFX(),
+		pwBoingSFX:      buildSweepSFX(180, 520, 0.28, 2),
+		pwCrashSFX:      buildNoiseThudSFX(),
+		pwFreezeSFX:     buildIceFreezeSFX(),
+		pwLassoSFX:      buildLassoSFX(),
+		pwShieldSFX:     buildHayBaleBounceSFX(),
+		pwYodelSFX:      buildYodelSFX(),
+		pwYodelGetVO:    loadVorbisBytes("assets/audio/pw_yodel_get.ogg"),
+		pwYodelHitVO:    loadVorbisBytes("assets/audio/pw_yodel_hit.ogg"),
+		pwPianoCrashVO:  loadVorbisBytes("assets/audio/pw_piano_crash.ogg"),
+		pwFiddleShockVO: loadVorbisBytes("assets/audio/pw_fiddle_shock.ogg"),
 		pwSwirlBank:   buildSwirlBank(),
 		symphNotes:     buildSymphonicNoteBank(),
 		classicBongSFX: buildClassicBongSFX(),
 		quartet:       newQuartetEngine(ctx),
 		pwSwirlMidSFX: buildMidSwirlSFX(),
 		tinklySwirlSFX: buildTinklySwirlSFX(),
-		music: []musicTrack{
-			{label: "Default", path: "assets/audio/music_folk.ogg", player: newLoopPlayer(ctx, "assets/audio/music_folk.ogg")},
-			{label: "Synth", path: "assets/audio/coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/coldwet.ogg")},
-			{label: "GoldRush", path: "assets/audio/music_goldrush.ogg", player: newLoopPlayer(ctx, "assets/audio/music_goldrush.ogg")},
-			{label: "Ragtime", path: "assets/audio/music_ragtime.ogg", player: newLoopPlayer(ctx, "assets/audio/music_ragtime.ogg")},
-			{label: "FiddleHyb", path: "assets/audio/music_fiddle_hybrid.ogg", player: newLoopPlayer(ctx, "assets/audio/music_fiddle_hybrid.ogg")},
-			{label: "Polka", path: "assets/audio/music_polka.ogg", player: newLoopPlayer(ctx, "assets/audio/music_polka.ogg")},
-			{label: "Original", path: "assets/audio/orig_coldwet.ogg", player: newLoopPlayer(ctx, "assets/audio/orig_coldwet.ogg")},
-		},
-		ambience: []musicTrack{
-			{label: "Farm", path: "assets/audio/amb_l1_farm.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l1_farm.ogg")},
-			{label: "Meadow", path: "assets/audio/amb_l2_meadow.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l2_meadow.ogg")},
-			{label: "Canyon", path: "assets/audio/amb_l3_canyon.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l3_canyon.ogg")},
-			{label: "Town", path: "assets/audio/amb_l5_town.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l5_town.ogg")},
-			{label: "Forest", path: "assets/audio/amb_l6_forest.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l6_forest.ogg")},
-			{label: "Alpine", path: "assets/audio/amb_l7_alpine.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l7_alpine.ogg")},
-			{label: "Original", path: "assets/audio/amb_l4_psyched.ogg", player: newLoopPlayer(ctx, "assets/audio/amb_l4_psyched.ogg")},
-		},
+		music: func() []musicTrack {
+			specs := []struct{ label, path string }{
+				{"Default", "assets/audio/music_folk.ogg"},
+				{"Synth", "assets/audio/coldwet.ogg"},
+				{"GoldRush", "assets/audio/music_goldrush.ogg"},
+				{"Ragtime", "assets/audio/music_ragtime.ogg"},
+				{"FiddleHyb", "assets/audio/music_fiddle_hybrid.ogg"},
+				{"Polka", "assets/audio/music_polka.ogg"},
+				{"Original", "assets/audio/orig_coldwet.ogg"},
+			}
+			out := make([]musicTrack, len(specs))
+			for i, sp := range specs {
+				st, pl := newLoopPlayer(ctx, sp.path)
+				out[i] = musicTrack{label: sp.label, path: sp.path, stream: st, player: pl}
+			}
+			return out
+		}(),
+		ambience: func() []musicTrack {
+			specs := []struct{ label, path string }{
+				{"Farm", "assets/audio/amb_l1_farm.ogg"},
+				{"Meadow", "assets/audio/amb_l2_meadow.ogg"},
+				{"Canyon", "assets/audio/amb_l3_canyon.ogg"},
+				{"Town", "assets/audio/amb_l5_town.ogg"},
+				{"Forest", "assets/audio/amb_l6_forest.ogg"},
+				{"Alpine", "assets/audio/amb_l7_alpine.ogg"},
+				{"Original", "assets/audio/amb_l4_psyched.ogg"},
+			}
+			out := make([]musicTrack, len(specs))
+			for i, sp := range specs {
+				st, pl := newLoopPlayer(ctx, sp.path)
+				out[i] = musicTrack{label: sp.label, path: sp.path, stream: st, player: pl}
+			}
+			return out
+		}(),
 		sfx: []sfxSet{
 			{
 				label:    "Default",
@@ -624,7 +829,7 @@ func (a *gameAudio) adjustVolume(delta float64) {
 		if a.muted {
 			a.quartet.player.SetVolume(0)
 		} else {
-			a.quartet.player.SetVolume(0.62 * a.volume)
+			a.quartet.player.SetVolume(1.15 * a.volume)
 		}
 	}
 }
@@ -652,7 +857,26 @@ func (a *gameAudio) stopAllVO() {
 	a.pendingLevelClearVO = nil
 	stopPlayer(&a.coinVOPlayer)
 	stopPlayer(&a.activeVOPlayer)
+	a.activeVOStream = nil
 	stopPlayer(&a.roosterCrowPlayer)
+	for _, p := range a.goatPileSounds {
+		if p != nil {
+			p.Pause()
+		}
+	}
+	a.goatPileSounds = nil
+}
+
+func (a *gameAudio) anyGoatPileSoundPlaying() bool {
+	if a == nil {
+		return false
+	}
+	for _, p := range a.goatPileSounds {
+		if p != nil && p.IsPlaying() {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *gameAudio) anyVOPlaying() bool {
@@ -740,7 +964,11 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			p.SetVolume(0)
 		} else {
-			p.SetVolume(0.22 * a.masterVolume())
+			duck := 1.0
+			if a.meditationDuck {
+				duck = 0.28
+			}
+			p.SetVolume(0.22 * a.masterVolume() * duck)
 		}
 	}
 	if amb := a.activeAmbience(); amb != nil {
@@ -754,7 +982,7 @@ func (a *gameAudio) toggleMute() {
 		if a.muted {
 			a.quartet.player.SetVolume(0)
 		} else {
-			a.quartet.player.SetVolume(0.62 * a.masterVolume())
+			a.quartet.player.SetVolume(1.15 * a.masterVolume())
 		}
 	}
 }
@@ -763,26 +991,103 @@ func wrapIdx(idx, delta, n int) int {
 	return ((idx+delta)%n + n) % n
 }
 
+func (a *gameAudio) setTrophyAudioSpeed(musicRate, voiceRate float64) {
+	if a == nil {
+		return
+	}
+	if musicRate < 1.0 {
+		musicRate = 1.0
+	} else if musicRate > 2.0 {
+		musicRate = 2.0
+	}
+	if voiceRate < 1.0 {
+		voiceRate = 1.0
+	} else if voiceRate > 5.0 {
+		voiceRate = 5.0
+	}
+	a.trophySpeed = musicRate
+	a.trophyVoiceSpeed = voiceRate
+	if len(a.music) > 0 {
+		if st := a.music[a.musicIdx%len(a.music)].stream; st != nil {
+			st.SetTargetRate(musicRate)
+		}
+	}
+	if len(a.ambience) > 0 {
+		if st := a.ambience[a.musicIdx%len(a.ambience)].stream; st != nil {
+			st.SetTargetRate(musicRate)
+		}
+	}
+	if a.activeVOStream != nil {
+		a.activeVOStream.SetTargetRate(voiceRate)
+	}
+}
+
+func (a *gameAudio) playOneShotVariableSpeed(data []byte, volume, rate float64) (*audio.Player, *varSpeedPCMStream) {
+	if a == nil || a.ctx == nil || a.muted || len(data) == 0 {
+		return nil, nil
+	}
+	v := volume * a.masterVolume()
+	if v <= 0 {
+		return nil, nil
+	}
+	st := newVarSpeedPCMStream(data, rate, false)
+	p, err := a.ctx.NewPlayer(st)
+	if err != nil {
+		return nil, nil
+	}
+	p.SetVolume(v)
+	p.Play()
+	return p, st
+}
+
+// ensureLeadingSilence prepends 40ms of zero PCM if the first 4ms is not near-silent,
+// guarding against mixer startup ramps clipping the very first consonant.
+func ensureLeadingSilence(pcm []byte) []byte {
+	if len(pcm) < 32 {
+		return pcm
+	}
+	checkFrames := int(math.Round(0.004 * float64(sampleRate)))
+	if checkFrames*4 > len(pcm) {
+		checkFrames = len(pcm) / 4
+	}
+	var sumSq float64
+	for i := 0; i < checkFrames; i++ {
+		s := float64(int16(binary.LittleEndian.Uint16(pcm[i*4:]))) / 32768.0
+		sumSq += s * s
+	}
+	rms := math.Sqrt(sumSq / float64(checkFrames))
+	if rms < 0.005 {
+		return pcm
+	}
+	pad := make([]byte, int(0.040*sampleRate)*4)
+	return append(pad, pcm...)
+}
+
 // playTrophyVO announces a trophy by its exact spoken name if available, otherwise by its level voice.
 func (a *gameAudio) playTrophyVO(level int, key string) {
 	if a == nil || a.muted {
 		return
 	}
 	stopPlayer(&a.activeVOPlayer)
+	a.activeVOStream = nil
+	speed := a.trophyVoiceSpeed
+	if speed < 1.0 {
+		speed = 1.0
+	}
 	if key != "" {
 		if clip, ok := a.trophyVO[key]; ok {
 			if len(clip) > 0 {
-				a.activeVOPlayer = a.playOneShot(clip, 1.0)
+				a.activeVOPlayer, a.activeVOStream = a.playOneShotVariableSpeed(clip, 1.0, speed)
 				return
 			}
 		} else {
 			path := "assets/audio/trophyvo/" + key + ".ogg"
 			if f, err := embeddedAssets.Open(path); err == nil {
 				_ = f.Close()
-				clip := loadVorbisBytes(path)
+				clip := ensureLeadingSilence(loadVorbisBytes(path))
 				a.trophyVO[key] = clip
 				if len(clip) > 0 {
-					a.activeVOPlayer = a.playOneShot(clip, 1.0)
+					a.activeVOPlayer, a.activeVOStream = a.playOneShotVariableSpeed(clip, 1.0, speed)
 					return
 				}
 			} else {
@@ -796,7 +1101,7 @@ func (a *gameAudio) playTrophyVO(level int, key string) {
 			if len(clip) > 0 {
 				pick := pool[rand.Intn(len(pool))]
 				if len(pick) > 0 {
-					a.activeVOPlayer = a.playOneShot(pick, 0.92)
+					a.activeVOPlayer, a.activeVOStream = a.playOneShotVariableSpeed(ensureLeadingSilence(pick), 0.92, speed)
 					return
 				}
 			}
@@ -900,6 +1205,7 @@ func (a *gameAudio) playMusic() {
 }
 
 func (a *gameAudio) stopMusic() {
+	a.setTrophyAudioSpeed(1.0, 1.0)
 	for _, tr := range a.music {
 		if tr.player != nil {
 			tr.player.Pause()
@@ -974,10 +1280,22 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				a.playOneShot(a.pwZapSFX, 0.09)
 			case "pw_boing":
 				a.playOneShot(a.pwBoingSFX, 0.09)
+			case "pw_shield":
+				a.playOneShot(a.pwShieldSFX, 0.09)
+			case "pw_shock":
+				if len(a.pwFiddleShockVO) > 0 {
+					a.playOneShot(a.pwFiddleShockVO, 0.09)
+				} else {
+					a.playOneShot(a.pwBoingSFX, 0.09)
+				}
 			case "pw_crash":
-				a.playOneShot(a.pwCrashSFX, 0.09)
+				if len(a.pwPianoCrashVO) > 0 {
+					a.playOneShot(a.pwPianoCrashVO, 0.09)
+				} else {
+					a.playOneShot(a.pwCrashSFX, 0.09)
+				}
 			case "pw_freeze":
-				a.playOneShot(a.pwYodelSFX, 0.09)
+				a.playOneShot(a.pwFreezeSFX, 0.09)
 			}
 			continue
 		}
@@ -1021,7 +1339,7 @@ func (a *gameAudio) playEvents(events []string, level int) {
 						ch = 0 // Violin (E4..D5)
 						midi = int32(64 + (deg-18)*2)
 					}
-					a.quartet.playNote(ch, midi, 96, 36)
+					a.quartet.playNote(ch, midi, 114, 36)
 				} else {
 					a.playOneShot(a.symphNotes[deg%10], 0.52)
 				}
@@ -1052,6 +1370,18 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.l8FWLaunchSFX, 0.22)
 		case "l8_fw_burst":
 			a.playOneShot(a.l8FWBurstBank[rand.Intn(len(a.l8FWBurstBank))], 0.38)
+		case "l8_shield_up":
+			a.playOneShot(a.l8ShieldUpSFX, 0.24)
+		case "l8_shield_deflect":
+			a.playOneShot(a.l8ShieldDeflectSFX, 0.42)
+		case "l4_rag_spring":
+			a.playOneShot(a.l4RagSpringSFX, 0.56)
+		case "l5_zen_bowl":
+			a.playOneShot(a.l5ZenBowlSFX, 0.62)
+		case "l6_ski_launch":
+			a.playOneShot(a.l6SkiLaunchSFX, 0.58)
+		case "l6_cliff_fall":
+			a.playOneShot(a.l6CliffFallSFX, 0.52)
 		case "classic_bong":
 			a.playOneShot(a.classicBongSFX, 0.52)
 		case "goat_windup":
@@ -1061,16 +1391,38 @@ func (a *gameAudio) playEvents(events []string, level int) {
 		case "goat_hop":
 			a.playOneShot(a.goatHopSFX, 0.68)
 		case "goat_pile_sound":
+			kept := a.goatPileSounds[:0]
+			for _, p := range a.goatPileSounds {
+				if p != nil && p.IsPlaying() {
+					kept = append(kept, p)
+				}
+			}
+			a.goatPileSounds = kept
+			var p *audio.Player
 			switch rand.Intn(3) {
 			case 0:
-				a.playOneShot(sfx.gameover, 0.42)
+				p = a.playOneShot(sfx.gameover, 0.42)
 			case 1:
-				a.playOneShot(a.goatWindupSFX, 0.45)
+				p = a.playOneShot(a.goatWindupSFX, 0.45)
 			default:
-				a.playOneShot(a.goatHopSFX, 0.40)
+				p = a.playOneShot(a.goatHopSFX, 0.40)
+			}
+			if p != nil {
+				a.goatPileSounds = append(a.goatPileSounds, p)
 			}
 		case "goat_pile_vo":
 			a.activeVOPlayer = a.playOneShot(a.goatPileVO, 0.95)
+		case "level_announce":
+			idx := level - 1
+			if idx < 0 {
+				idx = 0
+			} else if idx >= len(a.levelAnnounceVO) {
+				idx = len(a.levelAnnounceVO) - 1
+			}
+			if len(a.levelAnnounceVO[idx]) > 0 {
+				stopPlayer(&a.activeVOPlayer)
+				a.activeVOPlayer = a.playOneShot(a.levelAnnounceVO[idx], 0.92)
+			}
 		case "finale_won":
 			a.activeVOPlayer = a.playOneShot(a.finaleWonVO, 0.95)
 		case "finale_lost":
@@ -1087,19 +1439,43 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.tallyPopSFX, 0.40)
 		case "power_up":
 			a.playOneShot(a.powerUpSFX, 0.55)
+		case "power_up_yodel":
+			a.playOneShot(a.powerUpSFX, 0.30)
+			if len(a.pwYodelGetVO) > 0 {
+				a.activeVOPlayer = a.playOneShot(a.pwYodelGetVO, 0.95)
+			} else {
+				a.playOneShot(a.pwYodelSFX, 0.85)
+			}
 		case "pw_zap":
-			a.playOneShot(a.pwZapSFX, 0.80)
-			a.playOneShot(a.goatHopSFX, 0.45)
+			a.playOneShot(a.pwZapSFX, 0.92)
+			a.playOneShot(a.goatHopSFX, 0.38)
 		case "pw_boing":
 			a.playOneShot(a.pwBoingSFX, 0.82)
 			a.playOneShot(a.goatHopSFX, 0.50)
+		case "pw_shield":
+			a.playOneShot(a.pwShieldSFX, 0.90)
+			a.playOneShot(a.goatHopSFX, 0.38)
+		case "pw_shock":
+			if len(a.pwFiddleShockVO) > 0 {
+				a.playOneShot(a.pwFiddleShockVO, 0.94)
+			} else {
+				a.playOneShot(a.pwBoingSFX, 0.85)
+			}
 		case "pw_crash":
-			a.playOneShot(a.pwCrashSFX, 0.85)
+			if len(a.pwPianoCrashVO) > 0 {
+				a.playOneShot(a.pwPianoCrashVO, 0.95)
+			} else {
+				a.playOneShot(a.pwCrashSFX, 0.85)
+			}
 		case "pw_lasso":
-			a.playOneShot(a.pwLassoSFX, 0.85)
+			a.playOneShot(a.pwLassoSFX, 0.95)
 		case "pw_freeze":
-			a.playOneShot(a.pwYodelSFX, 0.88)
-			a.playOneShot(a.pwFreezeSFX, 0.55)
+			if len(a.pwYodelHitVO) > 0 {
+				a.activeVOPlayer = a.playOneShot(a.pwYodelHitVO, 0.95)
+			} else {
+				a.playOneShot(a.pwYodelSFX, 0.88)
+			}
+			a.playOneShot(a.pwFreezeSFX, 0.52)
 		case "pw_swirl":
 			a.swirlFading = false
 			// Stagger 100-200ms (6-12 ticks) so simultaneous goat hits start off-kilter.
@@ -1493,29 +1869,280 @@ func buildSwirlBank() [4][]byte {
 	return b
 }
 
-// buildLassoSFX: whip-crack transient + twirling rope whoosh + tight snap.
-func buildLassoSFX() []byte {
-	const dur = 0.38
+// buildExaggeratedLaserSFX: plasma ignition snap + exaggerated retro pew-pew dive + FM warble + sub thump + stereo slap echoes (~0.58s).
+func buildExaggeratedLaserSFX() []byte {
+	const dur = 0.58
 	n := int(sampleRate * dur)
-	buf := make([]byte, n*4)
-	r := rand.New(rand.NewSource(77))
-	phase := 0.0
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	r := rand.New(rand.NewSource(1337))
+	phMain, phSub := 0.0, 0.0
 	for i := 0; i < n; i++ {
 		t := float64(i) / float64(sampleRate)
-		// Twirling whoosh: modulated bandpass-like sine + airy noise
-		f := 260 + 220*math.Sin(2*math.Pi*9.5*t)
-		phase += 2 * math.Pi * f / float64(sampleRate)
-		whoosh := 0.45 * math.Sin(phase) * math.Sin(math.Pi*t/dur)
-		// Whip crack at t=0.22s
-		crack := 0.0
-		if dt := t - 0.22; dt >= 0 && dt < 0.06 {
-			crack = (r.Float64()*2 - 1) * math.Exp(-dt*65) * 0.95
+		var sig, fizz float64
+		if t < 0.022 {
+			snapEnv := math.Exp(-t * 170.0)
+			sig += ((r.Float64()*2 - 1)*0.55 + math.Sin(2*math.Pi*4500*t)*0.55) * snapEnv
 		}
-		sig := whoosh + crack
-		s := int16(math.Max(-1, math.Min(1, sig*0.80)) * 32767)
-		lo, hi := byte(s), byte(s>>8)
-		off := i * 4
-		buf[off], buf[off+1], buf[off+2], buf[off+3] = lo, hi, lo, hi
+		if t < 0.40 {
+			p := t / 0.40
+			baseF := 3800.0 * math.Pow(140.0/3800.0, math.Pow(p, 0.72))
+			warble := 1.0 + 0.24*math.Sin(2*math.Pi*58.0*t)*(1.0-0.35*p)
+			phMain += 2 * math.Pi * baseF * warble / float64(sampleRate)
+			saw := 2.0 * (phMain/(2*math.Pi) - math.Floor(phMain/(2*math.Pi)+0.5))
+			sq := 1.0
+			if math.Sin(phMain) < 0 {
+				sq = -1.0
+			}
+			env := math.Min(1.0, t/0.003) * math.Exp(-t*4.6)
+			sig += math.Tanh((0.55*saw+0.35*sq+0.45*math.Sin(phMain))*1.65) * env * 0.78
+		}
+		if t < 0.26 {
+			subF := 180.0 * math.Pow(42.0/180.0, t/0.26)
+			phSub += 2 * math.Pi * subF / float64(sampleRate)
+			subEnv := math.Min(1.0, t/0.004) * math.Exp(-t*10.5)
+			sig += math.Sin(phSub) * subEnv * 0.56
+		}
+		if t >= 0.14 && t < 0.56 {
+			ft := t - 0.14
+			fizzEnv := math.Min(1.0, ft/0.025) * math.Exp(-ft*6.5)
+			fizz = (r.Float64()*2 - 1) * (0.45 + 0.55*math.Sin(2*math.Pi*95*t)) * fizzEnv * 0.24
+		}
+		dryL[i] = sig + fizz*1.05
+		dryR[i] = sig + fizz*0.92
+	}
+	d1, d2 := int(math.Round(0.085*float64(sampleRate))), int(math.Round(0.165*float64(sampleRate)))
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		sl := dryL[i]
+		sr := dryR[i]
+		if i >= d1 {
+			sl += dryR[i-d1] * 0.34
+			sr += dryL[i-d1] * 0.28
+		}
+		if i >= d2 {
+			sl += dryL[i-d2] * 0.20
+			sr += dryR[i-d2] * 0.24
+		}
+		fade := 1.0
+		if i > n-600 {
+			fade = float64(n-i) / 600.0
+		}
+		vl := int16(math.Max(-1, math.Min(1, math.Tanh(sl*fade*0.95)*0.90)) * 32767)
+		vr := int16(math.Max(-1, math.Min(1, math.Tanh(sr*fade*0.95)*0.90)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(vl))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(vr))
+	}
+	return buf
+}
+
+// buildLassoSFX: overhead rope twirl whooshes + whip-throw sweep + supersonic bullwhip N-wave CRACK + canyon slapbacks + taut rope cinch (~0.72s).
+func buildLassoSFX() []byte {
+	const dur = 0.72
+	n := int(sampleRate * dur)
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	r := rand.New(rand.NewSource(77))
+	var bp1, bp2, lpCrack float64
+	twangPh := 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		nz := r.Float64()*2 - 1
+		var sl, sr float64
+
+		if t < 0.28 {
+			p := t / 0.28
+			cyc := math.Sin(2 * math.Pi * 9.0 * t)
+			env := (0.42 + 0.58*math.Max(0, cyc)) * math.Sin(math.Pi*math.Min(1, p*1.05))
+			fc := 350.0 + 1050.0*(0.5+0.5*cyc)
+			alpha := math.Min(0.75, 2*math.Pi*fc/float64(sampleRate))
+			bp1 += (nz - bp1) * alpha
+			bp2 += (bp1 - bp2) * alpha
+			whoosh := (bp1 - bp2*0.65) * env * 1.15
+			pan := 0.5 + 0.38*math.Cos(2*math.Pi*9.0*t)
+			sl += whoosh * pan * 1.4
+			sr += whoosh * (1.0 - pan) * 1.4
+		}
+
+		if t >= 0.28 && t < 0.362 {
+			u := (t - 0.28) / 0.082
+			fc := 500.0 + 3700.0*u*u
+			alpha := math.Min(0.88, 2*math.Pi*fc/float64(sampleRate))
+			bp1 += (nz - bp1) * alpha
+			throw := bp1 * (0.28 + 0.72*u) * 1.10
+			sl += throw * 0.90
+			sr += throw * 1.10
+		}
+
+		if dt := t - 0.36; dt >= 0 && dt < 0.075 {
+			var nwave float64
+			switch {
+			case dt < 0.0007:
+				nwave = dt / 0.0007
+			case dt < 0.0024:
+				nwave = 1.0 - 2.0*(dt-0.0007)/0.0017
+			case dt < 0.0046:
+				nwave = -1.0 + (dt-0.0024)/0.0022
+			}
+			lpCrack += (nz - lpCrack) * 0.16
+			hiCrack := (nz - lpCrack) * math.Exp(-dt*95.0) * 1.18
+			crack := math.Tanh((nwave*1.35 + hiCrack) * 1.55)
+			sl += crack * 0.98
+			sr += crack * 0.98
+		}
+
+		if dt := t - 0.38; dt >= 0 && dt < 0.28 {
+			f := 140.0 + 120.0*(1.0-math.Exp(-dt*18.0))
+			twangPh += 2 * math.Pi * f / float64(sampleRate)
+			env := math.Min(1.0, dt/0.006) * math.Exp(-dt*11.5)
+			tw := (0.68*math.Sin(twangPh) + 0.26*math.Sin(2*twangPh) + 0.06*math.Sin(3*twangPh)) * env * 0.42
+			sl += tw
+			sr += tw
+		}
+		dryL[i] = sl
+		dryR[i] = sr
+	}
+
+	echoes := []struct {
+		d    int
+		gain float64
+		lp   float64
+	}{
+		{int(math.Round(0.065 * float64(sampleRate))), 0.36, 0.34},
+		{int(math.Round(0.135 * float64(sampleRate))), 0.22, 0.22},
+		{int(0.220 * sampleRate), 0.12, 0.14},
+	}
+	var eL, eR [3]float64
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		sl, sr := dryL[i], dryR[i]
+		for k, ec := range echoes {
+			if i >= ec.d {
+				eL[k] += (dryR[i-ec.d] - eL[k]) * ec.lp
+				eR[k] += (dryL[i-ec.d] - eR[k]) * ec.lp
+				sl += eL[k] * ec.gain
+				sr += eR[k] * ec.gain
+			}
+		}
+		fade := 1.0
+		if i > n-700 {
+			fade = float64(n-i) / 700.0
+		}
+		vl := int16(math.Max(-1, math.Min(1, math.Tanh(sl*fade*0.92)*0.92)) * 32767)
+		vr := int16(math.Max(-1, math.Min(1, math.Tanh(sr*fade*0.92)*0.92)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(vl))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(vr))
+	}
+	return buf
+}
+
+// buildHayBaleBounceSFX: heavy compressed-straw thump + elastic spring/jaw-harp boing + dry hay rustle (~0.52s stereo).
+func buildHayBaleBounceSFX() []byte {
+	const dur = 0.52
+	n := int(math.Round(float64(sampleRate) * dur))
+	buf := make([]byte, n*4)
+	r := rand.New(rand.NewSource(111))
+	phTh, phBo := 0.0, 0.0
+	var lp1, lp2 float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		nz := r.Float64()*2 - 1
+		var s float64
+		// 1. Muffled heavy hay-bale cushion thump (110 -> 48 Hz)
+		if t < 0.24 {
+			f := 110.0 * math.Pow(48.0/110.0, t/0.24)
+			phTh += 2 * math.Pi * f / float64(sampleRate)
+			env := math.Min(1.0, t/0.008) * math.Exp(-t*12.5)
+			s += math.Tanh(math.Sin(phTh)*1.8) * env * 0.72
+		}
+		// 2. Elastic resonant barn-spring / jaw-harp boing (115 -> 490 -> 260 Hz)
+		if t < 0.48 {
+			p := t / 0.48
+			f := 115.0 + 375.0*math.Exp(-t*11.0)*math.Sin(2*math.Pi*4.8*t+0.4) + 145.0*(1.0-math.Exp(-t*10.0))
+			phBo += 2 * math.Pi * f / float64(sampleRate)
+			env := math.Min(1.0, t/0.006) * math.Exp(-p*4.4)
+			s += (0.58*math.Sin(phBo) + 0.28*math.Sin(2*phBo) + 0.14*math.Sin(3*phBo)) * env * 0.56
+		}
+		// 3. Dry rustling hay-straw scatter (stereo bandpass noise)
+		lp1 += (nz - lp1) * 0.18
+		lp2 += (lp1 - lp2) * 0.42
+		rustleEnv := math.Min(1.0, t/0.015) * math.Exp(-t*6.8) * (0.65 + 0.35*math.Sin(2*math.Pi*28*t))
+		rustle := (lp1 - lp2*0.7) * rustleEnv * 0.75
+		fade := 1.0
+		if i > n-500 {
+			fade = float64(n-i) / 500.0
+		}
+		vl := int16(math.Max(-1, math.Min(1, math.Tanh((s+rustle*1.08)*fade)*0.90)) * 32767)
+		vr := int16(math.Max(-1, math.Min(1, math.Tanh((s+rustle*0.92)*fade)*0.90)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(vl))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(vr))
+	}
+	return buf
+}
+
+// buildIceFreezeSFX: sparkling crystalline ice-chime cluster + crisp ice-formation cracks + alpine frost wind (~0.58s stereo).
+func buildIceFreezeSFX() []byte {
+	const dur = 0.58
+	n := int(math.Round(float64(sampleRate) * dur))
+	buf := make([]byte, n*4)
+	r := rand.New(rand.NewSource(222))
+	chimes := []struct {
+		t0, f, amp, pan float64
+	}{
+		{0.00, 1760.0, 0.24, 0.30},
+		{0.03, 2349.3, 0.22, 0.72},
+		{0.06, 2793.8, 0.20, 0.42},
+		{0.09, 3520.0, 0.18, 0.80},
+		{0.13, 4186.0, 0.16, 0.25},
+		{0.17, 3136.0, 0.18, 0.62},
+		{0.22, 4698.6, 0.14, 0.48},
+	}
+	cracks := []struct {
+		t0, amp, pan float64
+	}{
+		{0.015, 0.85, 0.35},
+		{0.070, 0.72, 0.70},
+		{0.145, 0.64, 0.42},
+		{0.240, 0.48, 0.64},
+	}
+	var lpWind, hpCrack float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		nz := r.Float64()*2 - 1
+		var sl, sr float64
+		// 1. Brisk alpine icy wind whoosh
+		lpWind += (nz - lpWind) * 0.22
+		windEnv := math.Sin(math.Pi*math.Min(1.0, t/dur)) * math.Exp(-t*2.4)
+		wind := (nz - lpWind*0.55) * windEnv * 0.30
+		sl += wind * (0.85 + 0.25*math.Sin(2*math.Pi*3.5*t))
+		sr += wind * (0.85 - 0.25*math.Sin(2*math.Pi*3.5*t))
+		// 2. Crisp crystalline ice-formation fracture cracks
+		hpCrack += (nz - hpCrack) * 0.14
+		for _, ck := range cracks {
+			if dt := t - ck.t0; dt >= 0 && dt < 0.055 {
+				cEnv := math.Min(1.0, dt/0.001) * math.Exp(-dt*115.0)
+				snap := (nz - hpCrack) * cEnv * ck.amp * 0.78
+				sl += snap * (1.2 - ck.pan*0.5)
+				sr += snap * (0.7 + ck.pan*0.5)
+			}
+		}
+		// 3. Shimmering high-frequency ice-crystal chime bells
+		for _, ch := range chimes {
+			if dt := t - ch.t0; dt >= 0 {
+				env := math.Min(1.0, dt/0.003) * math.Exp(-dt*8.2)
+				bell := (0.65*math.Sin(2*math.Pi*ch.f*dt) + 0.25*math.Sin(2*math.Pi*ch.f*2.02*dt) + 0.10*math.Sin(2*math.Pi*ch.f*3.14*dt)) * env * ch.amp
+				sl += bell * (1.2 - ch.pan*0.5)
+				sr += bell * (0.7 + ch.pan*0.5)
+			}
+		}
+		fade := 1.0
+		if i > n-550 {
+			fade = float64(n-i) / 550.0
+		}
+		vl := int16(math.Max(-1, math.Min(1, math.Tanh(sl*fade*1.05)*0.88)) * 32767)
+		vr := int16(math.Max(-1, math.Min(1, math.Tanh(sr*fade*1.05)*0.88)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(vl))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(vr))
 	}
 	return buf
 }
@@ -1873,4 +2500,210 @@ func buildL8FireworkBurstBank() [3][]byte {
 		bank[b] = buf
 	}
 	return bank
+}
+
+// buildL8ShieldUpSFX synthesizes a gentle 0.38s rising major-9th crystalline chime when earning the 3x Chorus Goat Shield.
+func buildL8ShieldUpSFX() []byte {
+	const durSec = 0.38
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	notes := []struct {
+		freq  float64
+		start float64
+		amp   float64
+	}{
+		{523.25, 0.00, 0.28}, // C5
+		{659.25, 0.05, 0.26}, // E5
+		{783.99, 0.10, 0.24}, // G5
+		{987.77, 0.15, 0.22}, // B5
+		{1174.66, 0.20, 0.20}, // D6
+	}
+	var phases [5]float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var sum float64
+		for k, nt := range notes {
+			dt := t - nt.start
+			if dt < 0 {
+				continue
+			}
+			atk := math.Min(1.0, dt/0.008)
+			env := atk * math.Exp(-dt*9.5)
+			phases[k] += 2 * math.Pi * nt.freq / float64(sampleRate)
+			sum += (math.Sin(phases[k]) + 0.28*math.Sin(phases[k]*2.0)*math.Exp(-dt*14.0)) * env * nt.amp
+		}
+		s := math.Tanh(sum*1.85) * 0.82
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL8ShieldDeflectSFX synthesizes a warm 0.42s resonant bell-chord thrum + airy whoosh on Goat Shield deflection.
+func buildL8ShieldDeflectSFX() []byte {
+	const durSec = 0.42
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	rng := rand.New(rand.NewSource(8899))
+	freqs := [4]float64{261.63, 392.00, 523.25, 659.25}
+	var phases [4]float64
+	var lp, prev float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		atk := math.Min(1.0, t/0.005)
+		env := atk * math.Exp(-t*6.8)
+		var chord float64
+		for k, f := range freqs {
+			glide := 1.0 + 0.04*math.Exp(-t*22.0)
+			phases[k] += 2 * math.Pi * f * glide / float64(sampleRate)
+			chord += (math.Sin(phases[k]) + 0.22*math.Sin(phases[k]*2.0)*math.Exp(-t*12.0)) * 0.22
+		}
+		noise := rng.Float64()*2.0 - 1.0
+		lp += (noise - lp) * 0.14
+		bp := lp - prev*0.72
+		prev = lp
+		whoosh := bp * math.Sin(math.Pi*math.Min(1.0, t/0.26)) * 0.55
+		s := math.Tanh((chord*env+whoosh)*1.25) * 0.78
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+func (a *gameAudio) setMeditationDuck(on bool) {
+	if a == nil || a.meditationDuck == on {
+		return
+	}
+	a.meditationDuck = on
+	if p := a.activeMusic(); p != nil {
+		if a.muted {
+			p.SetVolume(0)
+		} else {
+			duck := 1.0
+			if a.meditationDuck {
+				duck = 0.28
+			}
+			p.SetVolume(0.22 * a.masterVolume() * duck)
+		}
+	}
+}
+
+// buildL4RagSpringSFX synthesizes a bouncy 0.32s 1920s ragtime stride piano arpeggio chord.
+func buildL4RagSpringSFX() []byte {
+	const durSec = 0.32
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	notes := []struct {
+		freq  float64
+		start float64
+	}{
+		{261.63, 0.00}, // C4
+		{329.63, 0.035}, // E4
+		{392.00, 0.070}, // G4
+		{466.16, 0.105}, // Bb4
+		{523.25, 0.140}, // C5
+		{659.25, 0.175}, // E5
+	}
+	var phases [6]float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var sum float64
+		for k, nt := range notes {
+			dt := t - nt.start
+			if dt < 0 {
+				continue
+			}
+			atk := math.Min(1.0, dt/0.004)
+			env := atk * math.Exp(-dt*10.5)
+			phases[k] += 2 * math.Pi * nt.freq / float64(sampleRate)
+			sum += (math.Sin(phases[k]) + 0.45*math.Sin(phases[k]*2)*math.Exp(-dt*16) + 0.18*math.Sin(phases[k]*3)*math.Exp(-dt*22)) * env * 0.24
+		}
+		s := math.Tanh(sum*1.4) * 0.84
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL5ZenBowlSFX synthesizes a warm 1.8s resonant Tibetan singing bowl with beating overtones.
+func buildL5ZenBowlSFX() []byte {
+	const durSec = 1.8
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	partials := []struct {
+		freq  float64
+		amp   float64
+		decay float64
+	}{
+		{256.0, 0.52, 1.4},
+		{257.8, 0.34, 1.6},
+		{712.0, 0.26, 2.2},
+		{715.2, 0.18, 2.4},
+		{1318.0, 0.12, 3.2},
+	}
+	var phases [5]float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		atk := math.Min(1.0, t/0.025)
+		var sum float64
+		for k, pt := range partials {
+			phases[k] += 2 * math.Pi * pt.freq / float64(sampleRate)
+			sum += math.Sin(phases[k]) * math.Exp(-t*pt.decay) * pt.amp
+		}
+		s := math.Tanh(sum*1.15) * atk * 0.84
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL6SkiLaunchSFX synthesizes a crisp 0.45s snowy ski-whoosh + alpine brass fifth fanfare.
+func buildL6SkiLaunchSFX() []byte {
+	const durSec = 0.45
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	rng := rand.New(rand.NewSource(6644))
+	var p1, p2, lp, prev float64
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		u := t / durSec
+		noise := rng.Float64()*2.0 - 1.0
+		lp += (noise - lp) * (0.10 + 0.24*u)
+		hp := lp - prev*0.65
+		prev = lp
+		whoosh := hp * math.Sin(math.Pi*math.Min(1.0, t/0.30)) * 0.52
+		brassEnv := math.Min(1.0, t/0.025) * math.Exp(-t*4.5)
+		p1 += 2 * math.Pi * 392.0 / float64(sampleRate)
+		p2 += 2 * math.Pi * 587.33 / float64(sampleRate)
+		brass := (math.Sin(p1) + 0.4*math.Sin(p1*2) + math.Sin(p2) + 0.35*math.Sin(p2*2)) * 0.24 * brassEnv
+		s := math.Tanh((whoosh+brass)*2.2) * 0.88
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL6CliffFallSFX synthesizes a comical 0.55s descending alpine slide-whistle.
+func buildL6CliffFallSFX() []byte {
+	const durSec = 0.55
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	phase := 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		u := t / durSec
+		freq := 1420.0 * math.Exp(-u*2.15)
+		phase += 2 * math.Pi * freq / float64(sampleRate)
+		env := math.Min(1.0, t/0.015) * math.Pow(1.0-u, 0.45)
+		s := math.Tanh((math.Sin(phase)+0.22*math.Sin(phase*2))*1.2) * env * 0.78
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
 }

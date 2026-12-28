@@ -65,8 +65,8 @@ func (s *quartetStream) Read(p []byte) (int, error) {
 	}
 	s.synth.Render(s.left, s.right)
 	for i := 0; i < frames; i++ {
-		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 2.9
-		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 2.9
+		lv := s.eqAirL.process(s.eqWoodL.process(s.eqCutL.process(s.eqBassL.process(float64(s.left[i]))))) * 6.8
+		rv := s.eqAirR.process(s.eqWoodR.process(s.eqCutR.process(s.eqBassR.process(float64(s.right[i]))))) * 6.8
 		l := int16(math.Tanh(lv) * 32767)
 		r := int16(math.Tanh(rv) * 32767)
 		binary.LittleEndian.PutUint16(p[i*4:], uint16(l))
@@ -132,7 +132,7 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 		return nil
 	}
 	p.SetBufferSize(140 * time.Millisecond)
-	p.SetVolume(0.62)
+	p.SetVolume(1.0)
 	return &quartetEngine{sf: sf, player: p, stream: sr}
 }
 
@@ -148,10 +148,10 @@ func (q *quartetEngine) tick() {
 			age := q.noteAge[ch]
 			if ch < 4 {
 				if age <= 10 {
-					expr := 86 + age*26/10
+					expr := 104 + age*23/10
 					q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, int32(expr))
 				} else if age > 18 && age <= 140 {
-					expr := 112 - (age-18)*28/122
+					expr := 127 - (age-18)*29/122
 					q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, int32(expr))
 				}
 			}
@@ -176,7 +176,7 @@ func (q *quartetEngine) playNote(ch, midi, vel int32, dur int) {
 		q.stream.synth.NoteOff(ch, q.lastMidi[ch])
 	}
 	if ch < 4 {
-		q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, 112)
+		q.stream.synth.ProcessMidiMessage(ch, 0xB0, 11, 127)
 	}
 	q.stream.synth.NoteOn(ch, midi, vel)
 	q.lastMidi[ch] = midi

@@ -7,6 +7,10 @@ import (
 )
 
 func main() {
+	initDebugLog()
+	defer closeDebugLog()
+	defer logPanicIfAny("main")
+
 	scale := 1.0
 	if mon := ebiten.Monitor(); mon != nil {
 		if s := mon.DeviceScaleFactor(); s > 0 {

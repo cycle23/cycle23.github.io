@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"modern-donkey/chamber"
 )
 
 func TestPingScaleBankTunedAndQuiet(t *testing.T) {
@@ -360,6 +361,7 @@ func TestLifeTokenAppearsInWindowAndGrantsLife(t *testing.T) {
 		}
 	}
 	g := newPlayingGame()
+	g.level = 3 // Extra-life hearts unlock at Level 3
 	g.seconds = g.life.spawnAt - 1
 	g.updateLifeToken()
 	if g.life.active {
@@ -524,6 +526,7 @@ func TestLifeTokenFlipsThroughThreeWindows(t *testing.T) {
 	}
 
 	g := newPlayingGame()
+	g.level = 3 // Extra-life hearts unlock at Level 3
 	g.seconds = g.life.spawnAt
 	g.updateLifeToken()
 	g.life.age = lifeFirstOpen
@@ -557,6 +560,7 @@ func TestLifeTokenFlipsThroughThreeWindows(t *testing.T) {
 
 func TestLifeTokenWeavesThroughLayers(t *testing.T) {
 	g := newPlayingGame()
+	g.level = 3 // Extra-life hearts unlock at Level 3
 	g.seconds = g.life.spawnAt
 	g.updateLifeToken()
 	if len(g.life.depths) == 0 {
@@ -743,6 +747,15 @@ func TestTrophyNamesL7RainbowAndGoatPile(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		g.updateGoatPile(false)
 	}
+	if g.goatPileVoiced {
+		t.Fatalf("expected goatPileVoiced to wait for 48-tick echo after last goat lands")
+	}
+	for i := 0; i < 120; i++ {
+		g.updateGoatPile(false)
+	}
+	if !g.goatPileVoiced {
+		t.Fatalf("expected goatPileVoiced=true after landing + 48-tick echo tail")
+	}
 	g.updateGoatPile(true)
 	if g.phase != phaseAchievements {
 		t.Fatalf("expected phaseAchievements after skipping goat pile, got %v", g.phase)
@@ -807,8 +820,8 @@ func TestLevelClearAdvancesLevel(t *testing.T) {
 		t.Fatalf("expected skip to tally summary (row 5), got phase=%v row=%d", g.phase, g.tallyRow)
 	}
 	g.updateLevelTally(true)
-	if g.phase != phasePlaying || g.level != 2 {
-		t.Fatalf("expected level 2 playing after tally confirm, got phase=%v level=%d", g.phase, g.level)
+	if g.phase != phaseIntro || g.level != 2 || g.phaseTimer != miniTutDurTicks {
+		t.Fatalf("expected level 2 mini-tutorial intro after L1 tally confirm, got phase=%v level=%d timer=%d", g.phase, g.level, g.phaseTimer)
 	}
 }
 
@@ -838,14 +851,21 @@ func TestStickerShootingGoldenComboAndTally(t *testing.T) {
 		t.Fatalf("expected l1_fg_03 in L1 props")
 	}
 
-	// Golden 2-key objects start disabled until a rooster is hit.
+	// Golden 2-key objects are disabled on Level 1, and unlock from Level 2 onward after a rooster hit.
+	if g.enableNextGoldenSticker() {
+		t.Fatalf("expected Level 1 to block golden 2-key stickers")
+	}
+	g.level = 2
+	props = worldParallax.props[1]
+	g.initLevelStickers()
+	unhideAll(g)
 	for i := range g.stickers {
 		if g.stickers[i].isGolden {
 			t.Fatalf("expected no golden objects enabled before first rooster hit (idx=%d)", i)
 		}
 	}
 	if !g.enableNextGoldenSticker() {
-		t.Fatalf("expected enableNextGoldenSticker to unlock a golden object")
+		t.Fatalf("expected enableNextGoldenSticker to unlock a golden object on Level 2")
 	}
 
 	// Find one normal sign and the newly unlocked golden 2-letter object.
@@ -1068,11 +1088,11 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 		t.Fatalf("expected L4 goat hop, got mode=%v vy=%v", g.goatMode, g.hater.vy)
 	}
 
-	// Final Level 7: 90s duration, rooster hit toggles classicFlip and grows goat on return to modern.
+	// Final Level 7: 60s duration, rooster hit toggles classicFlip and grows goat on return to modern.
 	g = newPlayingGame()
 	g.level = 7
-	if g.levelDuration() != 90 {
-		t.Fatalf("expected final level 7 duration 90s, got %d", g.levelDuration())
+	if g.levelDuration() != 60 {
+		t.Fatalf("expected final level 7 duration 60s, got %d", g.levelDuration())
 	}
 	// First rooster hit -> classicFlip = true, goatScale unchanged (1.0).
 	g.coin.x = pinkieBaseX
@@ -1091,6 +1111,79 @@ func TestGoatBehaviorsAndFinalLevelClassicFlip(t *testing.T) {
 	g.updateCoin()
 	if g.classicFlip || g.goatScale <= 1.0 {
 		t.Fatalf("expected return to modern (flip=false) with larger goatScale > 1.0, got flip=%v scale=%v", g.classicFlip, g.goatScale)
+	}
+}
+
+func TestLevel7GiantBottomGoatDonksOutAndPowerDrains(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 7
+	g.lives = startingLives
+	g.classicFlip = false
+	g.coin.x, g.coin.y, g.coin.vx = pinkieBaseX, pinkieBaseY, 0
+	g.coinAlpha = 1
+	g.coinCaught = false
+	g.updateCoin()
+	if !g.classicFlip || g.pw.ticks != 180 {
+		t.Fatalf("expected classicFlip=true with 180 ticks, got flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
+	}
+	if g.hater.x < 1150 {
+		t.Fatalf("expected giant bottom goat spawned safely ahead offscreen (>=1150), got x=%.1f", g.hater.x)
+	}
+
+	// Power MUST drain naturally down to 0 during classicFlip (no infinite 60-tick clamp).
+	g.pw.orb.active = false
+	g.pw.extraOrbs = nil
+	g.pw.nextOrb = len(g.pw.orbTimes)
+	for i := 0; i < 180; i++ {
+		g.hater.x = 1800
+		g.extraGoats = nil
+		g.pw.classicCd = 0
+		g.updatePowers()
+	}
+	if g.pw.ticks != 0 {
+		t.Fatalf("expected classicFlip power to drain to 0 after 180 ticks, got %d", g.pw.ticks)
+	}
+
+	// While Rainbow Power is active in classicFlip, floating extraGoats ARE auto-zapped,
+	// but the Giant Bottom Goat (g.hater) is IMMUNE to auto-zap.
+	g.pw.kind = powerWarp
+	g.pw.ticks = powerDurTicksL7
+	px, py := g.pinkiePos()
+	g.hater.x, g.hater.y = px+180, 637
+	g.extraGoats = []entity{{x: px + 180, y: 420, vx: -200, ch: 0, midi: 69, vel: 100, dur: 30}}
+	g.updatePowers()
+	if len(g.extraGoats) != 0 {
+		t.Fatalf("expected floating orchestra goat auto-zapped, remaining=%d", len(g.extraGoats))
+	}
+	if g.hater.x != px+180 {
+		t.Fatalf("expected giant bottom goat immune to auto-zap, moved to x=%.1f", g.hater.x)
+	}
+
+	// Colliding with the Giant Bottom Goat donks Donkey out of the orchestra,
+	// strips power, keeps all lives, emits classic_bong, clears extraGoats, and grows goatScale.
+	g.extraGoats = []entity{{x: 900, y: 500}}
+	g.events = g.events[:0]
+	prevScale := g.goatScale
+	g.hater.x, g.hater.y = px, py
+	g.checkHaterCollision()
+	if g.classicFlip || g.pw.ticks != 0 {
+		t.Fatalf("expected donkOutOfClassic to exit classicFlip and clear power, flip=%v ticks=%d", g.classicFlip, g.pw.ticks)
+	}
+	if g.lives != startingLives {
+		t.Fatalf("expected no life lost when donked out of classic orchestra, lives=%d want=%d", g.lives, startingLives)
+	}
+	if len(g.extraGoats) != 0 || g.hater.x <= 1000 || g.donkBannerTicks <= 0 || g.goatScale <= prevScale {
+		t.Fatalf("expected extras cleared, hater respawned (>1000), banner>0, scale grown: extras=%d hx=%.1f banner=%d scale=%.2f",
+			len(g.extraGoats), g.hater.x, g.donkBannerTicks, g.goatScale)
+	}
+	sawBong := false
+	for _, ev := range g.events {
+		if ev == "classic_bong" {
+			sawBong = true
+		}
+	}
+	if !sawBong {
+		t.Fatalf("expected classic_bong event on donkOutOfClassic, got %v", g.events)
 	}
 }
 
@@ -1218,5 +1311,354 @@ func TestTongueWaggleOnlyOnCelebrateL1IntroAndL7Hint(t *testing.T) {
 	g.updatePlaying()
 	if g.l7HintTicks != 0 {
 		t.Fatalf("expected l7HintTicks=0 after classicFlip, got %d", g.l7HintTicks)
+	}
+}
+
+func TestTrophyRoomSpeedModesAndReset(t *testing.T) {
+	g := newGame()
+	g.run.hearts = 1
+	g.run.roosters = 1
+	g.l8Composition = chamber.Composition{
+		TotalTicks: 240,
+		Events: []chamber.RecordedEvent{
+			{Tick: 10, Inst: chamber.InstViolin, Midi: 69, Vel: 90, DurTicks: 24},
+		},
+	}
+	g.enterTrophyRoom()
+	if g.trophyToggleSpeed != 1.0 || g.trophyAudioSpeed != 1.0 {
+		t.Fatalf("expected initial 1.0 speed, got toggle=%v audio=%v", g.trophyToggleSpeed, g.trophyAudioSpeed)
+	}
+	g.cycleTrophySpeed()
+	if g.trophyToggleSpeed != 5.0 {
+		t.Fatalf("expected 5x toggle, got %v", g.trophyToggleSpeed)
+	}
+	g.updateTrophyRoom(false)
+	if g.trophyTicks != 5 {
+		t.Fatalf("expected trophyTicks=5 at 5x, got %d", g.trophyTicks)
+	}
+	if math.Abs(g.trophyAudioSpeed-trophyAudioRate(5.0)) > 1e-6 {
+		t.Fatalf("expected log audio speed %.4f, got %.4f", trophyAudioRate(5.0), g.trophyAudioSpeed)
+	}
+	g.cycleTrophySpeed()
+	if g.trophyToggleSpeed != 10.0 {
+		t.Fatalf("expected 10x toggle, got %v", g.trophyToggleSpeed)
+	}
+	startReplay := g.l8ReplayTick
+	g.updateTrophyRoom(false)
+	if g.trophyTicks != 15 {
+		t.Fatalf("expected trophyTicks=15 after +10x frame, got %d", g.trophyTicks)
+	}
+	if g.l8ReplayTick-startReplay != 2 {
+		t.Fatalf("expected L8 replay to advance +2 ticks at 10x (2.0x audio), got +%d", g.l8ReplayTick-startReplay)
+	}
+	if math.Abs(g.trophyAudioSpeed-2.0) > 1e-6 {
+		t.Fatalf("expected 2.0x max audio rate at 10x, got %v", g.trophyAudioSpeed)
+	}
+	g.cycleTrophySpeed()
+	if g.trophyToggleSpeed != 25.0 {
+		t.Fatalf("expected 25x toggle, got %v", g.trophyToggleSpeed)
+	}
+	g.cycleTrophySpeed()
+	if g.trophyToggleSpeed != 50.0 {
+		t.Fatalf("expected 50x toggle, got %v", g.trophyToggleSpeed)
+	}
+	g.updateTrophyRoom(false)
+	if math.Abs(g.trophyVoiceSpeed-5.0) > 1e-6 {
+		t.Fatalf("expected 5.0x voice rate at 50x zoom, got %v", g.trophyVoiceSpeed)
+	}
+	if math.Abs(g.trophyAudioSpeed-2.0) > 1e-6 {
+		t.Fatalf("expected 2.0x max music rate at 50x zoom, got %v", g.trophyAudioSpeed)
+	}
+	g.cycleTrophySpeed()
+	if g.trophyToggleSpeed != 1.0 {
+		t.Fatalf("expected wrap to 1x, got %v", g.trophyToggleSpeed)
+	}
+	// Reset on pauseTrophyAudio.
+	g.cycleTrophySpeed()
+	g.pauseTrophyAudio()
+	if g.trophyToggleSpeed != 1.0 || g.trophyAudioSpeed != 1.0 || g.trophyVoiceSpeed != 1.0 {
+		t.Fatalf("expected resetTrophySpeed on pause, got toggle=%v audio=%v vo=%v", g.trophyToggleSpeed, g.trophyAudioSpeed, g.trophyVoiceSpeed)
+	}
+	// Reset on completing all trophies.
+	g.enterTrophyRoom()
+	g.trophyToggleSpeed = 10.0
+	g.trophyIdx = len(g.trophies) - 1
+	g.trophyTicks = trophyShowTicks - 5
+	g.updateTrophyRoom(false)
+	if !g.trophiesDone() || g.trophyToggleSpeed != 1.0 || g.trophyAudioSpeed != 1.0 {
+		t.Fatalf("expected reset on trophiesDone, done=%v toggle=%v audio=%v", g.trophiesDone(), g.trophyToggleSpeed, g.trophyAudioSpeed)
+	}
+}
+
+func TestDrawPowerMeterNoPanicAtLargeTime(t *testing.T) {
+	// Verify posMod stays strictly in [0, 7) even at huge negative arguments (repro for t > 29.16s crash).
+	for _, x := range []float64{-0.001, -1.5, -70.0, -7000.3, -1e6, 0, 12.4} {
+		v := posMod(x, 7.0)
+		if v < 0 || v >= 7.0 {
+			t.Fatalf("posMod(%.3f, 7) = %.6f outside [0, 7)", x, v)
+		}
+	}
+	for _, f := range []int{0, 1800, 10000, 100000} {
+		tSec := float64(f) * stepSec
+		for u := 0.0; u <= 1.0; u += 0.25 {
+			idx := posMod(u*6.0-tSec*2.4, 7.0)
+			i0 := int(idx) % 7
+			if i0 < 0 || i0 >= 7 {
+				t.Fatalf("rainbow hue index out of range at frames=%d u=%.2f: %d", f, u, i0)
+			}
+		}
+	}
+}
+
+func TestProgressiveUnlocksL1L2L3(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 1
+	g.initLevelStickers()
+	if g.enableNextGoldenSticker() {
+		t.Fatalf("L1 must not unlock double-key golden stickers")
+	}
+	g.seconds = g.life.spawnAt
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("L1 must not spawn triple-key extra-life heart")
+	}
+
+	g.level = 2
+	g.initLevelStickers()
+	if !g.enableNextGoldenSticker() {
+		t.Fatalf("L2 should unlock double-key golden stickers")
+	}
+	g.updateLifeToken()
+	if g.life.active {
+		t.Fatalf("L2 must not spawn triple-key extra-life heart")
+	}
+
+	g.level = 3
+	g.updateLifeToken()
+	if !g.life.active {
+		t.Fatalf("L3 should spawn triple-key extra-life heart at spawnAt=%d", g.life.spawnAt)
+	}
+}
+
+func TestLevel456ThemeMechanics(t *testing.T) {
+	// L4: Piano-Key Springboard bounces Donkey, sets 2x spotlight, emits l4_rag_spring.
+	g4 := newPlayingGame()
+	g4.level = 4
+	g4.resetLevelThemes()
+	px, _ := g4.pinkiePos()
+	g4.theme.springboards = []l4Springboard{{x: px}}
+	g4.pinkie.y = 0
+	g4.pinkie.vy = 0
+	baseVal := g4.roosterValue()
+	g4.updateLevelThemes(false)
+	if g4.pinkie.vy > -750 || g4.theme.spotlightTicks <= 0 {
+		t.Fatalf("expected L4 springboard launch & spotlight, vy=%.1f spot=%d", g4.pinkie.vy, g4.theme.spotlightTicks)
+	}
+	if g4.roosterValue() != baseVal*2 {
+		t.Fatalf("expected L4 spotlight to double roosterValue (%d -> %d), got %d", baseVal, baseVal*2, g4.roosterValue())
+	}
+
+	// L5: Zen Bell freezes all world time (clock, goats, roosters), then activates Zen Focus slow-mo.
+	g5 := newPlayingGame()
+	g5.level = 5
+	g5.resetLevelThemes()
+	px5, py5 := g5.pinkiePos()
+	g5.theme.bell = l5ZenBell{active: true, x: px5, y: py5, baseY: py5}
+	g5.updateLevelThemes(false)
+	if g5.theme.meditateTicks != 200 {
+		t.Fatalf("expected L5 Zen Bell to set meditateTicks=200, got %d", g5.theme.meditateTicks)
+	}
+	sec0, hx0, cx0 := g5.seconds, g5.hater.x, g5.coin.x
+	for i := 0; i < 200; i++ {
+		g5.updatePlaying()
+	}
+	if g5.seconds != sec0 || g5.hater.x != hx0 || g5.coin.x != cx0 {
+		t.Fatalf("expected world frozen during L5 meditation: sec %d->%d hx %.1f->%.1f cx %.1f->%.1f",
+			sec0, g5.seconds, hx0, g5.hater.x, cx0, g5.coin.x)
+	}
+	if g5.theme.zenFocusTicks <= 0 || g5.themeGoatSpeedMult() >= 1.0 {
+		t.Fatalf("expected L5 Zen Focus slow-mo after meditation, ticks=%d mult=%.2f", g5.theme.zenFocusTicks, g5.themeGoatSpeedMult())
+	}
+
+	// L6: Ski-Jump Ramp launches Donkey + Big Air bonus on landing; cliff fall triggers takeHit().
+	g6 := newPlayingGame()
+	g6.level = 6
+	g6.resetLevelThemes()
+	px6, _ := g6.pinkiePos()
+	g6.theme.cliffs = []l6Cliff{{x: px6 - 135, rampW: 156, rampH: 62, gapW: 255, hasRamp: true}}
+	g6.pinkie.y = -45
+	g6.updateLevelThemes(false)
+	if g6.pinkie.vy > -700 || !g6.theme.bigAirActive {
+		t.Fatalf("expected L6 ski jump launch & bigAirActive, vy=%.1f bigAir=%v", g6.pinkie.vy, g6.theme.bigAirActive)
+	}
+	// Landing past the chasm awards BIG AIR +50.
+	g6.score = 0
+	g6.theme.cliffs[0].x = px6 - 460
+	g6.pinkie.y = 0
+	g6.pinkie.vy = 0
+	g6.updateLevelThemes(false)
+	if g6.score != 50 {
+		t.Fatalf("expected L6 BIG AIR +50 on landing past cliff, got score=%d", g6.score)
+	}
+
+	// Walking straight into open cliff gap drops Donkey and calls takeHit().
+	g6b := newPlayingGame()
+	g6b.level = 6
+	g6b.lives = startingLives
+	g6b.resetLevelThemes()
+	px6b, _ := g6b.pinkiePos()
+	g6b.theme.cliffs = []l6Cliff{{x: px6b - 220, rampW: 156, rampH: 62, gapW: 255, hasRamp: true}}
+	g6b.pinkie.y = 0
+	g6b.updateLevelThemes(false)
+	if !g6b.theme.cliffFalling {
+		t.Fatalf("expected cliffFalling=true when stepping into open alpine chasm")
+	}
+	for i := 0; i < 40 && g6b.phase == phasePlaying; i++ {
+		g6b.updateLevelThemes(false)
+	}
+	if g6b.phase != phaseHit || g6b.lives != startingLives-1 {
+		t.Fatalf("expected cliff fall to trigger takeHit, phase=%v lives=%d", g6b.phase, g6b.lives)
+	}
+}
+
+func TestL6SkiJumpLaunchClearsChasmPowersUpAndYodelCubes(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 6
+	g.lives = startingLives
+	g.jumpHeld = false
+	g.resetLevelThemes()
+	g.resetPowers()
+	g.pw.ticks = 0
+	px, _ := g.pinkiePos()
+	g.theme.cliffs = []l6Cliff{{x: px + 40, rampW: 156, rampH: 62, gapW: 255, hasRamp: true}}
+	g.hater.x = worldW + 800 // keep main goat clear for the chasm test
+
+	launched := false
+	poweredOnLaunch := false
+	sawNoCut := false
+	bonusAwarded := false
+	for i := 0; i < 260; i++ {
+		g.updatePlaying()
+		if len(g.theme.cliffs) > 0 && g.theme.cliffs[0].launched && !launched {
+			launched = true
+			if g.pw.kind == powerFreeze && g.pw.ticks >= g.powerDuration()-1 {
+				poweredOnLaunch = true
+			}
+			if g.theme.noJumpCut && g.theme.bigAirActive {
+				sawNoCut = true
+			}
+		}
+		if len(g.theme.cliffs) > 0 && g.theme.cliffs[0].bonusAwarded {
+			bonusAwarded = true
+			break
+		}
+		if g.phase != phasePlaying {
+			t.Fatalf("tick %d: expected Donkey to clear chasm without hit, got phase=%v y=%.1f vy=%.1f cliffFalling=%v",
+				i, g.phase, g.pinkie.y, g.pinkie.vy, g.theme.cliffFalling)
+		}
+	}
+	if !launched || !poweredOnLaunch || !sawNoCut {
+		t.Fatalf("expected ramp launch=%v poweredOnLaunch=%v sawNoCut=%v", launched, poweredOnLaunch, sawNoCut)
+	}
+	if g.lives != startingLives || !bonusAwarded {
+		t.Fatalf("expected lives=%d bonusAwarded=true, got lives=%d bonusAwarded=%v", startingLives, g.lives, bonusAwarded)
+	}
+
+	// Even with power drained to 0, sweeping a goat during bigAirActive yodel-cubes it without hurting Donkey!
+	g2 := newPlayingGame()
+	g2.level = 6
+	g2.lives = startingLives
+	g2.resetLevelThemes()
+	g2.pw.ticks = 0
+	g2.theme.bigAirActive = true
+	g2.pinkie.y = -40
+	px2, py2 := g2.pinkiePos()
+	g2.hater.x = px2 + 30
+	g2.hater.y = py2 + 20
+	g2.pw.fx = nil
+	g2.updateLevelThemes(false)
+	if g2.lives != startingLives || len(g2.pw.fx) == 0 || g2.pw.fx[0].kind != powerFreeze {
+		t.Fatalf("expected ski-jump bigAirActive to yodel-cube goat with 0 power, lives=%d fx=%+v", g2.lives, g2.pw.fx)
+	}
+}
+
+func TestL6ApexSuperDoubleJumpOnlyOnLevel6(t *testing.T) {
+	// Apex window detection: true ONLY on Level 6 at jump apex.
+	g := newPlayingGame()
+	g.level = 6
+	g.phase = phasePlaying
+	g.jumpsUsed = 1
+	g.pinkie.y = -190
+	g.pinkie.vy = 20
+	if !g.isL6ApexWindow() {
+		t.Fatalf("expected isL6ApexWindow=true at apex on Level 6")
+	}
+	g.level = 5
+	if g.isL6ApexWindow() {
+		t.Fatalf("expected isL6ApexWindow=false on Level 5")
+	}
+	g.level = 7
+	if g.isL6ApexWindow() {
+		t.Fatalf("expected isL6ApexWindow=false on Level 7")
+	}
+
+	// Compare hang-time of Level 6 apex super double-jump vs Level 5 normal double-jump (no jumpHeld).
+	simHang := func(lv int, vy0 float64, apex bool) int {
+		sg := newPlayingGame()
+		sg.level = lv
+		sg.jumpHeld = false
+		sg.pinkie.y = -220
+		sg.pinkie.vy = vy0
+		sg.jumpsUsed = 2
+		sg.theme.noJumpCut = apex
+		sg.theme.apexBoostActive = apex
+		ticks := 0
+		for i := 0; i < 300; i++ {
+			sg.updatePinkie()
+			ticks++
+			if sg.pinkie.y == 0 {
+				break
+			}
+		}
+		return ticks
+	}
+	l5Ticks := simHang(5, jumpVY*0.88, false)
+	l6Ticks := simHang(6, -520, true)
+	if float64(l6Ticks) <= float64(l5Ticks)*1.5 {
+		t.Fatalf("expected L6 apex super double-jump hang time > 1.5x normal (%d vs %d)", l6Ticks, l5Ticks)
+	}
+}
+
+func TestL6CanMissRampAndClearOrFall(t *testing.T) {
+	// Jumping high over the ramp avoids triggering launch (player missed ramp intentionally).
+	g := newPlayingGame()
+	g.level = 6
+	g.resetLevelThemes()
+	px, _ := g.pinkiePos()
+	g.theme.cliffs = []l6Cliff{{x: px - 60, rampW: 156, rampH: 62, gapW: 255, hasRamp: true}}
+	g.pinkie.y = -180
+	g.pinkie.vy = -120
+	g.updateLevelThemes(false)
+	if g.theme.cliffs[0].launched || g.theme.cliffs[0].rodeRamp {
+		t.Fatalf("expected jumping over ramp to leave rodeRamp=false launched=false")
+	}
+
+	// Ramp-free Alpine chasm drops Donkey and triggers takeHit().
+	g2 := newPlayingGame()
+	g2.level = 6
+	g2.lives = startingLives
+	g2.resetLevelThemes()
+	px2, _ := g2.pinkiePos()
+	g2.theme.cliffs = []l6Cliff{{x: px2 - 60, rampW: 0, rampH: 0, gapW: 235, hasRamp: false}}
+	g2.pinkie.y = 0
+	g2.updateLevelThemes(false)
+	if !g2.theme.cliffFalling {
+		t.Fatalf("expected cliffFalling=true when walking into ramp-free Alpine gap")
+	}
+	for i := 0; i < 40 && g2.phase == phasePlaying; i++ {
+		g2.updateLevelThemes(false)
+	}
+	if g2.phase != phaseHit || g2.lives != startingLives-1 {
+		t.Fatalf("expected ramp-free chasm fall to trigger takeHit, phase=%v lives=%d", g2.phase, g2.lives)
 	}
 }

@@ -82,7 +82,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	if s == nil {
 		return
 	}
-	if s.introTicks <= 0 {
+	if s.preIntroTicks <= 0 && s.introTicks <= 0 {
 		g.drawLevel8Scene(screen)
 		return
 	}
@@ -98,10 +98,42 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		subFace = g.fonts.subtitle
 		titleFace = g.fonts.title
 	}
-	elapsed := l8IntroDurTicks - s.introTicks
 	ivory := color.RGBA{250, 238, 204, 248}
 	gold := color.RGBA{240, 206, 126, 245}
 	crimson := color.RGBA{234, 92, 92, 248}
+
+	if s.preIntroTicks > 0 {
+		screen.DrawImage(g.l8IntroBuf, nil)
+		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 10, 22, 162), false)
+		topTxt := "LEVEL 8 / 8  ·  MUSIC SHEET WORLD"
+		subTxt := "LEVEL 8'S GOING TO REALLY CHANGE THE TUNE — GET READY!"
+		bodyFace := subFace
+		var w1, w2 float64
+		if titleFace != nil {
+			w1, _ = text.Measure(topTxt, titleFace, 0)
+		} else {
+			w1 = float64(len(topTxt) * 16)
+		}
+		if bodyFace != nil {
+			w2, _ = text.Measure(subTxt, bodyFace, 0)
+			if w2 > worldW-108 && face != nil {
+				bodyFace = face
+				w2, _ = text.Measure(subTxt, bodyFace, 0)
+			}
+		} else {
+			w2 = float64(len(subTxt) * 12)
+		}
+		cw := float32(math.Max(760, math.Min(worldW-56, math.Max(w1, w2)+80)))
+		ch := float32(132)
+		cx, cy := float32(worldW/2)-cw/2, float32(worldH/2)-ch/2-20
+		vector.DrawFilledRect(screen, cx-4, cy-4, cw+8, ch+8, gold, false)
+		vector.DrawFilledRect(screen, cx, cy, cw, ch, color.RGBA{26, 20, 16, 246}, false)
+		drawCenteredText(screen, titleFace, topTxt, worldW/2, float64(cy)+44, ivory)
+		drawCenteredText(screen, bodyFace, subTxt, worldW/2, float64(cy)+94, gold)
+		return
+	}
+
+	elapsed := l8IntroDurTicks - s.introTicks
 
 	if elapsed < l8IntroZoomTicks {
 		step := elapsed / l8IntroStepTicks
@@ -112,8 +144,8 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		borderClr := gold
 		switch step {
 		case 0:
-			rx0, ry0, rx1, ry1 = 110, 456, 290, 624
-			focusX, focusY, peakZoom, cardY = 200, 540, 1.28, 260
+			rx0, ry0, rx1, ry1 = 138, 456, 304, 624
+			focusX, focusY, peakZoom, cardY = 220, 540, 1.28, 260
 			cardTitle = "1 / 4  ·  SOAR WITH DONKEY"
 			cardBody = "HOLD SPACE TO FLY UP & DOWN"
 			if g.controls().isMobile() {
@@ -125,16 +157,16 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 			cardTitle = "2 / 4  ·  PLAY THE LIVING SCORE"
 			cardBody = "HIT CHORUS TO SING  ·  SIGNS & FORKS RESHAPE THE MUSIC"
 		case 2:
-			rx0, ry0, rx1, ry1 = 774, 4, 1118, 96
-			focusX, focusY, peakZoom, cardY = 964, 50, 1.40, 276
+			rx0, ry0, rx1, ry1 = 76, 96, 160, 584
+			focusX, focusY, peakZoom, cardY = 118, 340, 1.32, 260
 			borderClr = crimson
 			cardTitle = "3 / 4  ·  WATCH THE DISCORD METER!"
-			cardBody = "GOATS RAISE DISCORD & SWIRL EYES  ·  CATCH RETUNE TO HEAL"
+			cardBody = "GOATS FILL DISCORD & SWIRL EYES  ·  CATCH RETUNE TO HEAL"
 		default:
-			rx0, ry0, rx1, ry1 = 12, 104, 88, 580
-			focusX, focusY, peakZoom, cardY = 52, 342, 1.28, 260
+			rx0, ry0, rx1, ry1 = 4, 96, 76, 584
+			focusX, focusY, peakZoom, cardY = 40, 340, 1.32, 260
 			borderClr = gold
-			cardTitle = "4 / 4  ·  FILL THE ENCORE METER"
+			cardTitle = "4 / 4  ·  FILL THE FINALE METER!"
 			cardBody = "CATCH ZIPPY FINALE ROOSTERS FOR A BIGGER FINALE (LV 1-3)"
 			vector.StrokeRect(g.l8IntroBuf, 360, 608, 560, 92, 3.0, gold, false)
 		}
@@ -171,13 +203,25 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		op.GeoM.Translate(worldW*0.5, worldH*0.5)
 		screen.DrawImage(g.l8IntroBuf, op)
 
-		// Crisp un-zoomed 2-line Callout Card.
-		cw, ch := float32(680), float32(84)
+		// Crisp un-zoomed 2-line Callout Card sized dynamically to measured text.
+		var tw1, tw2 float64
+		if subFace != nil {
+			tw1, _ = text.Measure(cardTitle, subFace, 0)
+		} else {
+			tw1 = float64(len(cardTitle) * 12)
+		}
+		if face != nil {
+			tw2, _ = text.Measure(cardBody, face, 0)
+		} else {
+			tw2 = float64(len(cardBody) * 9)
+		}
+		cw := float32(math.Max(620, math.Min(worldW-64, math.Max(tw1, tw2)+68)))
+		ch := float32(88)
 		cx, cy := float32(worldW/2)-cw/2, float32(cardY)-ch/2
 		vector.DrawFilledRect(screen, cx-3, cy-3, cw+6, ch+6, borderClr, false)
 		vector.DrawFilledRect(screen, cx, cy, cw, ch, color.RGBA{26, 20, 16, 244}, false)
-		drawCenteredText(screen, subFace, cardTitle, worldW/2, cardY-16, ivory)
-		drawCenteredText(screen, face, cardBody, worldW/2, cardY+18, gold)
+		drawCenteredText(screen, subFace, cardTitle, worldW/2, cardY-17, ivory)
+		drawCenteredText(screen, face, cardBody, worldW/2, cardY+19, gold)
 		return
 	}
 
@@ -254,10 +298,10 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		bandH := float32(worldH) / float32(bands)
 		for i := 0; i < bands; i++ {
 			u := float64(i) / float64(bands-1)
-			r := uint8(18 + u*22)
-			gr := uint8(24 + u*14)
-			b := uint8(52 + u*8)
-			a := uint8(twilight * (122.0 - u*46.0))
+			r := uint8(10 + u*16)
+			gr := uint8(18 + u*18)
+			b := uint8(58 + u*18)
+			a := uint8(twilight * (146.0 - u*58.0))
 			vector.DrawFilledRect(screen, 0, float32(i)*bandH, worldW, bandH+1, straightRGBA(r, gr, b, a), false)
 		}
 	}
@@ -269,7 +313,7 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(24, 36, 72, 34), false)
 		for i := 0; i < 4; i++ {
 			my := float32(130 + i*108)
-			mx := float32(math.Mod(-s.scrollX*0.35+float64(i)*340, worldW+400) - 200)
+			mx := float32(posMod(-s.scrollX*0.35+float64(i)*340, worldW+400) - 200)
 			vector.DrawFilledRect(screen, mx, my, 360, 22, straightRGBA(146, 178, 228, 20), false)
 		}
 	case l8ModKeyShift:
@@ -289,20 +333,20 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		}
 	case l8ModHarpRiver:
 		for i := 0; i < 16; i++ {
-			mx := math.Mod(float64(i)*97-s.scrollX*0.55+4000, worldW)
-			my := 120 + math.Mod(float64(i)*53+math.Sin(t*1.6+float64(i))*22, 410)
+			mx := posMod(float64(i)*97-s.scrollX*0.55, worldW)
+			my := 120 + posMod(float64(i)*53+math.Sin(t*1.6+float64(i))*22, 410)
 			vector.DrawFilledCircle(screen, float32(mx), float32(my), float32(2.5+float64(i%3)), straightRGBA(92, 206, 182, 72), true)
 		}
 	case l8ModShimmer:
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(18, 34, 62, 28), false)
 		for i := 0; i < 18; i++ {
-			mx := float32(math.Mod(float64(i)*83+120-s.scrollX*0.22+4000, worldW))
-			my := float32(108 + math.Mod(float64(i)*61, 340))
+			mx := float32(posMod(float64(i)*83+120-s.scrollX*0.22, worldW))
+			my := float32(108 + posMod(float64(i)*61, 340))
 			tw := float32(0.55 + 0.45*math.Sin(t*3.8+float64(i)*1.3))
 			vector.DrawFilledCircle(screen, mx, my, 1.8+tw*2.0, straightRGBA(196, 238, 250, uint8(68+tw*84)), true)
 			if i%3 == 0 {
-				mx2 := float32(math.Mod(float64(i+1)*83+120-s.scrollX*0.22+4000, worldW))
-				my2 := float32(108 + math.Mod(float64(i+1)*61, 340))
+				mx2 := float32(posMod(float64(i+1)*83+120-s.scrollX*0.22, worldW))
+				my2 := float32(108 + posMod(float64(i+1)*61, 340))
 				if math.Abs(float64(mx2-mx)) < 260 {
 					vector.StrokeLine(screen, mx, my, mx2, my2, 1.0, straightRGBA(146, 214, 238, 36), true)
 				}
@@ -312,7 +356,7 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(34, 26, 62, 26), false)
 		for i := 0; i < 7; i++ {
 			ly := float32(124 + i*62)
-			lx := float32(math.Mod(float64(i)*240-s.scrollX*0.85+4000, worldW+240) - 120)
+			lx := float32(posMod(float64(i)*240-s.scrollX*0.85, worldW+240) - 120)
 			vector.StrokeLine(screen, lx, ly, lx+140, ly, 1.6, straightRGBA(182, 160, 232, 42), true)
 		}
 	case l8ModHorizon:
@@ -542,16 +586,92 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 	vector.DrawFilledRect(screen, float32(l8PlayheadX-14), float32(l8SkyY0), 28, float32(l8SkyY1-l8SkyY0), straightRGBA(244, 228, 188, beamAlpha), false)
 	vector.StrokeLine(screen, float32(l8PlayheadX), float32(l8SkyY0), float32(l8PlayheadX), float32(l8SkyY1), 1.8, straightRGBA(232, 208, 152, uint8(74+s.lastPulseVel*46+pnoPulse*26)), true)
 
-	// 5. Gilded Songbird Flock ribbon & sprites (interactive melody builder!)
-	var prevB *l8Songbird
-	leadDrawn := false
+	// 5. Gilded Songbird Flock / Dual High+Low Chorus Fork ribbons, connectors & sprites
+	type forkKey struct{ flockID, track int }
+	lastByTrack := map[forkKey]struct{ x, y float64 }{}
+	forkLeadHigh := map[int]struct{ x, y float64 }{}
+	forkLeadLow := map[int]struct{ x, y float64 }{}
+	forkLastHigh := map[int]struct{ x, y float64 }{}
+	forkLastLow := map[int]struct{ x, y float64 }{}
+	forkRejoin := map[int]struct{ x, y float64 }{}
 	for i := range s.birds {
 		b := &s.birds[i]
-		by := b.y + math.Sin(b.phase)*5
-		if prevB != nil && prevB.flockID == b.flockID {
-			pby := prevB.y + math.Sin(prevB.phase)*5
-			vector.StrokeLine(screen, float32(prevB.x), float32(pby), float32(b.x), float32(by), 2.4, straightRGBA(116, 212, 198, 120), true)
+		if b.caught || b.dismissed {
+			continue
 		}
+		by := b.y + math.Sin(b.phase)*5
+		if b.forkID > 0 {
+			switch b.track {
+			case 1:
+				if _, ok := forkLeadHigh[b.forkID]; !ok {
+					forkLeadHigh[b.forkID] = struct{ x, y float64 }{b.x, by}
+				}
+				forkLastHigh[b.forkID] = struct{ x, y float64 }{b.x, by}
+			case 2:
+				if _, ok := forkLeadLow[b.forkID]; !ok {
+					forkLeadLow[b.forkID] = struct{ x, y float64 }{b.x, by}
+				}
+				forkLastLow[b.forkID] = struct{ x, y float64 }{b.x, by}
+			case 0:
+				forkRejoin[b.forkID] = struct{ x, y float64 }{b.x, by}
+			}
+		}
+		fk := forkKey{b.flockID, b.track}
+		if prev, ok := lastByTrack[fk]; ok {
+			ribClr := straightRGBA(116, 224, 208, 138)
+			if b.isLow {
+				ribClr = straightRGBA(244, 168, 102, 138)
+			}
+			vector.StrokeLine(screen, float32(prev.x), float32(prev.y), float32(b.x), float32(by), 2.6, ribClr, true)
+		}
+		lastByTrack[fk] = struct{ x, y float64 }{b.x, by}
+	}
+	// Draw subtle dashed split "OR" divider & converging rejoin guide curves for active Dual Forks.
+	for fkID, rj := range forkRejoin {
+		if lh, ok := forkLastHigh[fkID]; ok {
+			steps := 6
+			for k := 0; k < steps; k += 2 {
+				u0 := float64(k) / float64(steps)
+				u1 := math.Min(1.0, float64(k+1)/float64(steps))
+				x0, y0 := lh.x+(rj.x-lh.x)*u0, lh.y+(rj.y-lh.y)*u0
+				x1, y1 := lh.x+(rj.x-lh.x)*u1, lh.y+(rj.y-lh.y)*u1
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(116, 224, 208, 128), true)
+			}
+		}
+		if ll, ok := forkLastLow[fkID]; ok {
+			steps := 6
+			for k := 0; k < steps; k += 2 {
+				u0 := float64(k) / float64(steps)
+				u1 := math.Min(1.0, float64(k+1)/float64(steps))
+				x0, y0 := ll.x+(rj.x-ll.x)*u0, ll.y+(rj.y-ll.y)*u0
+				x1, y1 := ll.x+(rj.x-ll.x)*u1, ll.y+(rj.y-ll.y)*u1
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(244, 168, 102, 128), true)
+			}
+		}
+	}
+	for fkID, hi := range forkLeadHigh {
+		lo, ok := forkLeadLow[fkID]
+		if !ok {
+			continue
+		}
+		yMin, yMax := hi.y, lo.y
+		if yMin > yMax {
+			yMin, yMax = yMax, yMin
+		}
+		mx := (hi.x + lo.x) * 0.5
+		for ly := yMin + 36; ly < yMax-36; ly += 16 {
+			yEnd := math.Min(ly+8, yMax-36)
+			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.0, straightRGBA(236, 212, 146, 155), true)
+		}
+		drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 40, 20, color.RGBA{46, 34, 22, 226}, color.RGBA{232, 206, 148, 228}, roosterYellow)
+	}
+	leadHighDrawn, leadLowDrawn, leadStdDrawn := false, false, false
+	for i := range s.birds {
+		b := &s.birds[i]
+		if b.caught || b.dismissed {
+			continue
+		}
+		by := b.y + math.Sin(b.phase)*5
 		var img *ebiten.Image
 		if b.spriteName != "" {
 			img = g.propImage(b.spriteName)
@@ -559,12 +679,24 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		if img == nil && g.assets != nil {
 			img = g.assets.l8Bird
 		}
-		drawPresetSprite(screen, g.assets, img, b.x, by, 54, straightRGBA(128, 218, 204, 62), 0)
-		if !leadDrawn {
-			leadDrawn = true
+		glow := straightRGBA(128, 224, 212, 66)
+		if b.isLow {
+			glow = straightRGBA(246, 178, 114, 70)
+		} else if b.forkID > 0 && b.track == 0 {
+			glow = straightRGBA(248, 222, 134, 76)
+			vector.StrokeCircle(screen, float32(b.x), float32(by), 31, 2.0, straightRGBA(248, 222, 134, 165), true)
+		}
+		drawPresetSprite(screen, g.assets, img, b.x, by, 54, glow, 0)
+		if b.forkID > 0 && b.track == 1 && !leadHighDrawn {
+			leadHighDrawn = true
+			drawRoundedPill(screen, face, "HIGH CHORUS", b.x, by-42, 126, 20, color.RGBA{24, 48, 56, 232}, color.RGBA{124, 224, 210, 240}, color.RGBA{222, 250, 248, 255})
+		} else if b.isLow && !leadLowDrawn {
+			leadLowDrawn = true
+			drawRoundedPill(screen, face, "LOW CHORUS", b.x, by+42, 122, 20, color.RGBA{58, 34, 26, 232}, color.RGBA{244, 172, 108, 240}, color.RGBA{255, 236, 214, 255})
+		} else if b.forkID == 0 && !b.isLow && !leadStdDrawn {
+			leadStdDrawn = true
 			drawRoundedPill(screen, face, "CHORUS MELODY", b.x, by-42, 134, 20, color.RGBA{32, 42, 64, 228}, color.RGBA{156, 184, 236, 235}, color.White)
 		}
-		prevB = b
 	}
 
 	// 5a. Vertical dotted "OR" connectors for mutually exclusive High-vs-Low choices
@@ -1007,6 +1139,79 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 	if s.celebrateTicks > 0 {
 		vector.DrawFilledCircle(screen, float32(dx), float32(dy-6), 58, straightRGBA(246, 218, 128, 48), true)
 	}
+	// Active 12x (3-phrase) Chorus Magnet halo & tractor arcs pulling Roosters & Visual Sky Triggers
+	if s.chorusMagnetTicks > 0 {
+		pulse := 0.78 + 0.22*math.Sin(t*6.4)
+		if s.chorusMagnetTicks < 120 && (s.chorusMagnetTicks/8)%2 == 0 {
+			pulse *= 0.44
+		}
+		drawMagArc := func(tx, ty float64) {
+			mx := (dx+tx)*0.5
+			my := (dy+ty)*0.5 - 28.0
+			const segs = 12
+			for k := 0; k < segs; k += 2 {
+				u0 := float64(k) / float64(segs)
+				u1 := math.Min(1.0, float64(k+1)/float64(segs))
+				x0 := (1-u0)*(1-u0)*tx + 2*(1-u0)*u0*mx + u0*u0*dx
+				y0 := (1-u0)*(1-u0)*ty + 2*(1-u0)*u0*my + u0*u0*dy
+				x1 := (1-u1)*(1-u1)*tx + 2*(1-u1)*u1*mx + u1*u1*dx
+				y1 := (1-u1)*(1-u1)*ty + 2*(1-u1)*u1*my + u1*u1*dy
+				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.4, straightRGBA(146, 244, 222, uint8(168*pulse)), true)
+			}
+			for j := 0; j < 2; j++ {
+				u := math.Mod(t*1.9+float64(j)*0.5, 1.0)
+				bx := (1-u)*(1-u)*tx + 2*(1-u)*u*mx + u*u*dx
+				by := (1-u)*(1-u)*ty + 2*(1-u)*u*my + u*u*dy
+				vector.DrawFilledCircle(screen, float32(bx), float32(by), 4.0, straightRGBA(252, 226, 138, uint8(230*pulse)), true)
+			}
+		}
+		for i := range s.roosters {
+			r := &s.roosters[i]
+			if !r.caught && r.x > l8PlayheadX-50 && r.x < worldW+40 {
+				drawMagArc(r.x, r.y+math.Sin(r.phase)*28)
+			}
+		}
+		for i := range s.encores {
+			e := &s.encores[i]
+			if !e.caught && e.x > l8PlayheadX-50 && e.x < worldW+40 {
+				drawMagArc(e.x, e.y)
+			}
+		}
+		for i := range s.skyTriggers {
+			st := &s.skyTriggers[i]
+			if !st.caught && st.x > l8PlayheadX-50 && st.x < worldW+40 {
+				drawMagArc(st.x, st.y+math.Sin(st.phase)*18)
+			}
+		}
+		vector.DrawFilledCircle(screen, float32(dx), float32(dy-4), 60, straightRGBA(112, 232, 210, uint8(34*pulse)), true)
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 62, 2.8, straightRGBA(146, 244, 222, uint8(215*pulse)), true)
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), 54, 2.0, straightRGBA(202, 148, 252, uint8(192*pulse)), true)
+		for k := 0; k < 3; k++ {
+			ang := t*3.4 + float64(k)*2*math.Pi/3.0
+			oxS := float32(dx + math.Cos(ang)*61.0)
+			oyS := float32(dy - 4 + math.Sin(ang)*61.0)
+			vector.DrawFilledCircle(screen, oxS, oyS, 5.4, straightRGBA(252, 226, 138, uint8(118*pulse)), true)
+			vector.DrawFilledCircle(screen, oxS, oyS, 2.9, straightRGBA(255, 252, 232, uint8(242*pulse)), true)
+		}
+	} else if s.chorusCombo > 0 && s.ending == l8EndNone {
+		// Subtle escalating combo shimmer & orbiting sparkle beads per completed phrase (1/3, 2/3)
+		phrases := (s.chorusCombo % l8ChorusMagnetTarget) / 4
+		if phrases > 0 {
+			vector.StrokeCircle(screen, float32(dx), float32(dy-4), 56, 1.5, straightRGBA(136, 232, 214, uint8(60+phrases*35)), true)
+			for k := 0; k < phrases; k++ {
+				ang := t*2.4 + float64(k)*math.Pi
+				oxS := float32(dx + math.Cos(ang)*56.0)
+				oyS := float32(dy - 4 + math.Sin(ang)*56.0)
+				vector.DrawFilledCircle(screen, oxS, oyS, 3.6, straightRGBA(252, 226, 138, 215), true)
+			}
+		}
+	}
+	if s.chorusMagnetFlash > 0 {
+		fp := 1.0 - float64(s.chorusMagnetFlash)/34.0
+		fr := float32(54.0 + fp*92.0)
+		fa := uint8((1.0 - fp) * 218.0)
+		vector.StrokeCircle(screen, float32(dx), float32(dy-4), fr, 4.2*float32(1.0-fp*0.6), straightRGBA(252, 228, 138, fa), true)
+	}
 	if donkeyFrame := g.pickLevel8DonkeyFrame(); donkeyFrame != nil {
 		b := donkeyFrame.Bounds()
 		sc := 1.0
@@ -1037,6 +1242,25 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 			}
 			sx, sy := op.GeoM.Apply(84.0, 12.0)
 			drawDizzyStar(screen, float32(sx+math.Cos(t*5)*5), float32(sy+math.Sin(t*5)*3), float32(8.5*sc), t*2.4, straightRGBA(126, 232, 248, 235))
+		}
+	}
+	if s.chorusMagnetTicks == 0 && s.chorusCombo%l8ChorusMagnetTarget > 0 && s.ending == l8EndNone {
+		mod := s.chorusCombo % l8ChorusMagnetTarget
+		donePhrases := mod / 4
+		inPhrase := mod % 4
+		for k := 0; k < 3; k++ {
+			px := float32(dx) + float32(k-1)*16
+			py := float32(dy - 66)
+			vector.DrawFilledCircle(screen, px, py, 5.8, straightRGBA(24, 28, 34, 210), true)
+			if k < donePhrases {
+				vector.DrawFilledCircle(screen, px, py, 4.4, straightRGBA(252, 224, 134, 245), true)
+			} else if k == donePhrases && inPhrase > 0 {
+				r := float32(1.8 + float64(inPhrase)*0.75)
+				vector.DrawFilledCircle(screen, px, py, r, straightRGBA(136, 240, 218, 242), true)
+				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(136, 240, 218, 185), true)
+			} else {
+				vector.StrokeCircle(screen, px, py, 4.4, 1.2, straightRGBA(168, 198, 206, 155), true)
+			}
 		}
 	}
 	if s.jumpStrain > 0.65 && s.ending == l8EndNone {
@@ -1106,22 +1330,39 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		drawInstrumentMedallion(screen, face, sp.name, chamber.Catalog[sp.inst], icon, xs[i], cy, active, s.slotPulse[i], badge, dimmed)
 	}
 
-	// 12b. Ornate vertical Encore Resonance Fill Meter on the left margin
-	drawLevel8EncoreMeter(screen, face, s, t)
+	// 12b. Twin ornate vertical meters on left margin: FINALE (cx=36) & DISCORD (cx=92)
+	dispDiscord := s.discord
+	dispFinale := s.encoreMeterFill
+	discordSpotlight := false
+	finaleSpotlight := false
+	if s.introTicks > 0 && s.preIntroTicks <= 0 {
+		elapsed := l8IntroDurTicks - s.introTicks
+		if elapsed >= 2*l8IntroStepTicks && elapsed < 3*l8IntroStepTicks {
+			discordSpotlight = true
+			p := float64(elapsed-2*l8IntroStepTicks) / float64(l8IntroStepTicks)
+			dispDiscord = 0.78 * math.Sin(p*math.Pi)
+		} else if elapsed >= 3*l8IntroStepTicks && elapsed < l8IntroZoomTicks {
+			finaleSpotlight = true
+			p := float64(elapsed-3*l8IntroStepTicks) / float64(l8IntroStepTicks)
+			dispFinale = math.Max(dispFinale, 0.85*math.Sin(p*math.Pi))
+		}
+	}
+	drawLevel8EncoreMeter(screen, face, s, t, dispFinale, finaleSpotlight)
+	drawLevel8DiscordMeter(screen, face, s, t, dispDiscord, discordSpotlight)
 
-	// 13. Top Movement Progress Bar (I · II · III · IV · V), Score, Bad Goat Counter & Discord Meter
+	// 13. Top Movement Progress Bar (LV 8/8 · I · II · III · IV · V), Score, Bad Goat Counter & Finish
 	remSecs := (s.totalTicks - s.ticks) / 60
 	if remSecs < 0 {
 		remSecs = 0
 	}
 	spec := s.currentMovement()
-	hdr := fmt.Sprintf("%d:%02d  ·  %s · %s", remSecs/60, remSecs%60, spec.Roman, spec.Name)
-	drawRoundedPill(screen, face, hdr, 148, 32, 272, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
-	drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 362, 32, 124, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
+	hdr := fmt.Sprintf("LV 8/8 · %d:%02d · %s · %s", remSecs/60, remSecs%60, spec.Roman, spec.Name)
+	drawRoundedPill(screen, face, hdr, 168, 32, 312, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
+	drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 404, 32, 132, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
 
 	romans := [5]string{"I", "II", "III", "IV", "V"}
-	pipStart := 496.0
-	pipStep := 56.0
+	pipStart := 544.0
+	pipStep := 58.0
 	vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, true)
 	for i := 0; i < 5; i++ {
 		px := pipStart + float64(i)*pipStep
@@ -1149,53 +1390,11 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		goatBg = color.RGBA{196, 42, 46, 248}
 		goatBd = color.RGBA{255, 224, 220, 255}
 	}
-	drawRoundedPill(screen, face, "", 858, 32, 152, 36, goatBg, goatBd, color.White)
+	drawRoundedPill(screen, face, "", 964, 32, 156, 36, goatBg, goatBd, color.White)
 	if g.assets != nil && g.assets.hater != nil {
-		drawScaledSprite(screen, g.assets.haterFrame(g.frames), 804, 32, 28)
+		drawScaledSprite(screen, g.assets.haterFrame(g.frames), 908, 32, 28)
 	}
-	drawCenteredText(screen, face, fmt.Sprintf("GOATS x%d", g.run.l8GoatHits), 874, 32, color.White)
-
-	// 3D Brass-framed Discord bar matching the sculpted HUD pills
-	dispDiscord := s.discord
-	discordSpotlight := false
-	if s.introTicks > 0 {
-		elapsed := l8IntroDurTicks - s.introTicks
-		if elapsed >= 2*l8IntroStepTicks && elapsed < 3*l8IntroStepTicks {
-			discordSpotlight = true
-			p := float64(elapsed-2*l8IntroStepTicks) / float64(l8IntroStepTicks)
-			dispDiscord = 0.78 * math.Sin(p*math.Pi)
-		}
-	}
-	barX, barY, barW, barH := float32(946), float32(20), float32(154), float32(24)
-	if discordSpotlight {
-		haloA := uint8(95 + 75*math.Abs(math.Sin(t*8)))
-		vector.DrawFilledRect(screen, barX-7, barY-7, barW+14, barH+14, straightRGBA(238, 66, 66, haloA), false)
-	}
-	vector.DrawFilledRect(screen, barX-1, barY+3, barW+4, barH+2, straightRGBA(8, 6, 10, 110), false)
-	vector.DrawFilledRect(screen, barX-3, barY-3, barW+6, barH+6, straightRGBA(218, 178, 86, 240), false)
-	vector.StrokeLine(screen, barX-3, barY-2.2, barX+barW+3, barY-2.2, 1.4, straightRGBA(255, 244, 198, 195), false)
-	vector.DrawFilledRect(screen, barX, barY, barW, barH, straightRGBA(30, 46, 40, 242), false)
-	drawGrainOverlay(screen, uiBrushedGrain, barX, barY, barW, barH, 0.22)
-	fillW := float32(math.Min(1, dispDiscord)) * barW
-	if fillW > 1 {
-		vector.DrawFilledRect(screen, barX, barY, fillW, barH, straightRGBA(202, 52, 48, 245), false)
-	}
-	vector.DrawFilledRect(screen, barX, barY, barW, barH*0.42, straightRGBA(255, 250, 234, 24), false)
-	if dispDiscord > 0.05 {
-		drawShadowedText(screen, face, "DISCORD", float64(barX+barW/2), float64(barY+barH/2), color.White)
-	} else {
-		drawShadowedText(screen, face, "IN TUNE", float64(barX+barW/2), float64(barY+barH/2), straightRGBA(196, 242, 210, 255))
-	}
-	if discordSpotlight {
-		cx := barX + barW/2
-		var tri vector.Path
-		tri.MoveTo(cx, barY+barH+7)
-		tri.LineTo(cx-10, barY+barH+19)
-		tri.LineTo(cx+10, barY+barH+19)
-		tri.Close()
-		fillPath(screen, &tri, straightRGBA(238, 72, 72, 248))
-		drawRoundedPill(screen, face, "DISCORD METER", float64(cx), float64(barY+barH+32), 142, 22, color.RGBA{128, 24, 30, 245}, color.RGBA{255, 214, 128, 245}, color.White)
-	}
+	drawCenteredText(screen, face, fmt.Sprintf("GOATS x%d", g.run.l8GoatHits), 980, 32, color.White)
 
 	drawRoundedPill(screen, face, "FINISH", float64(worldW-94), 32, 148, 40, color.RGBA{148, 52, 46, 230}, roosterYellow, color.White)
 
@@ -1232,6 +1431,17 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		chips = append(chips, stateChip{"CHORUS + STRINGS", color.RGBA{44, 52, 92, 240}, color.RGBA{148, 224, 214, 245}, color.RGBA{236, 248, 248, 255}})
 	default:
 		chips = append(chips, stateChip{ensembleTextureLabel(s.activeTexture), color.RGBA{36, 32, 28, 232}, color.RGBA{214, 192, 142, 235}, color.RGBA{246, 236, 212, 255}})
+	}
+	if s.chorusMagnetTicks > 0 {
+		chips = append(chips, stateChip{
+			fmt.Sprintf("ROOSTER MAGNET %ds", (s.chorusMagnetTicks+59)/60),
+			color.RGBA{24, 72, 78, 242}, color.RGBA{146, 244, 222, 248}, color.RGBA{242, 255, 248, 255},
+		})
+	} else if s.chorusCombo%l8ChorusMagnetTarget > 0 {
+		chips = append(chips, stateChip{
+			fmt.Sprintf("CHORUS %d/%d", s.chorusCombo%l8ChorusMagnetTarget, l8ChorusMagnetTarget),
+			color.RGBA{34, 54, 76, 238}, color.RGBA{132, 224, 212, 240}, color.RGBA{234, 248, 248, 255},
+		})
 	}
 	if s.activeStyle != l8StyleNormal {
 		chips = append(chips, stateChip{"STYLE: " + measureStyleLabel(s.activeStyle), color.RGBA{40, 50, 76, 240}, color.RGBA{226, 202, 146, 240}, color.RGBA{255, 255, 255, 255}})
@@ -1284,28 +1494,40 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 		curX += w + chipGap
 	}
 
-	// Row 2 (y=114): Dedicated high-contrast Walkthrough / Action Banner (never hidden by chips!).
+	// Row 2 (y=114): Dedicated high-contrast Walkthrough / Action Banner (auto-sized so phrases never clip!).
 	if s.bannerTick > 0 && s.banner != "" && s.introTicks <= 0 {
-		bw, bh := float32(780), float32(34)
+		bFace := subFace
+		var btw float64
+		if bFace != nil {
+			btw, _ = text.Measure(s.banner, bFace, 0)
+			if btw > worldW-110 && face != nil {
+				bFace = face
+				btw, _ = text.Measure(s.banner, bFace, 0)
+			}
+		} else {
+			btw = float64(len(s.banner) * 11)
+		}
+		bw := float32(math.Max(640, math.Min(worldW-60, btw+68)))
+		bh := float32(36)
 		bx, by := float32(worldW/2)-bw/2, float32(114)-bh/2
 		vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, color.RGBA{244, 212, 128, 245}, false)
 		vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 18, 14, 240}, false)
 		vector.DrawFilledRect(screen, bx, by, 6, bh, color.RGBA{244, 212, 128, 255}, false)
-		drawCenteredText(screen, subFace, s.banner, worldW/2+3, 114, color.RGBA{252, 242, 214, 255})
+		drawCenteredText(screen, bFace, s.banner, worldW/2+3, 114, color.RGBA{252, 242, 214, 255})
 	}
 }
 
-func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level8State, t float64) {
+func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level8State, t float64, dispFill float64, spotlight bool) {
 	const (
-		cx    = float32(48)
-		x0    = float32(34)
-		x1    = float32(62)
-		inner = x1 - x0 // 28 px glass column
+		cx    = float32(40)
+		x0    = float32(28)
+		x1    = float32(52)
+		inner = x1 - x0 // 24 px glass column
 		yTop  = float32(166)
 		yBot  = float32(532)
 		tubeH = yBot - yTop // 366 px
 	)
-	fill := s.encoreMeterFill
+	fill := dispFill
 	if fill < 0 {
 		fill = 0
 	} else if fill > 1 {
@@ -1314,6 +1536,11 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 	flashFrac := float64(s.encoreMeterFlash) / 52.0
 	fillH := float32(fill) * tubeH
 	fillY := yBot - fillH
+
+	if spotlight {
+		haloA := uint8(90 + 70*math.Abs(math.Sin(t*7)))
+		vector.DrawFilledRect(screen, x0-12, yTop-14, inner+24, tubeH+28, straightRGBA(240, 206, 108, haloA), false)
+	}
 
 	// 1. Subtle premultiplied ambient aura behind filled portion (zero glare)
 	if fill > 0.02 || flashFrac > 0 {
@@ -1478,8 +1705,8 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 			}
 		}
 		vector.StrokeLine(screen, x0-8, ry, x1+8, ry, 3.0, bandClr, false)
-		nx, ny := float32(78), ry
-		nr := float32(12.0)
+		nx, ny := float32(62), ry
+		nr := float32(10.5)
 		var fTop, fBot vector.Path
 		fTop.MoveTo(nx, ny-nr)
 		fTop.LineTo(nx+nr, ny)
@@ -1514,8 +1741,106 @@ func drawLevel8EncoreMeter(screen *ebiten.Image, face *text.GoTextFace, s *level
 		topBd = color.RGBA{162, 236, 222, 248}
 		topFg = color.RGBA{255, 255, 255, 255}
 	}
-	drawRoundedPill(screen, face, topText, float64(cx), 122, 74, 24, color.RGBA{34, 24, 18, 242}, topBd, topFg)
-	drawRoundedPill(screen, face, fmt.Sprintf("LV %d", s.finaleTier), float64(cx), 562, 74, 24, color.RGBA{34, 24, 18, 242}, topBd, topFg)
+	drawRoundedPill(screen, face, topText, float64(cx), 116, 68, 24, color.RGBA{34, 24, 18, 242}, topBd, topFg)
+	drawRoundedPill(screen, face, fmt.Sprintf("LV %d", s.finaleTier), float64(cx), 562, 68, 24, color.RGBA{34, 24, 18, 242}, topBd, topFg)
+}
+
+func drawLevel8DiscordMeter(screen *ebiten.Image, face *text.GoTextFace, s *level8State, t float64, dispDiscord float64, spotlight bool) {
+	const (
+		cx    = float32(118)
+		x0    = float32(106)
+		x1    = float32(130)
+		inner = x1 - x0 // 24 px glass column
+		yTop  = float32(166)
+		yBot  = float32(532)
+		tubeH = yBot - yTop // 366 px
+	)
+	d := dispDiscord
+	if d < 0 {
+		d = 0
+	} else if d > 1 {
+		d = 1
+	}
+	fillH := float32(d) * tubeH
+	fillY := yBot - fillH
+
+	if spotlight || d > 0.45 {
+		haloA := uint8(58 + 64*math.Abs(math.Sin(t*7.5)))
+		if spotlight {
+			haloA = uint8(95 + 75*math.Abs(math.Sin(t*8)))
+		}
+		vector.DrawFilledRect(screen, x0-11, yTop-14, inner+22, tubeH+28, straightRGBA(236, 62, 62, haloA), false)
+	}
+
+	ensureUITextures()
+	vector.DrawFilledRect(screen, x0-4, yTop-2, inner+14, tubeH+14, straightRGBA(10, 6, 4, 118), false)
+	vector.DrawFilledRect(screen, x0-7, yTop-6, inner+14, tubeH+12, straightRGBA(38, 24, 18, 246), false)
+	drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	rimClr := straightRGBA(218, 178, 86, 240)
+	if d > 0.05 || spotlight {
+		rimClr = straightRGBA(234, 108, 102, 248)
+	}
+	vector.StrokeRect(screen, x0-7, yTop-6, inner+14, tubeH+12, 2.2, rimClr, false)
+	vector.StrokeRect(screen, x0-2, yTop-2, inner+4, tubeH+4, 1.3, straightRGBA(136, 82, 74, 225), false)
+	vector.DrawFilledRect(screen, x0, yTop, inner, tubeH, straightRGBA(20, 26, 24, 232), false)
+	for i := 1; i < 12; i++ {
+		ty := yBot - float32(i)*tubeH/12.0
+		tw := float32(4.5)
+		if i%3 == 0 {
+			tw = 8
+		}
+		vector.StrokeLine(screen, x0+1, ty, x0+1+tw, ty, 1.1, straightRGBA(198, 142, 134, 92), false)
+		vector.StrokeLine(screen, x1-1-tw, ty, x1-1, ty, 1.1, straightRGBA(198, 142, 134, 92), false)
+	}
+
+	if fillH > 2 {
+		const bandH = float32(6)
+		for by := yBot; by > fillY; by -= bandH {
+			topY := by - bandH
+			if topY < fillY {
+				topY = fillY
+			}
+			u := float64(yBot-topY) / float64(tubeH)
+			sh := 0.5 + 0.5*math.Sin(t*5.5-u*9.0)
+			r := uint8(168 + 68*u + 16*sh)
+			g := uint8(34 + 34*u + 12*sh)
+			b := uint8(38 + 20*sh)
+			if r > 255 {
+				r = 255
+			}
+			vector.DrawFilledRect(screen, x0, topY, inner, by-topY, straightRGBA(r, g, b, 244), false)
+		}
+		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.2, straightRGBA(255, 198, 182, 232), true)
+	}
+
+	vector.DrawFilledRect(screen, x0, yTop+2, 4, tubeH-4, straightRGBA(8, 6, 12, 85), false)
+	vector.DrawFilledRect(screen, x1-4, yTop+2, 4, tubeH-4, straightRGBA(8, 6, 12, 95), false)
+	vector.DrawFilledRect(screen, x0+4, yTop+4, 3, tubeH-8, straightRGBA(255, 248, 240, 48), false)
+
+	for _, cyCap := range [2]float32{yTop - 9, yBot} {
+		vector.DrawFilledRect(screen, x0-9, cyCap, inner+18, 9, straightRGBA(182, 134, 86, 248), false)
+		vector.DrawFilledRect(screen, x0-9, cyCap, inner+18, 3, straightRGBA(252, 224, 178, 200), false)
+		vector.DrawFilledRect(screen, x0-9, cyCap+6, inner+18, 3, straightRGBA(98, 56, 36, 240), false)
+	}
+
+	jewelY := float32(148)
+	jewelClr := straightRGBA(96, 214, 146, 248)
+	topBd := color.RGBA{128, 214, 158, 235}
+	botTxt := "IN TUNE"
+	botFg := color.RGBA{196, 246, 212, 255}
+	if d > 0.05 || spotlight {
+		jewelClr = straightRGBA(240, 74, 72, 250)
+		topBd = color.RGBA{236, 108, 102, 248}
+		botTxt = fmt.Sprintf("%d%%", int(math.Round(d*100)))
+		botFg = color.RGBA{255, 214, 210, 255}
+	}
+	vector.DrawFilledCircle(screen, cx, jewelY+1.5, 11.5, straightRGBA(16, 10, 6, 180), true)
+	vector.DrawFilledCircle(screen, cx, jewelY, 11, straightRGBA(38, 22, 20, 245), true)
+	vector.StrokeCircle(screen, cx, jewelY, 11, 2.0, jewelClr, true)
+	vector.DrawFilledCircle(screen, cx, jewelY, 5.0, jewelClr, true)
+
+	drawRoundedPill(screen, face, "DISCORD", float64(cx), 116, 78, 24, color.RGBA{34, 22, 22, 242}, topBd, color.RGBA{255, 236, 232, 255})
+	drawRoundedPill(screen, face, botTxt, float64(cx), 562, 78, 24, color.RGBA{34, 22, 22, 242}, topBd, botFg)
 }
 
 func drawLevel8HighSky(screen *ebiten.Image, s *level8State, t float64) {
@@ -1571,6 +1896,40 @@ func drawLevel8HighSky(screen *ebiten.Image, s *level8State, t float64) {
 			for i := 0; i < pts; i++ {
 				vector.StrokeLine(screen, xs[i], topYs[i], xs[i+1], topYs[i+1], 2.2, crestClr, true)
 			}
+		}
+	}
+
+	// 1b. Flowing Sky Particles (aurora ribbons, star streams, prism petals & ambient motes — glare-free)
+	for _, p := range s.skyParticles {
+		lifeFrac := float64(p.life) / float64(p.maxLife)
+		fadeIn := math.Min(1.0, float64(p.maxLife-p.life)/22.0)
+		al := math.Min(1.0, lifeFrac*1.5) * fadeIn
+		if al <= 0.02 {
+			continue
+		}
+		px, py := float32(p.x), float32(p.y)
+		spd := math.Hypot(p.vx, p.vy)
+		if spd < 1 {
+			spd = 1
+		}
+		dx := float32(-p.vx / spd)
+		dy := float32(-p.vy / spd)
+		switch p.kind {
+		case l8SkyPartAuroraRibbon:
+			tx, ty := px+dx*p.tailLen, py+dy*p.tailLen
+			vector.DrawFilledCircle(screen, px, py, p.size*3.2, straightRGBA(p.clr.R, p.clr.G, p.clr.B, uint8(al*42)), true)
+			vector.StrokeLine(screen, tx, ty, px, py, p.size*0.95, straightRGBA(p.clr.R, p.clr.G, p.clr.B, uint8(al*96)), true)
+			vector.DrawFilledCircle(screen, px, py, p.size, straightRGBA(250, 255, 248, uint8(al*184)), true)
+		case l8SkyPartStarStream:
+			tx, ty := px+dx*p.tailLen, py+dy*p.tailLen
+			vector.StrokeLine(screen, tx, ty, px, py, 1.8, straightRGBA(p.clr.R, p.clr.G, p.clr.B, uint8(al*108)), true)
+			cr := p.size * 2.1
+			sc := straightRGBA(255, 252, 236, uint8(al*190))
+			vector.StrokeLine(screen, px-cr, py, px+cr, py, 1.2, sc, true)
+			vector.StrokeLine(screen, px, py-cr, px, py+cr, 1.2, sc, true)
+		default:
+			vector.DrawFilledCircle(screen, px, py, p.size*2.8, straightRGBA(p.clr.R, p.clr.G, p.clr.B, uint8(al*36)), true)
+			vector.DrawFilledCircle(screen, px, py, p.size, straightRGBA(p.clr.R, p.clr.G, p.clr.B, uint8(al*162)), true)
 		}
 	}
 
@@ -1634,14 +1993,34 @@ func drawLevel8FarSpectacles(screen *ebiten.Image, s *level8State) {
 		}
 		vector.DrawFilledCircle(screen, float32(fw.x), float32(fw.y), 3.0, straightRGBA(255, 246, 208, 225), true)
 	}
+	for _, fl := range s.fwFlashes {
+		prog := 1.0 - float64(fl.life)/float64(fl.maxLife)
+		fade := math.Pow(1.0-prog, 1.4)
+		fx, fy := float32(fl.x), float32(fl.y)
+		rad := float32(14) + fl.maxR*float32(prog)
+		vector.DrawFilledCircle(screen, fx, fy, rad*0.72, straightRGBA(fl.clr.R, fl.clr.G, fl.clr.B, uint8(fade*70)), true)
+		vector.StrokeCircle(screen, fx, fy, rad, float32(2.8*(1.0-prog*0.6)+0.8), straightRGBA(fl.clr.R, fl.clr.G, fl.clr.B, uint8(fade*175)), true)
+		if prog < 0.45 {
+			cf := float32(1.0 - prog/0.45)
+			cr := 10.0 + cf*14.0
+			sc := straightRGBA(255, 250, 224, uint8(cf*215))
+			vector.StrokeLine(screen, fx-cr, fy, fx+cr, fy, 2.2, sc, true)
+			vector.StrokeLine(screen, fx, fy-cr, fx, fy+cr, 2.2, sc, true)
+		}
+	}
 	for _, sp := range s.fwSparks {
 		a := float64(sp.life) / float64(sp.maxLife)
-		c := straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(a*210))
-		tx := sp.x - sp.vx*0.036
-		ty := sp.y - sp.vy*0.036
-		tc := straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(a*96))
-		vector.StrokeLine(screen, float32(tx), float32(ty), float32(sp.x), float32(sp.y), sp.size*0.72, tc, true)
-		vector.DrawFilledCircle(screen, float32(sp.x), float32(sp.y), sp.size*float32(0.55+0.5*a), c, true)
+		tw := 1.0
+		if sp.ring == 2 {
+			tw = 0.58 + 0.42*math.Sin(float64(sp.life)*0.75+sp.twinklePh)
+		}
+		al := a * tw
+		tx := sp.x - sp.vx*0.068
+		ty := sp.y - sp.vy*0.068
+		vector.DrawFilledCircle(screen, float32(sp.x), float32(sp.y), sp.size*2.3, straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*52)), true)
+		vector.StrokeLine(screen, float32(tx), float32(ty), float32(sp.x), float32(sp.y), sp.size*0.86, straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*124)), true)
+		vector.DrawFilledCircle(screen, float32(sp.x), float32(sp.y), sp.size*float32(0.55+0.55*a), straightRGBA(sp.clr.R, sp.clr.G, sp.clr.B, uint8(al*228)), true)
+		vector.DrawFilledCircle(screen, float32(sp.x), float32(sp.y), sp.size*0.42, straightRGBA(255, 252, 236, uint8(al*215)), true)
 	}
 }
 

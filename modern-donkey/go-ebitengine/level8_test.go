@@ -842,8 +842,27 @@ func TestLevel8IntroTutorialAndCountdown(t *testing.T) {
 		g.l8Ensemble = chamber.NewEnsemble(sf, false)
 	}
 	g.enterLevel8()
+	if g.l8.preIntroTicks != 195 {
+		t.Fatalf("expected preIntroTicks=195, got %d", g.l8.preIntroTicks)
+	}
 	if g.l8.introTicks != l8IntroDurTicks || l8IntroDurTicks != 504 {
 		t.Fatalf("expected introTicks=504 (8.4s), got %d (const %d)", g.l8.introTicks, l8IntroDurTicks)
+	}
+	sawL8Announce := false
+	for p := 0; p < 200 && g.l8.preIntroTicks > 0; p++ {
+		prevLen := len(g.events)
+		g.updateLevel8()
+		for _, ev := range g.events[prevLen:] {
+			if ev == "level_announce" {
+				sawL8Announce = true
+			}
+		}
+		if g.l8.ticks != 0 || len(g.l8Composition.Events) != 0 {
+			t.Fatalf("expected gameplay & composition held during preIntro")
+		}
+	}
+	if !sawL8Announce || g.l8.preIntroTicks != 0 {
+		t.Fatalf("expected level_announce during preIntro and preIntroTicks=0, saw=%v ticks=%d", sawL8Announce, g.l8.preIntroTicks)
 	}
 	var beepTicks []int
 	var beepNames []string
@@ -1840,5 +1859,263 @@ func TestStraightRGBAPremultipliedAndFontsLoaded(t *testing.T) {
 	if f == nil || f.hudLabel == nil || f.hudValue == nil || f.label == nil ||
 		f.title == nil || f.subtitle == nil || f.signItalic == nil || f.signCaps == nil || f.signMono == nil {
 		t.Fatalf("expected all 8 embedded font faces non-nil, got %+v", f)
+	}
+}
+
+func TestLevel8DualChorusForkAndLockout(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newLevel8State(false)
+	s := g.l8
+	s.birds = nil
+	s.chorusModeCycle = 0
+	chd := s.currentChord()
+
+	// Mode 0: High single
+	s.spawnMeasureChorus(800, chd, 0, 0, 0, l8StyleNormal)
+	if len(s.birds) == 0 {
+		t.Fatalf("expected mode 0 high chorus birds")
+	}
+	for _, b := range s.birds {
+		if b.isLow || b.forkID != 0 {
+			t.Fatalf("expected mode 0 standalone high chorus, got %+v", b)
+		}
+	}
+
+	// Mode 1: Dual High + Low Fork with shared Rejoin note
+	s.birds = nil
+	s.spawnMeasureChorus(800, chd, 0, 0, 0, l8StyleNormal)
+	var highCnt, lowCnt, rejoinCnt int
+	var forkID int
+	var firstHighIdx = -1
+	for i, b := range s.birds {
+		if b.forkID <= 0 {
+			t.Fatalf("expected forkID > 0 on mode 1 dual fork, got %+v", b)
+		}
+		forkID = b.forkID
+		switch b.track {
+		case 1:
+			highCnt++
+			if firstHighIdx < 0 {
+				firstHighIdx = i
+			}
+			if b.isLow || b.y > 260 {
+				t.Fatalf("expected high track upper Y <= 260 and !isLow, got %+v", b)
+			}
+		case 2:
+			lowCnt++
+			if !b.isLow || b.midi > 57 || b.y < 360 {
+				t.Fatalf("expected low track midi <= 57, y >= 360, isLow=true, got %+v", b)
+			}
+		case 0:
+			rejoinCnt++
+		}
+	}
+	if highCnt == 0 || highCnt != lowCnt || rejoinCnt != 1 {
+		t.Fatalf("expected balanced dual fork + 1 rejoin note, got high=%d low=%d rejoin=%d", highCnt, lowCnt, rejoinCnt)
+	}
+
+	// Catching a High note locks out ALL Low notes in the fork while keeping remaining High + Rejoin active.
+	s.chorusCombo = 0
+	g.catchSongbird(&s.birds[firstHighIdx])
+	remHigh, remLow, remRejoin, dismissedLow := 0, 0, 0, 0
+	for _, b := range s.birds {
+		if b.forkID != forkID {
+			continue
+		}
+		if b.track == 2 && b.dismissed && b.caught {
+			dismissedLow++
+		} else if b.track == 2 && !b.caught {
+			remLow++
+		} else if b.track == 1 && !b.caught {
+			remHigh++
+		} else if b.track == 0 && !b.caught {
+			remRejoin++
+		}
+	}
+	if dismissedLow != lowCnt || remLow != 0 || remHigh != highCnt-1 || remRejoin != 1 {
+		t.Fatalf("high pick lockout mismatch: dismissedLow=%d/%d remLow=%d remHigh=%d remRejoin=%d",
+			dismissedLow, lowCnt, remLow, remHigh, remRejoin)
+	}
+
+	// Dismissed rival notes scrolling past playhead MUST NOT reset chorusCombo.
+	for i := range s.birds {
+		if s.birds[i].dismissed {
+			s.birds[i].x = l8PlayheadX - 80
+		}
+	}
+	s.nextGoatTick = 99999
+	s.nextBirdTick = 99999
+	s.nextRelicTick = 99999
+	s.nextSignTick = 99999
+	s.nextRoostTick = 99999
+	s.nextOrbTick = 99999
+	s.nextLanternTick = 99999
+	g.updateLevel8()
+	if s.chorusCombo != 1 {
+		t.Fatalf("expected dismissed rival notes NOT to reset chorusCombo (want 1), got %d", s.chorusCombo)
+	}
+
+	// Mode 2: Standalone Low Chorus
+	s.birds = nil
+	s.spawnMeasureChorus(800, chd, 0, 0, 0, l8StyleNormal)
+	if len(s.birds) == 0 {
+		t.Fatalf("expected mode 2 low chorus birds")
+	}
+	for _, b := range s.birds {
+		if !b.isLow || b.forkID != 0 || b.midi > 57 || b.y < 360 {
+			t.Fatalf("expected standalone low chorus (midi<=57, y>=360), got %+v", b)
+		}
+	}
+
+	// Mode 3: Dual fork again — catching a Low note locks out ALL High notes while keeping Low + Rejoin active.
+	s.birds = nil
+	s.spawnMeasureChorus(800, chd, 0, 0, 0, l8StyleNormal)
+	firstLowIdx := -1
+	for i, b := range s.birds {
+		if b.track == 2 {
+			firstLowIdx = i
+			break
+		}
+	}
+	if firstLowIdx < 0 {
+		t.Fatalf("expected mode 3 dual fork to contain a low track bird")
+	}
+	g.catchSongbird(&s.birds[firstLowIdx])
+	for _, b := range s.birds {
+		if b.track == 1 && (!b.caught || !b.dismissed) {
+			t.Fatalf("expected high track locked out after picking low, got %+v", b)
+		}
+		if b.track == 0 && b.caught {
+			t.Fatalf("expected shared rejoin note kept active after picking low, got %+v", b)
+		}
+	}
+}
+
+func TestLevel8ThreePhraseChorusMagnetNoGoatShield(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newLevel8State(false)
+	s := g.l8
+	s.nextGoatTick = 99999
+	s.nextBirdTick = 99999
+	s.nextRelicTick = 99999
+	s.nextSignTick = 99999
+	s.nextRoostTick = 99999
+	s.nextOrbTick = 99999
+	s.nextLanternTick = 99999
+
+	// Catch 11 continuous chorus notes -> no magnet yet, combo == 11.
+	for i := 0; i < 11; i++ {
+		b := &l8Songbird{x: l8PlayheadX, y: 220, flockID: 77 + i/4, flockSize: 4, stepIdx: i % 4, midi: 69, durTicks: 50}
+		g.catchSongbird(b)
+	}
+	if s.chorusCombo != 11 || s.chorusMagnetTicks != 0 {
+		t.Fatalf("expected combo=11 and no magnet yet, got combo=%d mag=%d", s.chorusCombo, s.chorusMagnetTicks)
+	}
+
+	// Miss an active non-dismissed chorus note -> resets combo to 0.
+	s.birds = []l8Songbird{{x: l8PlayheadX - 80, y: 220, flockID: 80, flockSize: 4, stepIdx: 3, midi: 71, durTicks: 50}}
+	g.updateLevel8()
+	if s.chorusCombo != 0 {
+		t.Fatalf("expected missed active chorus note to reset chorusCombo to 0, got %d", s.chorusCombo)
+	}
+
+	// Catch 12 continuous chorus notes (3 full phrases) -> unlocks 15s Rooster & Visual Sky Magnet.
+	for i := 0; i < 12; i++ {
+		b := &l8Songbird{x: l8PlayheadX, y: 410, flockID: 90 + i/4, flockSize: 4, stepIdx: i % 4, isLow: true, midi: 50, durTicks: 50}
+		g.catchSongbird(b)
+	}
+	if s.chorusCombo != 12 || s.chorusMagnetTicks != l8ChorusMagnetDurTicks {
+		t.Fatalf("expected combo=12 and chorusMagnetTicks=%d, got combo=%d mag=%d", l8ChorusMagnetDurTicks, s.chorusCombo, s.chorusMagnetTicks)
+	}
+
+	// Magnet pulls Movement Roosters, Finale Roosters, and Visual Sky Triggers toward Donkey,
+	// while leaving Orbs, Signs, and Goats unpulled.
+	s.roosters = []l8Rooster{{x: 700, y: 180, vx: -158}}
+	s.encores = []l8EncoreActor{{x: 720, y: 200, baseY: 200, vx: -300, tierNum: 1}}
+	s.skyTriggers = []l8SkyTrigger{{x: 680, y: 170, vx: -162, kind: l8SkyFirework}}
+	s.orbs = []l8Orb{{x: 700, y: 180, vx: -140, kind: l8ModEcho}}
+	s.signs = []l8SignActor{{x: 700, y: 180, vx: -144}}
+	for i := 0; i < 3; i++ {
+		g.updateLevel8()
+	}
+	if s.roosters[0].x >= 675 || s.encores[0].x >= 698 || s.skyTriggers[0].x >= 655 {
+		t.Fatalf("expected magnet to pull rooster/encore/skyTrigger sharply left toward Donkey, got r=%.1f e=%.1f st=%.1f",
+			s.roosters[0].x, s.encores[0].x, s.skyTriggers[0].x)
+	}
+	if math.Abs(s.orbs[0].x-(700-3*140*stepSec)) > 1.0 || math.Abs(s.signs[0].x-(700-3*144*stepSec)) > 1.0 {
+		t.Fatalf("expected orbs and signs NOT pulled by magnet, got orb=%.2f sign=%.2f", s.orbs[0].x, s.signs[0].x)
+	}
+
+	// Colliding with a charging Goat while magnet is active MUST still inflict full penalty/curse/swirlyEyes.
+	g.score = 200
+	s.discord = 0
+	s.goats = []l8GoatActor{{x: l8PlayheadX + 10, y: l8DonkeyBaseY + s.donkeyY, vx: -580, active: true, phase: l8GoatCharge, scale: 1.32}}
+	g.updateLevel8()
+	if s.discord <= 0.25 || s.goatCurse == l8CurseNone || !s.swirlyEyes || g.run.l8GoatHits != 1 || g.score != 100 {
+		t.Fatalf("expected Goat hit NOT blocked by magnet: discord=%.2f curse=%v swirly=%v hits=%d score=%d",
+			s.discord, s.goatCurse, s.swirlyEyes, g.run.l8GoatHits, g.score)
+	}
+}
+
+func TestLevel8ExaggeratedFireworksAndFlowingSkyParticles(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newLevel8State(false)
+	s := g.l8
+	s.songNotes = nil
+	s.barLines = nil
+
+	// Single rocket burst produces >=40 sparks, an l8FWFlash, and crackle sub-bursts.
+	s.fireworks = []l8Firework{{x: 640, y: 180, vx: 0, vy: -30, apexY: 185, clr: l8FireworkPalette[0]}}
+	bursts, _ := s.updateSkySpectacles()
+	if bursts != 1 || len(s.fwSparks) < 40 || len(s.fwFlashes) != 1 {
+		t.Fatalf("expected 1 exaggerated burst (>=40 sparks, 1 flash), got bursts=%d sparks=%d flashes=%d",
+			bursts, len(s.fwSparks), len(s.fwFlashes))
+	}
+	hasSub := false
+	for _, sp := range s.fwSparks {
+		if sp.subBurst {
+			hasSub = true
+			break
+		}
+	}
+	if !hasSub {
+		t.Fatalf("expected exaggerated firework burst to tag secondary subBurst crackle sparks")
+	}
+	// Run until crackle sub-bursts pop.
+	sawExtraFlash := false
+	for i := 0; i < 85; i++ {
+		s.updateSkySpectacles()
+		if len(s.fwFlashes) > 1 {
+			sawExtraFlash = true
+		}
+	}
+	if !sawExtraFlash {
+		t.Fatalf("expected crackle sub-bursts to spawn secondary l8FWFlash rings")
+	}
+
+	// Aurora catch spawns flowing aurora ribbon particles immediately and streams more over time.
+	g.catchSkyTrigger(&l8SkyTrigger{x: 300, y: 240, kind: l8SkyAurora})
+	initialParticles := len(s.skyParticles)
+	if initialParticles < 20 {
+		t.Fatalf("expected >=20 immediate flowing aurora particles, got %d", initialParticles)
+	}
+	for i := 0; i < 16; i++ {
+		s.ticks++
+		s.updateSkySpectacles()
+	}
+	auroraCnt := 0
+	for _, p := range s.skyParticles {
+		if p.kind == l8SkyPartAuroraRibbon {
+			auroraCnt++
+		}
+	}
+	if auroraCnt < 20 {
+		t.Fatalf("expected flowing aurora ribbon particles to persist & stream, got %d", auroraCnt)
+	}
+	if len(g.l8Composition.Events) != 0 {
+		t.Fatalf("expected zero composition pollution from fireworks/aurora particles, got %d", len(g.l8Composition.Events))
 	}
 }

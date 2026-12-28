@@ -53,7 +53,9 @@ type sceneProp struct {
 	text       string
 	angle      float64 // radians tilt for wooden signs
 	fontIdx    int     // 0=italic, 1=caps, 2=mono, 3=bold label
-	styleIdx   int     // 0=cream/wood, 1=barn-red, 2=sage-pine, 3=gold-parchment
+	styleIdx   int     // 0..3 style variant within level palette
+	level      int     // 1..8 theme material palette for pseudo-realistic signs
+	shapeIdx   int     // 0=plank, 1=arrow, 2=notched tavern plaque, 3=arched crest
 	fromL8     bool    // earned in Level 8 (uses L8 Trophy Room backdrop)
 }
 
@@ -289,6 +291,10 @@ func newParallaxWorld() *parallaxWorld {
 			})
 		}
 		for _, msg := range pal.signs {
+			shp := rng.Intn(4)
+			if strings.Contains(msg, "->") {
+				shp = 1 // directional arrow sign
+			}
 			deck = append(deck, sceneProp{
 				kind:     propSign,
 				scale:    0.88 + rng.Float64()*0.20,
@@ -296,6 +302,8 @@ func newParallaxWorld() *parallaxWorld {
 				angle:    (rng.Float64() - 0.5) * 0.24, // ±7° hand-nailed tilt
 				fontIdx:  rng.Intn(4),
 				styleIdx: rng.Intn(len(signStyles)),
+				level:    lv + 1,
+				shapeIdx: shp,
 			})
 		}
 
@@ -577,7 +585,7 @@ func (g *game) drawLevelAtmosphere(screen *ebiten.Image, lv int, ox, oy float64)
 	case 3: // L4 Ragtime: warm dusk amber sparks
 		for i := 0; i < 16; i++ {
 			px := wrapPos(float64(i*109)-t*26-g.groundOffset*0.20, worldW) + ox
-			py := 180 + math.Mod(float64(i*67)-t*18, 430) + oy
+			py := 180 + posMod(float64(i*67)-t*18, 430) + oy
 			pulse := 0.5 + 0.5*math.Sin(t*3.2+float64(i))
 			vector.DrawFilledCircle(screen, float32(px), float32(py), 2.5, color.RGBA{255, 206, 118, uint8(130 * pulse)}, true)
 		}
@@ -614,6 +622,154 @@ func (g *game) drawLevelAtmosphere(screen *ebiten.Image, lv int, ox, oy float64)
 	}
 }
 
+const scenicSpan = 3600.0
+
+type scenicPiece struct {
+	idx   int     // 0..7 -> l{n}_p01..p08
+	depth int     // 3=far, 4=mid-far, 5=mid landmarks, 6=trees/clusters, 7=near roadside
+	x     float64 // world coordinate along scenicSpan
+	scale float64 // uniform natural scale (zero aspect distortion)
+	baseY float64 // bottom ground anchor Y on 720p screen
+	flipX bool
+}
+
+// Hand-choreographed isolated scenic piece placement per logical level (0..6).
+// Preserves full natural proportions, generous sky gaps, and crisp depth separation.
+var levelScenicPieces = [7][]scenicPiece{
+	// L1 Folk (p0:barn p1:windmill p2:silo p3:oak p4:apples p5:hill p6:fence+hay p7:wildflower)
+	{
+		{5, 3, 280, 1.35, 646, false}, {5, 3, 1480, 1.55, 650, true}, {5, 3, 2680, 1.40, 646, false},
+		{4, 4, 620, 0.90, 648, false}, {3, 4, 1940, 0.96, 650, true}, {5, 4, 3140, 1.18, 650, true},
+		{0, 5, 420, 1.08, 648, false}, {2, 5, 760, 1.02, 648, false}, {1, 5, 1620, 1.12, 648, false},
+		{0, 5, 2540, 0.96, 648, true}, {1, 5, 3300, 1.00, 648, true},
+		{3, 6, 1080, 1.02, 650, false}, {4, 6, 2180, 0.96, 650, true}, {3, 6, 2940, 0.88, 650, true},
+		{6, 7, 190, 0.88, 654, false}, {7, 7, 940, 0.78, 654, false}, {6, 7, 1440, 0.84, 654, true},
+		{7, 7, 2060, 0.74, 654, true}, {6, 7, 2820, 0.86, 654, false}, {7, 7, 3420, 0.82, 654, true},
+	},
+	// L2 Synth Twilight (p0:willow p1:cypress p2:duskbarn p3:gazebo p4:ridge p5:fireflybush p6:fence p7:lavender)
+	{
+		{4, 3, 360, 1.42, 646, false}, {4, 3, 1620, 1.50, 650, true}, {4, 3, 2880, 1.38, 646, false},
+		{1, 4, 820, 0.96, 648, false}, {1, 4, 2180, 1.04, 650, true}, {4, 4, 3260, 1.15, 650, true},
+		{2, 5, 480, 1.06, 648, false}, {3, 5, 1440, 1.06, 648, false}, {2, 5, 2560, 0.98, 648, true},
+		{3, 5, 3280, 0.94, 648, true},
+		{0, 6, 1020, 1.02, 650, false}, {1, 6, 1920, 0.95, 650, true}, {0, 6, 2940, 0.92, 650, true},
+		{6, 7, 160, 0.86, 654, false}, {5, 7, 760, 0.84, 654, false}, {7, 7, 1280, 0.80, 654, false},
+		{6, 7, 1820, 0.84, 654, true}, {5, 7, 2380, 0.88, 654, true}, {7, 7, 3080, 0.80, 654, true},
+	},
+	// L3 GoldRush Canyon (p0:mesa p1:spire p2:headframe p3:saloon p4:saguaro p5:watertower p6:boulders+wheel p7:sage)
+	{
+		{0, 3, 300, 1.38, 644, false}, {1, 3, 1280, 1.36, 644, false}, {0, 3, 2420, 1.48, 646, true}, {1, 3, 3240, 1.28, 644, true},
+		{1, 4, 780, 0.98, 648, true}, {0, 4, 1940, 0.98, 648, true},
+		{3, 5, 480, 1.08, 648, false}, {2, 5, 1140, 1.12, 648, false}, {5, 5, 2060, 1.04, 648, false},
+		{3, 5, 2940, 1.02, 648, true}, {2, 5, 3420, 0.96, 648, true},
+		{4, 6, 860, 0.98, 652, false}, {4, 6, 1640, 0.92, 652, true}, {4, 6, 2660, 1.02, 652, false},
+		{6, 7, 240, 0.86, 656, false}, {7, 7, 680, 0.78, 656, false}, {6, 7, 1480, 0.82, 656, true},
+		{7, 7, 2280, 0.76, 656, true}, {6, 7, 3080, 0.88, 656, false}, {7, 7, 3480, 0.74, 656, true},
+	},
+	// L4 Ragtime 1920s Town (p0:theater p1:brownstone p2:lamp+bench p3:bakery p4:elm p5:viaduct p6:hedge+palm p7:watertower)
+	{
+		{5, 3, 460, 1.32, 646, false}, {7, 3, 1480, 1.15, 636, false}, {5, 3, 2560, 1.36, 646, true},
+		{1, 4, 960, 0.94, 648, false}, {7, 4, 2180, 1.00, 642, true}, {1, 4, 3260, 0.92, 648, true},
+		{0, 5, 420, 1.12, 648, false}, {3, 5, 1180, 1.04, 648, false}, {1, 5, 1880, 1.08, 648, false},
+		{0, 5, 2760, 1.04, 648, true}, {3, 5, 3420, 1.02, 648, true},
+		{4, 6, 780, 0.98, 652, false}, {4, 6, 2340, 0.94, 652, true},
+		{2, 7, 220, 0.90, 654, false}, {6, 7, 640, 0.86, 654, false}, {2, 7, 1520, 0.88, 654, true},
+		{6, 7, 2140, 0.88, 654, true}, {2, 7, 2980, 0.86, 654, false}, {6, 7, 3480, 0.82, 654, true},
+	},
+	// L5 FiddleHyb Forest (p0:cabin p1:coveredbridge p2:fir p3:autumn+pine p4:rockmound p5:watermill p6:fence+fern p7:log+toadstool)
+	{
+		{4, 3, 340, 1.38, 646, false}, {2, 3, 1280, 1.24, 644, false}, {4, 3, 2440, 1.46, 646, true}, {2, 3, 3280, 1.18, 644, true},
+		{3, 4, 820, 1.04, 648, false}, {3, 4, 1980, 1.08, 648, true},
+		{0, 5, 480, 1.06, 648, false}, {1, 5, 1480, 1.04, 648, false}, {5, 5, 2280, 1.08, 648, false},
+		{0, 5, 3080, 1.00, 648, true},
+		{2, 6, 980, 1.06, 650, false}, {3, 6, 1780, 0.96, 650, false}, {2, 6, 2720, 1.04, 650, true},
+		{6, 7, 220, 0.86, 654, false}, {7, 7, 740, 0.82, 654, false}, {6, 7, 1340, 0.86, 654, true},
+		{7, 7, 1980, 0.84, 654, true}, {6, 7, 2660, 0.86, 654, false}, {7, 7, 3360, 0.80, 654, true},
+	},
+	// L6 Polka Alpine (p0:chalet p1:church p2:sprucecluster p3:maypole p4:mountainridge p5:fence+barrels p6:archbridge p7:edelweiss)
+	{
+		{4, 3, 360, 1.46, 644, false}, {4, 3, 1580, 1.56, 646, true}, {4, 3, 2780, 1.42, 644, false},
+		{2, 4, 920, 1.04, 648, false}, {2, 4, 2180, 1.08, 648, true},
+		{0, 5, 420, 1.08, 648, false}, {1, 5, 1140, 1.12, 648, false}, {3, 5, 1860, 1.08, 648, false},
+		{6, 5, 2580, 1.02, 648, false}, {0, 5, 3180, 1.02, 648, true},
+		{2, 6, 740, 0.98, 650, true}, {2, 6, 2860, 0.92, 650, false},
+		{5, 7, 180, 0.86, 654, false}, {7, 7, 680, 0.80, 654, false}, {5, 7, 1460, 0.86, 654, true},
+		{7, 7, 2160, 0.82, 654, true}, {5, 7, 2880, 0.86, 654, false}, {7, 7, 3440, 0.82, 654, true},
+	},
+	// L7 Psychedelic Modern (p0:toadstools p1:pastelwillow p2:cottagebarn p3:lavenderhill p4:iridfern p5:rainbowfence p6:crystals p7:spiralsunflower)
+	{
+		{3, 3, 340, 1.42, 646, false}, {3, 3, 1580, 1.50, 648, true}, {3, 3, 2840, 1.38, 646, false},
+		{1, 4, 860, 1.00, 648, false}, {6, 4, 2180, 0.98, 648, false},
+		{2, 5, 480, 1.08, 648, false}, {0, 5, 1280, 1.04, 648, false}, {6, 5, 2020, 1.00, 650, true},
+		{2, 5, 2940, 1.02, 648, true},
+		{1, 6, 1660, 1.02, 650, true}, {0, 6, 2480, 0.92, 650, true},
+		{5, 7, 180, 0.86, 654, false}, {4, 7, 740, 0.84, 654, false}, {7, 7, 1180, 0.84, 654, false},
+		{5, 7, 1880, 0.86, 654, true}, {4, 7, 2420, 0.82, 654, true}, {7, 7, 3260, 0.82, 654, true},
+	},
+}
+
+func scenicDepthParams(depth int) (speed, shadowDX, shadowDY float64, shadowAlpha float32, hazeAlpha float32) {
+	switch depth {
+	case 3:
+		return layer3FarSpeed, -4, -5, 0.16, 0.24
+	case 4:
+		return layer4MidFarSpeed, -5, -6, 0.22, 0.12
+	case 5:
+		return layer5MidSpeed, -6, -7, 0.30, 0.0
+	case 6:
+		return layer6MidNearSpeed, -7, -8, 0.34, 0.0
+	default:
+		return layer7NearSpeed, -7, -6, 0.36, 0.0
+	}
+}
+
+func (g *game) drawScenicPiecesAtDepth(screen *ebiten.Image, layers *levelLayerSet, lv, depth int, ox, oy float64) {
+	if layers == nil || lv < 0 || lv >= len(levelScenicPieces) {
+		return
+	}
+	speed, sdx, sdy, sAlpha, haze := scenicDepthParams(depth)
+	offset := g.groundOffset * speed
+	for _, sp := range levelScenicPieces[lv] {
+		if sp.depth != depth {
+			continue
+		}
+		img := layers.pieces[sp.idx]
+		if img == nil {
+			continue
+		}
+		b := img.Bounds()
+		w, h := float64(b.Dx()), float64(b.Dy())
+		sx := wrapPos(sp.x-offset, scenicSpan) - 240 + ox
+		if sx < -w*sp.scale-80 || sx > worldW+w*sp.scale+80 {
+			continue
+		}
+		dir := 1.0
+		if sp.flipX {
+			dir = -1.0
+		}
+		if sAlpha > 0 {
+			sop := &ebiten.DrawImageOptions{}
+			sop.Filter = ebiten.FilterLinear
+			sop.ColorScale.Scale(0, 0, 0, sAlpha)
+			sop.GeoM.Translate(-w/2, -h)
+			sop.GeoM.Scale(sp.scale*dir, sp.scale)
+			sop.GeoM.Translate(sx+sdx, sp.baseY+oy+sdy)
+			screen.DrawImage(img, sop)
+		}
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		if haze > 0 {
+			// Gentle atmospheric depth softening on distant hills/cliffs
+			m := float32(1.0 - haze*0.42)
+			op.ColorScale.Scale(m, m, m+haze*0.08, 1.0-haze*0.35)
+		}
+		op.GeoM.Translate(-w/2, -h)
+		op.GeoM.Scale(sp.scale*dir, sp.scale)
+		op.GeoM.Translate(sx, sp.baseY+oy)
+		screen.DrawImage(img, op)
+	}
+}
+
 func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	lv := 0
 	var layers *levelLayerSet
@@ -631,28 +787,24 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 	}
 
 	if layers != nil {
-		// Layer 2 (0.06x): Unique transparent cloud graphic per level with subtle stage drop shadow.
+		// Layer 2 (0.06x): Unique transparent cloud graphic per level (preserved untouched).
 		drawTiledStage(screen, layers.clouds, g.groundOffset*layer2CloudSpeed, 0, 1.0, ox, oy, -5, 8, 0.18)
-		// Layer 3 (0.12x): Far painted mountains/mesas/skyline — 3 sculpted clusters with wide 300px vista gaps (y=280..572).
-		drawTiledStageClustered(screen, layers.far, g.groundOffset*layer3FarSpeed, layer3FarY, 0.72, layer3FarScaleY, 3, 300, ox, oy, -4, -6, 0.22)
+		// Layers 3-7: Isolated intact storybook scenic pieces at natural 1.0x proportions (zero vertical chopping/blobs!).
+		g.drawScenicPiecesAtDepth(screen, layers, lv, 3, ox, oy)
 		g.drawGoldenStickersAtDepth(screen, layers, 3, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 3, ox, oy)
-		// Layer 4 (0.22x): Mid-far painted hills/cliffs/rooftops — taller Y-scale with open sky gaps.
-		drawTiledStageClustered(screen, layers.midFar, g.groundOffset*layer4MidFarSpeed, layer4MidFarY, 0.76, 1.48, 3, 240, ox, oy, -5, -7, 0.28)
+		g.drawScenicPiecesAtDepth(screen, layers, lv, 4, ox, oy)
 		g.drawGoldenStickersAtDepth(screen, layers, 4, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 4, ox, oy)
-		// Layer 5 (0.38x): Midground full-sized painted buildings — taller Y-scale so barns/doors feel upright.
-		drawTiledStageClustered(screen, layers.mid, g.groundOffset*layer5MidSpeed, layer5MidY, 0.70, 1.42, 4, 280, ox, oy, -6, -8, 0.34)
+		g.drawScenicPiecesAtDepth(screen, layers, lv, 5, ox, oy)
 		g.drawGoldenStickersAtDepth(screen, layers, 5, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 5, ox, oy)
-		// Layer 6 (0.56x): Mid-near detailed trees, fences, porches — taller Y-scale above L7.
-		drawTiledStageClustered(screen, layers.midNear, g.groundOffset*layer6MidNearSpeed, layer6MidNearY, 0.70, 1.34, 5, 320, ox, oy, -7, -9, 0.38)
+		g.drawScenicPiecesAtDepth(screen, layers, lv, 6, ox, oy)
 		g.drawGoldenStickersAtDepth(screen, layers, 6, ox, oy)
 		g.drawLifeTokenAtDepth(screen, 6, ox, oy)
-		// Layer 7 (0.78x): Near roadside foliage, tall grasses & wildflowers with foreground stage shadow.
-		drawTiledPairStage(screen, layers.near, g.groundOffset*layer7NearSpeed, layer7NearY, ox, oy, -7, -8, 0.40)
-		// Layer 8 (1.00x): Seamless painted themed path strip aligned under groundY = 673.
-		drawTiledPairStage(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY, ox, oy, 0, -5, 0.32)
+		g.drawScenicPiecesAtDepth(screen, layers, lv, 7, ox, oy)
+		// Layer 8 (1.00x): Seamless hand-painted rich themed path strip aligned under groundY = 673.
+		drawTiledPairStage(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY-6, ox, oy, 0, -4, 0.28)
 	} else {
 		// Headless fallback if layers were not loaded.
 		vector.DrawFilledRect(screen, float32(ox), float32(640+oy), worldW, 14, pal.turf, false)
@@ -765,6 +917,9 @@ func (g *game) initLevelStickers() {
 
 // enableNextGoldenSticker unlocks the next upcoming unflipped object as a glowing 2-letter golden key.
 func (g *game) enableNextGoldenSticker() bool {
+	if g.curLv() < 2 {
+		return false
+	}
 	lv := ((g.level - 1) % len(levelPalettes))
 	if lv < 0 {
 		lv = 0
@@ -1063,10 +1218,25 @@ func (g *game) drawStickerTargetBadge(screen *ebiten.Image, cx, cy float64, st *
 
 func (g *game) drawWoodenSignTransformed(screen *ebiten.Image, p sceneProp, cx, baseY, scaleY, extraRot float64) {
 	sc := p.scale
-	postH := float32(62 * sc * scaleY)
-	vector.DrawFilledRect(screen, float32(cx)-4, float32(baseY)-postH, 8, postH, color.RGBA{96, 66, 42, 255}, false)
+	postH := float32(66 * sc * scaleY)
+	postCol, postHi := signPostColors(p.level)
+	// Grounded cast shadow behind post
+	vector.DrawFilledRect(screen, float32(cx)-3, float32(baseY)-postH+2, 9, postH, straightRGBA(12, 8, 6, 95), false)
+	// Textured post with left sun-bevel highlight & right shade
+	vector.DrawFilledRect(screen, float32(cx)-4.5, float32(baseY)-postH, 9, postH, postCol, false)
+	vector.DrawFilledRect(screen, float32(cx)-4.5, float32(baseY)-postH, 2.5, postH, postHi, false)
+	vector.DrawFilledRect(screen, float32(cx)+2.5, float32(baseY)-postH, 2, postH, straightRGBA(12, 8, 6, 90), false)
 	board := g.signBoardImage(p)
 	b := board.Bounds()
+	sop := &ebiten.DrawImageOptions{}
+	sop.Filter = ebiten.FilterLinear
+	sop.ColorScale.Scale(0, 0, 0, 0.34)
+	sop.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+	sop.GeoM.Scale(1.0, scaleY)
+	sop.GeoM.Rotate(p.angle + extraRot)
+	sop.GeoM.Translate(cx+4, baseY-float64(postH)+5)
+	screen.DrawImage(board, sop)
+
 	op := &ebiten.DrawImageOptions{}
 	op.Filter = ebiten.FilterLinear
 	op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)

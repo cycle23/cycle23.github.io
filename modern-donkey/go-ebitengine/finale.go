@@ -354,7 +354,10 @@ func (g *game) buildTrophies() []trophy {
 	}
 	for _, p := range g.run.signs {
 		p := p
-		lv := 1 + len(p.text)%7
+		lv := p.level
+		if lv < 1 || lv > 8 {
+			lv = 1 + len(p.text)%7
+		}
 		if p.fromL8 {
 			lv = 8
 		}
@@ -414,7 +417,36 @@ func (g *game) buildTrophies() []trophy {
 	return out
 }
 
+func (g *game) resetTrophySpeed() {
+	g.trophyToggleSpeed = 1.0
+	g.trophyHoldTicks = 0
+	g.trophyAudioSpeed = 1.0
+	g.trophyVoiceSpeed = 1.0
+	if g.sound != nil {
+		g.sound.setTrophyAudioSpeed(1.0, 1.0)
+	}
+	if g.l8Ensemble != nil {
+		g.l8Ensemble.ResetAllDetune()
+	}
+}
+
+func (g *game) cycleTrophySpeed() {
+	switch {
+	case g.trophyToggleSpeed < 4.0:
+		g.trophyToggleSpeed = 5.0
+	case g.trophyToggleSpeed < 9.0:
+		g.trophyToggleSpeed = 10.0
+	case g.trophyToggleSpeed < 20.0:
+		g.trophyToggleSpeed = 25.0
+	case g.trophyToggleSpeed < 45.0:
+		g.trophyToggleSpeed = 50.0
+	default:
+		g.trophyToggleSpeed = 1.0
+	}
+}
+
 func (g *game) pauseTrophyAudio() {
+	g.resetTrophySpeed()
 	g.stopL8Audio()
 	if g.sound != nil {
 		g.sound.stopAllVO()
@@ -452,10 +484,14 @@ func (g *game) enterTrophyRoom() {
 	g.trophyOrder = rand.Perm(len(g.trophies))
 	g.trophyIdx = 0
 	g.trophyTicks = 0
+	g.trophyVisualTicks = 0
 	g.l7ReplayIdx = 0
 	g.l7ReplayTick = 0
+	g.l7ReplayAccum = 0
 	g.l8ReplayIdx = 0
 	g.l8ReplayTick = 0
+	g.l8ReplayAccum = 0
+	g.resetTrophySpeed()
 	if len(g.l8Composition.Events) > 0 {
 		minTick := g.l8Composition.Events[0].Tick
 		for _, ev := range g.l8Composition.Events[1:] {
@@ -499,6 +535,10 @@ func (g *game) updateTrophyRoom(advance bool) {
 		g.toggleTrophyVO()
 		return
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyF) {
+		g.cycleTrophySpeed()
+		return
+	}
 	if hit, kind := g.trophyButtonHit(); hit {
 		switch kind {
 		case "ach":
@@ -507,9 +547,12 @@ func (g *game) updateTrophyRoom(advance bool) {
 			g.phase = phaseAchievements
 		case "vo":
 			g.toggleTrophyVO()
+		case "speed":
+			g.cycleTrophySpeed()
 		case "export":
 			g.triggerCompositionExport()
 		default:
+			g.resetTrophySpeed()
 			g.sound.stopAllVO()
 			g.sound.stopMusic()
 			g.stopL8Audio()
@@ -528,63 +571,135 @@ func (g *game) updateTrophyRoom(advance bool) {
 		return
 	}
 	g.frames++
-	// Replay player's Level 8 composition (driving music-locked Trophy Dance!) or fall back to L7 events.
-	if len(g.l8Composition.Events) > 0 {
-		g.l8ReplayTick++
-		if g.l8Ensemble != nil {
-			g.l8Ensemble.Tick()
-		}
-		for g.l8ReplayIdx < len(g.l8Composition.Events) && g.l8Composition.Events[g.l8ReplayIdx].Tick <= g.l8ReplayTick {
-			ev := g.l8Composition.Events[g.l8ReplayIdx]
-			if g.l8Ensemble != nil {
-				g.l8Ensemble.Trigger(ev.Inst, ev.Midi, ev.Vel, ev.DurTicks, ev.Slurred)
+
+	// Super-zoom speed: toggle [F]/button (1x->5x->10x->25x->50x) or hold Space/Right/click/touch (above button strip).
+	effSpeed := 1.0
+	audioRate := 1.0
+	voiceRate := 1.0
+	if !g.trophiesDone() {
+		heldZoom := ebiten.IsKeyPressed(ebiten.KeySpace) || ebiten.IsKeyPressed(ebiten.KeyArrowRight)
+		if !heldZoom && ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			_, my := ebiten.CursorPosition()
+			if my < worldH-80 {
+				heldZoom = true
 			}
-			velNorm := float64(ev.Vel) / 110.0
-			if ev.Inst == chamber.InstContrabass || ev.Inst == chamber.InstTimpani {
-				g.trophyBassVel = math.Min(3.2, g.trophyBassVel+2.1*velNorm)
-				if g.trophyLastBeatTick >= 0 {
-					dt := g.l8ReplayTick - g.trophyLastBeatTick
-					if dt >= 12 && dt <= 180 {
-						rate := math.Pi / (float64(dt) * stepSec)
-						if rate < 0.9 {
-							rate = 0.9
-						} else if rate > 3.2 {
-							rate = 3.2
+		}
+		if !heldZoom {
+			for _, id := range ebiten.TouchIDs() {
+				_, ty := ebiten.TouchPosition(id)
+				if ty < worldH-80 {
+					heldZoom = true
+					break
+				}
+			}
+		}
+		holdSpeed := 1.0
+		if heldZoom {
+			g.trophyHoldTicks++
+			switch {
+			case ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsKeyPressed(ebiten.KeyShiftRight) || g.trophyHoldTicks >= 155:
+				holdSpeed = 50.0
+			case g.trophyHoldTicks >= 105:
+				holdSpeed = 25.0
+			case g.trophyHoldTicks >= 55:
+				holdSpeed = 10.0
+			case g.trophyHoldTicks >= 16:
+				holdSpeed = 5.0
+			}
+		} else {
+			g.trophyHoldTicks = 0
+		}
+		if g.trophyToggleSpeed < 1.0 {
+			g.trophyToggleSpeed = 1.0
+		}
+		effSpeed = math.Max(g.trophyToggleSpeed, holdSpeed)
+		audioRate = trophyAudioRate(effSpeed)
+		voiceRate = trophyVoiceRate(effSpeed)
+	} else {
+		g.trophyHoldTicks = 0
+		g.trophyToggleSpeed = 1.0
+	}
+	g.trophyAudioSpeed = audioRate
+	g.trophyVoiceSpeed = voiceRate
+	if g.sound != nil {
+		g.sound.setTrophyAudioSpeed(audioRate, voiceRate)
+	}
+	if g.l8Ensemble != nil {
+		detune := 2200.0 * (audioRate - 1.0)
+		for inst := chamber.InstrumentID(0); inst < chamber.NumInstruments; inst++ {
+			g.l8Ensemble.SetDetune(inst, detune)
+		}
+	}
+
+	// Replay player's Level 8 composition (scaled logarithmically by audioRate 1.0x..2.0x).
+	if len(g.l8Composition.Events) > 0 {
+		g.l8ReplayAccum += audioRate
+		for g.l8ReplayAccum >= 1.0 {
+			g.l8ReplayAccum -= 1.0
+			g.l8ReplayTick++
+			if g.l8Ensemble != nil {
+				g.l8Ensemble.Tick()
+			}
+			for g.l8ReplayIdx < len(g.l8Composition.Events) && g.l8Composition.Events[g.l8ReplayIdx].Tick <= g.l8ReplayTick {
+				ev := g.l8Composition.Events[g.l8ReplayIdx]
+				if g.l8Ensemble != nil {
+					dur := int(math.Round(float64(ev.DurTicks) / audioRate))
+					if dur < 6 {
+						dur = 6
+					}
+					g.l8Ensemble.Trigger(ev.Inst, ev.Midi, ev.Vel, dur, ev.Slurred)
+				}
+				velNorm := float64(ev.Vel) / 110.0
+				if ev.Inst == chamber.InstContrabass || ev.Inst == chamber.InstTimpani {
+					g.trophyBassVel = math.Min(3.2, g.trophyBassVel+2.1*velNorm)
+					if g.trophyLastBeatTick >= 0 {
+						dt := g.l8ReplayTick - g.trophyLastBeatTick
+						if dt >= 12 && dt <= 180 {
+							rate := math.Pi / (float64(dt) * stepSec)
+							if rate < 0.9 {
+								rate = 0.9
+							} else if rate > 3.2 {
+								rate = 3.2
+							}
+							g.trophyBeatRate += (rate - g.trophyBeatRate) * 0.25
 						}
-						g.trophyBeatRate += (rate - g.trophyBeatRate) * 0.25
+					}
+					g.trophyLastBeatTick = g.l8ReplayTick
+				}
+				if ev.Inst == chamber.InstViolin || ev.Inst == chamber.InstPiano || ev.Inst == chamber.InstCello || ev.Inst == chamber.InstChoir {
+					h := math.Max(0, math.Min(1, (float64(ev.Midi)-44.0)/38.0))
+					g.trophyMelodyTarget = h
+					g.trophyMelodyEnv = math.Min(1.0, g.trophyMelodyEnv+0.35*velNorm)
+					if ev.Inst == chamber.InstChoir {
+						g.trophyChoirEnv = 1.0
 					}
 				}
-				g.trophyLastBeatTick = g.l8ReplayTick
+				g.trophyDancePulse = math.Max(g.trophyDancePulse, 0.55*velNorm)
+				g.l8ReplayIdx++
 			}
-			if ev.Inst == chamber.InstViolin || ev.Inst == chamber.InstPiano || ev.Inst == chamber.InstCello || ev.Inst == chamber.InstChoir {
-				h := math.Max(0, math.Min(1, (float64(ev.Midi)-44.0)/38.0))
-				g.trophyMelodyTarget = h
-				g.trophyMelodyEnv = math.Min(1.0, g.trophyMelodyEnv+0.35*velNorm)
-				if ev.Inst == chamber.InstChoir {
-					g.trophyChoirEnv = 1.0
-				}
+			maxTick := g.l8Composition.TotalTicks
+			if maxTick < 180 {
+				maxTick = 180
 			}
-			g.trophyDancePulse = math.Max(g.trophyDancePulse, 0.55*velNorm)
-			g.l8ReplayIdx++
-		}
-		maxTick := g.l8Composition.TotalTicks
-		if maxTick < 180 {
-			maxTick = 180
-		}
-		if g.l8ReplayIdx >= len(g.l8Composition.Events) && g.l8ReplayTick >= maxTick+60 {
-			g.l8ReplayIdx = 0
-			g.l8ReplayTick = 0
-			g.trophyLastBeatTick = -1
+			if g.l8ReplayIdx >= len(g.l8Composition.Events) && g.l8ReplayTick >= maxTick+60 {
+				g.l8ReplayIdx = 0
+				g.l8ReplayTick = 0
+				g.trophyLastBeatTick = -1
+			}
 		}
 	} else if len(g.l7Events) > 0 {
-		g.l7ReplayTick++
-		for g.l7ReplayIdx < len(g.l7Events) && g.l7Events[g.l7ReplayIdx].tick <= g.l7ReplayTick {
-			g.events = append(g.events, "replay_"+g.l7Events[g.l7ReplayIdx].ev)
-			g.l7ReplayIdx++
-		}
-		if g.l7ReplayIdx >= len(g.l7Events) {
-			g.l7ReplayIdx = 0
-			g.l7ReplayTick = 0
+		g.l7ReplayAccum += audioRate
+		for g.l7ReplayAccum >= 1.0 {
+			g.l7ReplayAccum -= 1.0
+			g.l7ReplayTick++
+			for g.l7ReplayIdx < len(g.l7Events) && g.l7Events[g.l7ReplayIdx].tick <= g.l7ReplayTick {
+				g.events = append(g.events, "replay_"+g.l7Events[g.l7ReplayIdx].ev)
+				g.l7ReplayIdx++
+			}
+			if g.l7ReplayIdx >= len(g.l7Events) {
+				g.l7ReplayIdx = 0
+				g.l7ReplayTick = 0
+			}
 		}
 	}
 	// Critically damped bass spring + smooth melody contour glide + beat-locked phase.
@@ -606,7 +721,8 @@ func (g *game) updateTrophyRoom(advance bool) {
 	if g.trophyBeatRate <= 0 {
 		g.trophyBeatRate = 1.6
 	}
-	g.trophyDancePhase += g.trophyBeatRate * stepSec
+	g.trophyDancePhase += g.trophyBeatRate * stepSec * audioRate
+	g.trophyVisualTicks += audioRate
 	if len(g.l8Composition.Events) > 0 && g.l8Ensemble != nil {
 		g.syncL8PlayerVolume()
 		g.trophyMusicGain = l8TrophyBaseGain
@@ -618,22 +734,32 @@ func (g *game) updateTrophyRoom(advance bool) {
 		}
 		return
 	}
-	g.trophyTicks++
-	if advance && g.trophyTicks >= 20 && g.trophyTicks < trophyShowTicks-20 {
+	g.trophyTicks += int(effSpeed)
+	if advance && effSpeed == 1.0 && g.trophyTicks >= 20 && g.trophyTicks < trophyShowTicks-20 {
 		// Skip ahead: jump into a short fade-out.
 		g.trophyTicks = trophyShowTicks - 20
 	}
 	if g.trophyTicks >= trophyShowTicks {
-		g.trophyIdx++
-		g.trophyTicks = 0
-		g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
-		if !g.trophiesDone() {
-			if len(g.l8Composition.Events) == 0 {
-				g.events = append(g.events, "life_appear")
+		advanced := false
+		for g.trophyTicks >= trophyShowTicks && !g.trophiesDone() {
+			g.trophyTicks -= trophyShowTicks
+			g.trophyIdx++
+			g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
+			advanced = true
+		}
+		if advanced {
+			if !g.trophiesDone() {
+				if len(g.l8Composition.Events) == 0 {
+					g.events = append(g.events, "life_appear")
+				}
+				g.announceCurrentTrophy()
+			} else {
+				g.trophyTicks = 0
+				g.resetTrophySpeed()
+				if len(g.l8Composition.Events) == 0 {
+					g.events = append(g.events, "tally_done")
+				}
 			}
-			g.announceCurrentTrophy()
-		} else if len(g.l8Composition.Events) == 0 {
-			g.events = append(g.events, "tally_done")
 		}
 	}
 }
@@ -762,10 +888,14 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 		titleFace, subFace, lblFace = g.fonts.title, g.fonts.subtitle, g.fonts.label
 	}
 	t := float64(g.frames) * stepSec
+	vt := g.trophyVisualTicks * stepSec
+	if vt <= 0 {
+		vt = t
+	}
 
 	// Hero banner.
 	bannerClr := color.RGBA{58, 92, 58, 255}
-	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 7)
+	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 8)
 	if g.level == 8 {
 		switch g.run.l8FinaleTier {
 		case 1:
@@ -980,6 +1110,7 @@ func drawTrophyBackLayer(screen, img *ebiten.Image, offset float64, alpha float3
 }
 
 func (g *game) enterDonkeyOutro() {
+	g.resetTrophySpeed()
 	g.stopL8Audio()
 	g.phase = phaseDonkeyOutro
 	g.outroTicks = 0
@@ -996,6 +1127,10 @@ func (g *game) updateDonkeyOutro(advance bool) {
 func (g *game) drawDonkeyOutro(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{14, 16, 18, 255})
 	t := float64(g.frames) * stepSec
+	vt := g.trophyVisualTicks * stepSec
+	if vt <= 0 {
+		vt = t
+	}
 	pulse := 5.4 + 0.85*math.Sin(t*8.0)
 	vector.DrawFilledCircle(screen, worldW/2, worldH/2, float32(190+35*math.Sin(t*8.0)), color.RGBA{255, 224, 90, 48}, true)
 	if g.assets != nil && g.assets.pinkieOops != nil {
@@ -1041,6 +1176,10 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		titleFace, subFace, lblFace = g.fonts.title, g.fonts.subtitle, g.fonts.label
 	}
 	t := float64(g.frames) * stepSec
+	vt := g.trophyVisualTicks * stepSec
+	if vt <= 0 {
+		vt = t
+	}
 
 	if g.trophiesDone() {
 		if g.level == 8 || len(g.l8Composition.Events) > 0 {
@@ -1099,17 +1238,17 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 			bgImg = g.assets.themes[lvIdx].sky
 		}
 		layers := g.assets.levelLayers(lvIdx)
-		if bgImg == nil && layers != nil && layers.far != nil {
-			bgImg = layers.far
+		if bgImg == nil && layers != nil && layers.pieces[0] != nil {
+			bgImg = layers.pieces[0]
 		}
 		if bgImg == nil {
 			bgImg = g.assets.clouds
 		}
 		if bgImg != nil {
-			drawTrophyBackLayer(screen, bgImg, t*10, 0.22*alpha)
+			drawTrophyBackLayer(screen, bgImg, vt*10, 0.22*alpha)
 		}
 		if layers != nil && layers.clouds != nil {
-			drawTiledAlpha(screen, layers.clouds, t*18, 0, 0, 0, 0.18*alpha)
+			drawTiledAlpha(screen, layers.clouds, vt*18, 0, 0, 0, 0.18*alpha)
 		}
 	}
 
@@ -1130,14 +1269,14 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 
 	// Smooth music-synchronized Trophy Dance parade (locked to bass spring, melody contour & choir swells).
 	if len(g.trophies) > 1 {
-		danceT := float64(g.frames) * stepSec
+		danceT := vt
 		paradeY := float64(floorY) - 60
 		bassLift := math.Max(0, g.trophyBassPos) * 26.0
 		melLift := (g.trophyMelodyPitch - 0.4) * 22.0 * (0.35 + 0.65*g.trophyMelodyEnv)
 		choirLift := g.trophyChoirEnv * 18.0
 		for i := range g.trophies {
 			dt := g.trophies[i]
-			px := math.Mod(float64(i)*190.0-danceT*55.0+4000.0, float64(len(g.trophies))*190.0+worldW) - 120.0
+			px := posMod(float64(i)*190.0-danceT*55.0, float64(len(g.trophies))*190.0+worldW) - 120.0
 			if px < -80 || px > worldW+80 {
 				continue
 			}
@@ -1161,7 +1300,35 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		cap = fmt.Sprintf("%s  \u00d7%d", cap, tr.count)
 	}
 	drawShadowedText(screen, subFace, cap, cx, float64(floorY)+48, straightRGBA(255, 236, 160, uint8(255*alpha)))
-	drawShadowedText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   ·   TAP/SPACE: NEXT", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, straightRGBA(224, 216, 196, 232))
+	topHint := fmt.Sprintf("TROPHY %d / %d   ·   SPACE: NEXT / HOLD: ZOOM   ·   [F]: 5x..50x", g.trophyIdx+1, len(g.trophies))
+	if g.controls().isMobile() {
+		topHint = fmt.Sprintf("TROPHY %d / %d   ·   TAP: NEXT / HOLD: ZOOM", g.trophyIdx+1, len(g.trophies))
+	}
+	drawShadowedText(screen, lblFace, topHint, worldW/2, 30, straightRGBA(224, 216, 196, 232))
+	effVis := g.trophyToggleSpeed
+	switch {
+	case g.trophyHoldTicks >= 155:
+		effVis = math.Max(effVis, 50.0)
+	case g.trophyHoldTicks >= 105:
+		effVis = math.Max(effVis, 25.0)
+	case g.trophyHoldTicks >= 55:
+		effVis = math.Max(effVis, 10.0)
+	case g.trophyHoldTicks >= 16:
+		effVis = math.Max(effVis, 5.0)
+	}
+	if effVis > 1.0 {
+		pillTxt := fmt.Sprintf("%.0fx ZOOM · VO %.1fx", effVis, g.trophyVoiceSpeed)
+		pillBg := color.RGBA{196, 134, 24, 246}
+		switch {
+		case effVis >= 50.0:
+			pillBg = color.RGBA{136, 44, 198, 250}
+		case effVis >= 25.0:
+			pillBg = color.RGBA{196, 42, 118, 248}
+		case effVis >= 10.0:
+			pillBg = color.RGBA{214, 78, 36, 248}
+		}
+		drawRoundedPill(screen, lblFace, pillTxt, worldW-168, 30, 290, 36, pillBg, color.RGBA{255, 238, 152, 245}, color.White)
+	}
 	// Place export status banner cleanly near the top (y=66) so it never overlaps jittered trophy captions.
 	g.drawExportStatusBanner(screen, lblFace, 66)
 	g.drawTrophyButtons(screen, lblFace)
@@ -1204,7 +1371,7 @@ func (g *game) drawExportStatusBanner(screen *ebiten.Image, lblFace *text.GoText
 }
 
 func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace) {
-	drawTrophyButton(screen, lblFace, 36, worldH-74, 230, 52, "ACHIEVEMENTS", color.RGBA{46, 86, 148, 235})
+	drawTrophyButton(screen, lblFace, 24, worldH-74, 220, 52, "ACHIEVEMENTS", color.RGBA{46, 86, 148, 235})
 	voLbl := "STOP VOICE [V]"
 	if g.controls().isMobile() {
 		voLbl = "STOP VOICE"
@@ -1217,7 +1384,27 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 		}
 		voBg = color.RGBA{58, 66, 82, 235}
 	}
-	drawTrophyButton(screen, lblFace, 310, worldH-74, 230, 52, voLbl, voBg)
+	drawTrophyButton(screen, lblFace, 264, worldH-74, 220, 52, voLbl, voBg)
+	spd := g.trophyToggleSpeed
+	if spd < 1.0 {
+		spd = 1.0
+	}
+	spdLbl := fmt.Sprintf("ZOOM %.0fx [F]", spd)
+	if g.controls().isMobile() {
+		spdLbl = fmt.Sprintf("ZOOM %.0fx", spd)
+	}
+	spdBg := color.RGBA{54, 78, 114, 238}
+	switch {
+	case spd >= 50.0:
+		spdBg = color.RGBA{136, 44, 198, 250}
+	case spd >= 25.0:
+		spdBg = color.RGBA{196, 42, 118, 248}
+	case spd >= 10.0:
+		spdBg = color.RGBA{214, 82, 38, 246}
+	case spd >= 5.0:
+		spdBg = color.RGBA{198, 138, 24, 244}
+	}
+	drawTrophyButton(screen, lblFace, 504, worldH-74, 230, 52, spdLbl, spdBg)
 	if len(g.l8Composition.Events) > 0 {
 		expLbl := "EXPORT .WAV"
 		expBg := color.RGBA{42, 126, 78, 235}
@@ -1230,9 +1417,9 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 			expLbl = "SAVED!"
 			expBg = color.RGBA{36, 158, 92, 248}
 		}
-		drawTrophyButton(screen, lblFace, 584, worldH-74, 230, 52, expLbl, expBg)
+		drawTrophyButton(screen, lblFace, 754, worldH-74, 230, 52, expLbl, expBg)
 		if g.exportBusy {
-			scx, scy := float32(606), float32(worldH-48)
+			scx, scy := float32(776), float32(worldH-48)
 			for i := 0; i < 6; i++ {
 				ang := float64(g.exportSpinnerTicks)*0.18 + float64(i)*math.Pi/3.0
 				a := uint8(80 + (i*170)/5)
@@ -1242,7 +1429,7 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 			}
 		}
 	}
-	drawTrophyButton(screen, lblFace, worldW-216, worldH-74, 180, 52, "EXIT", color.RGBA{156, 48, 52, 235})
+	drawTrophyButton(screen, lblFace, 1076, worldH-74, 180, 52, "EXIT", color.RGBA{156, 48, 52, 235})
 }
 
 func (g *game) triggerCompositionExport() {
@@ -1338,16 +1525,19 @@ func (g *game) trophyButtonHit() (bool, string) {
 	check := func(x, y int) (bool, string) {
 		fx, fy := float32(x), float32(y)
 		if fy >= worldH-76 && fy <= worldH-20 {
-			if fx >= 34 && fx <= 268 {
+			if fx >= 22 && fx <= 246 {
 				return true, "ach"
 			}
-			if fx >= 308 && fx <= 542 {
+			if fx >= 262 && fx <= 486 {
 				return true, "vo"
 			}
-			if len(g.l8Composition.Events) > 0 && fx >= 582 && fx <= 816 {
+			if fx >= 502 && fx <= 736 {
+				return true, "speed"
+			}
+			if len(g.l8Composition.Events) > 0 && fx >= 752 && fx <= 986 {
 				return true, "export"
 			}
-			if fx >= worldW-218 && fx <= worldW-34 {
+			if fx >= 1074 && fx <= 1258 {
 				return true, "exit"
 			}
 		}

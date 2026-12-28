@@ -17,6 +17,7 @@ import (
 func (g *game) enterGoatPile() {
 	g.phase = phaseGoatPile
 	g.goatPileTicks = 0
+	g.goatPileEchoTicks = 0
 	g.goatPileVoiced = false
 	n := len(g.run.beatenGoats)
 	maxVis := 120
@@ -82,15 +83,26 @@ func (g *game) updateGoatPile(advance bool) {
 			g.events = append(g.events, "goat_pile_sound")
 		}
 	}
-	if allLanded && !g.goatPileVoiced {
-		g.goatPileVoiced = true
-		g.events = append(g.events, "goat_pile_vo")
+	if allLanded {
+		if !g.goatPileVoiced {
+			if g.sound.anyGoatPileSoundPlaying() {
+				g.goatPileEchoTicks = 0
+			} else {
+				g.goatPileEchoTicks++
+				if g.goatPileEchoTicks >= 48 { // ~0.80s reverberant echo tail after last landing sound
+					g.goatPileVoiced = true
+					g.events = append(g.events, "goat_pile_vo")
+				}
+			}
+		} else {
+			g.goatPileEchoTicks++
+		}
 	}
 	if advance && g.goatPileTicks >= 18 {
 		g.enterAchievements()
 		return
 	}
-	if allLanded && g.goatPileTicks > len(g.goatPile)*7+90 && !g.sound.anyVOPlaying() {
+	if allLanded && g.goatPileVoiced && g.goatPileEchoTicks >= 110 && !g.sound.anyVOPlaying() {
 		g.enterAchievements()
 	}
 }

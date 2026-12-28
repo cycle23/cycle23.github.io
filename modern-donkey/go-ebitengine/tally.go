@@ -280,29 +280,175 @@ func (g *game) drawTallySign(screen *ebiten.Image, p sceneProp, cx, cy, sc float
 	screen.DrawImage(board, op)
 }
 
-// signBoardImage returns (and caches) a sign's board image in its own font and colours.
+type levelSignMat struct {
+	post   color.RGBA
+	postHi color.RGBA
+	outer  [2]color.RGBA
+	inner  [2]color.RGBA
+	fg     [2]color.RGBA
+	rivet  color.RGBA
+	accent color.RGBA
+	grain  float32
+}
+
+var levelSignMaterials = [8]levelSignMat{
+	// L1 Folk: weathered cedar & red-painted barnwood
+	{color.RGBA{104, 72, 46, 255}, color.RGBA{148, 108, 72, 255}, [2]color.RGBA{{124, 82, 48, 255}, {146, 52, 44, 255}}, [2]color.RGBA{{236, 218, 186, 255}, {244, 228, 200, 255}}, [2]color.RGBA{{38, 26, 18, 255}, {58, 22, 18, 255}}, color.RGBA{64, 58, 56, 255}, color.RGBA{196, 152, 86, 255}, 0.36},
+	// L2 Synth: brushed twilight slate/mahogany with amber/cyan rim
+	{color.RGBA{62, 56, 72, 255}, color.RGBA{112, 104, 134, 255}, [2]color.RGBA{{54, 42, 68, 255}, {76, 46, 44, 255}}, [2]color.RGBA{{32, 34, 56, 255}, {44, 34, 48, 255}}, [2]color.RGBA{{255, 220, 128, 255}, {146, 240, 246, 255}}, color.RGBA{226, 186, 108, 255}, color.RGBA{92, 212, 224, 255}, 0.28},
+	// L3 GoldRush: sun-bleached desert timber & tarnished brass plates
+	{color.RGBA{128, 92, 58, 255}, color.RGBA{176, 136, 88, 255}, [2]color.RGBA{{118, 72, 36, 255}, {84, 52, 30, 255}}, [2]color.RGBA{{228, 198, 146, 255}, {214, 178, 122, 255}}, [2]color.RGBA{{42, 26, 14, 255}, {56, 30, 12, 255}}, color.RGBA{196, 152, 64, 255}, color.RGBA{214, 170, 72, 255}, 0.44},
+	// L4 Ragtime: 1920s Art-Deco enameled cream/burgundy placard + gold-leaf trim
+	{color.RGBA{56, 52, 56, 255}, color.RGBA{104, 100, 108, 255}, [2]color.RGBA{{112, 30, 42, 255}, {34, 52, 64, 255}}, [2]color.RGBA{{246, 236, 212, 255}, {244, 234, 206, 255}}, [2]color.RGBA{{58, 18, 22, 255}, {24, 34, 46, 255}}, color.RGBA{224, 188, 86, 255}, color.RGBA{236, 198, 92, 255}, 0.22},
+	// L5 FiddleHyb: mossy rough-hewn cedar trailboard
+	{color.RGBA{92, 74, 52, 255}, color.RGBA{136, 114, 84, 255}, [2]color.RGBA{{74, 92, 56, 255}, {92, 62, 38, 255}}, [2]color.RGBA{{224, 214, 184, 255}, {234, 220, 190, 255}}, [2]color.RGBA{{28, 38, 22, 255}, {44, 26, 16, 255}}, color.RGBA{102, 126, 82, 255}, color.RGBA{158, 176, 104, 255}, 0.46},
+	// L6 Polka: painted Bavarian Alpine cobalt/crimson woodwork
+	{color.RGBA{118, 86, 54, 255}, color.RGBA{168, 132, 92, 255}, [2]color.RGBA{{42, 82, 148, 255}, {152, 42, 44, 255}}, [2]color.RGBA{{246, 240, 224, 255}, {248, 240, 220, 255}}, [2]color.RGBA{{22, 44, 88, 255}, {84, 20, 24, 255}}, color.RGBA{232, 192, 78, 255}, color.RGBA{242, 206, 88, 255}, 0.26},
+	// L7 Psychedelic: groovy 60s festival painted double-rim
+	{color.RGBA{92, 52, 128, 255}, color.RGBA{148, 92, 198, 255}, [2]color.RGBA{{198, 56, 148, 255}, {24, 148, 168, 255}}, [2]color.RGBA{{252, 242, 192, 255}, {236, 248, 250, 255}}, [2]color.RGBA{{72, 22, 92, 255}, {18, 62, 78, 255}}, color.RGBA{255, 224, 72, 255}, color.RGBA{255, 118, 202, 255}, 0.22},
+	// L8 Composer: warm parchment & antique walnut conservatory plaque
+	{color.RGBA{68, 46, 30, 255}, color.RGBA{122, 88, 58, 255}, [2]color.RGBA{{74, 48, 28, 255}, {52, 42, 54, 255}}, [2]color.RGBA{{248, 238, 212, 255}, {242, 232, 206, 255}}, [2]color.RGBA{{40, 26, 16, 255}, {36, 24, 34, 255}}, color.RGBA{226, 186, 94, 255}, color.RGBA{218, 178, 86, 255}, 0.30},
+}
+
+func signMaterialForLevel(level int) levelSignMat {
+	idx := level - 1
+	if idx < 0 {
+		idx = 0
+	} else if idx >= len(levelSignMaterials) {
+		idx = len(levelSignMaterials) - 1
+	}
+	return levelSignMaterials[idx]
+}
+
+func signPostColors(level int) (color.RGBA, color.RGBA) {
+	m := signMaterialForLevel(level)
+	return m.post, m.postHi
+}
+
+// signBoardImage returns (and caches) a pseudo-realistic level-themed sign board with varied shapes & hardware.
 func (g *game) signBoardImage(p sceneProp) *ebiten.Image {
 	if g.signBoardCache == nil {
 		g.signBoardCache = map[string]*ebiten.Image{}
 	}
-	board := g.signBoardCache[p.text]
-	if board == nil {
-		face := g.signFace(p.fontIdx)
-		var w, h float64
-		if face != nil {
-			w, h = text.Measure(p.text, face, 0)
+	lv := p.level
+	if lv <= 0 {
+		if p.fromL8 {
+			lv = 8
 		} else {
-			w, h = float64(len(p.text)*8), 14
+			lv = 1
 		}
-		bw, bh := int(w+18), int(h+12)
-		st := signStyles[p.styleIdx%len(signStyles)]
-		board = ebiten.NewImage(bw+4, bh+4)
-		vector.DrawFilledRect(board, 0, 0, float32(bw+4), float32(bh+4), inkColor, false)
-		vector.DrawFilledRect(board, 2, 2, float32(bw), float32(bh), st.frame, false)
-		vector.DrawFilledRect(board, 5, 5, float32(bw-6), float32(bh-6), st.inner, false)
-		drawCenteredText(board, face, p.text, float64(bw+4)/2, float64(bh+4)/2, st.fg)
-		g.signBoardCache[p.text] = board
 	}
+	key := fmt.Sprintf("%d:%d:%d:%d:%s", lv, p.shapeIdx, p.styleIdx, p.fontIdx, p.text)
+	if board, ok := g.signBoardCache[key]; ok && board != nil {
+		return board
+	}
+	face := g.signFace(p.fontIdx)
+	var w, h float64
+	if face != nil {
+		w, h = text.Measure(p.text, face, 0)
+	} else {
+		w, h = float64(len(p.text)*8), 14
+	}
+	extraW := 26.0
+	if p.shapeIdx == 1 {
+		extraW = 42.0 // arrow tip clearance
+	}
+	bw, bh := float32(math.Max(82, w+extraW)), float32(math.Max(30, h+18))
+	totalW, totalH := int(bw)+10, int(bh)+10
+	board := ebiten.NewImage(totalW, totalH)
+
+	mat := signMaterialForLevel(lv)
+	vi := p.styleIdx % 2
+	if vi < 0 {
+		vi = 0
+	}
+	outer := mat.outer[vi]
+	inner := mat.inner[vi]
+	fg := mat.fg[vi]
+
+	x0, y0 := float32(5), float32(5)
+	var outerPath, innerPath vector.Path
+	buildSignPath := func(dst *vector.Path, sx, sy, sw, sh float32, shape int) {
+		switch shape % 4 {
+		case 1: // Directional arrow plank
+			tip := float32(14)
+			dst.MoveTo(sx, sy)
+			dst.LineTo(sx+sw-tip, sy)
+			dst.LineTo(sx+sw, sy+sh*0.5)
+			dst.LineTo(sx+sw-tip, sy+sh)
+			dst.LineTo(sx, sy+sh)
+			dst.Close()
+		case 2: // Notched beveled tavern plaque
+			c := float32(6.5)
+			dst.MoveTo(sx+c, sy)
+			dst.LineTo(sx+sw-c, sy)
+			dst.LineTo(sx+sw, sy+c)
+			dst.LineTo(sx+sw, sy+sh-c)
+			dst.LineTo(sx+sw-c, sy+sh)
+			dst.LineTo(sx+c, sy+sh)
+			dst.LineTo(sx, sy+sh-c)
+			dst.LineTo(sx, sy+c)
+			dst.Close()
+		case 3: // Arched/domed crest sign
+			a := float32(7.0)
+			dst.MoveTo(sx, sy+a)
+			dst.QuadTo(sx+sw*0.5, sy-a*0.9, sx+sw, sy+a)
+			dst.LineTo(sx+sw, sy+sh-2)
+			dst.LineTo(sx, sy+sh-2)
+			dst.Close()
+		default: // Classic chamfered timber plank
+			c := float32(2.5)
+			dst.MoveTo(sx+c, sy)
+			dst.LineTo(sx+sw-c, sy)
+			dst.LineTo(sx+sw, sy+c)
+			dst.LineTo(sx+sw, sy+sh-c)
+			dst.LineTo(sx+sw-c, sy+sh)
+			dst.LineTo(sx+c, sy+sh)
+			dst.LineTo(sx, sy+sh-c)
+			dst.LineTo(sx, sy+c)
+			dst.Close()
+		}
+	}
+	buildSignPath(&outerPath, x0, y0, bw, bh, p.shapeIdx)
+	buildSignPath(&innerPath, x0+4, y0+4, bw-8, bh-8, p.shapeIdx)
+
+	// Ink silhouette rim
+	var rimPath vector.Path
+	buildSignPath(&rimPath, x0-2, y0-2, bw+4, bh+4, p.shapeIdx)
+	fillPath(board, &rimPath, color.RGBA{22, 18, 16, 255})
+	fillPath(board, &outerPath, outer)
+	fillPath(board, &innerPath, inner)
+
+	// Subtle procedural wood/parchment grain lines inside board
+	ensureUITextures()
+	drawGrainOverlay(board, uiParchmentGrain, x0+4, y0+4, bw-8, bh-8, mat.grain)
+	for gy := y0 + 8; gy < y0+bh-7; gy += 6 {
+		vector.StrokeLine(board, x0+7, gy, x0+bw-9, gy, 0.8, straightRGBA(40, 28, 18, 22), false)
+	}
+	// Top sun bevel & bottom shade
+	vector.StrokeLine(board, x0+6, y0+5, x0+bw-10, y0+5, 1.3, straightRGBA(255, 250, 232, 95), false)
+	vector.StrokeLine(board, x0+6, y0+bh-5, x0+bw-10, y0+bh-5, 1.4, straightRGBA(18, 12, 8, 70), false)
+	// Decorative inner accent pinstripe on Art-Deco / Alpine / Psychedelic / Composer
+	if lv == 2 || lv == 4 || lv == 6 || lv == 7 || lv == 8 {
+		vector.StrokeRect(board, x0+5.5, y0+5.5, bw-11, bh-11, 1.0, withAlpha(mat.accent, 145), false)
+	}
+	// Hardware nail heads / brass corner rivets
+	rightX := x0 + bw - 9
+	if p.shapeIdx == 1 {
+		rightX = x0 + bw - 19
+	}
+	for _, pt := range [4][2]float32{{x0 + 9, y0 + 9}, {rightX, y0 + 9}, {x0 + 9, y0 + bh - 9}, {rightX, y0 + bh - 9}} {
+		vector.DrawFilledCircle(board, pt[0]+0.6, pt[1]+0.8, 2.2, straightRGBA(12, 8, 6, 150), true)
+		vector.DrawFilledCircle(board, pt[0], pt[1], 2.0, mat.rivet, true)
+		vector.DrawFilledCircle(board, pt[0]-0.5, pt[1]-0.5, 0.8, straightRGBA(255, 250, 230, 185), true)
+	}
+
+	txtX := float64(totalW) / 2
+	if p.shapeIdx == 1 {
+		txtX -= 5
+	}
+	drawCenteredText(board, face, p.text, txtX, float64(totalH)/2, fg)
+	g.signBoardCache[key] = board
 	return board
 }
 

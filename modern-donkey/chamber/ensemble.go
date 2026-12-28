@@ -139,7 +139,7 @@ var Catalog = [NumInstruments]InstrumentInfo{
 	},
 	InstChoir: {
 		ID: InstChoir, Name: "Choir", ShortName: "CHR", Patch: 52, Pan: 64, Reverb: 54,
-		Bowed: true, MinMidi: 52, MaxMidi: 84, MaxVel: 124, VibMax: 8, Gain: 6.4,
+		Bowed: true, MinMidi: 45, MaxMidi: 84, MaxVel: 124, VibMax: 8, Gain: 6.4,
 		Color: color.RGBA{108, 126, 178, 255},
 		eq: []eqBand{
 			{260, 0.9, +1.5, false},

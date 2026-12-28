@@ -1,5 +1,11 @@
 package main
 
+import "math"
+
+func posMod(x, m float64) float64 {
+	return math.Mod(math.Mod(x, m)+m, m)
+}
+
 const (
 	worldW  = 1280
 	worldH  = 720
