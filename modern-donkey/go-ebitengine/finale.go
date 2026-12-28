@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"math"
 	"math/rand"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+	"github.com/sinshu/go-meltysynth/meltysynth"
+	"modern-donkey/chamber"
 )
 
 // End-of-run finale and trophy room.
@@ -37,12 +41,15 @@ const (
 	specialRooster
 	specialPower
 	specialHeart
+	specialL8Orb
+	specialL8Symphony
 )
 
 type specialItem struct {
 	kind  specialKind
 	prop  sceneProp
 	power powerKind
+	slot  l8VoiceSlot
 }
 
 type trophy struct {
@@ -55,17 +62,25 @@ type trophy struct {
 }
 
 type runStats struct {
-	signs       []sceneProp
-	nature      []sceneProp
-	objects     []sceneProp
-	golds       []sceneProp
-	roosters    int
-	powers      []powerKind
-	hearts      int
-	goats       int         // goats handled by powers
-	beatenGoats []powerKind // exact power that defeated each goat (for the goat-pile animation)
-	committed   bool
-	levelsDone  int
+	signs         []sceneProp
+	nature        []sceneProp
+	objects       []sceneProp
+	golds         []sceneProp
+	roosters      int
+	powers        []powerKind
+	hearts        int
+	goats         int         // goats handled by powers
+	beatenGoats   []powerKind // exact power that defeated each goat (for the goat-pile animation)
+	l8Lanterns    int
+	l8Orbs        int
+	l8Songbirds   int
+	l8LeapedGoats int
+	l8GoatHits    int
+	l8FinaleTier  int
+	l8LeadUsed    [l8NumSlots]bool
+	l8SymphonyWon bool
+	committed     bool
+	levelsDone    int
 }
 
 type fallingGoat struct {
@@ -187,6 +202,12 @@ func (g *game) runSpecials() []specialItem {
 	for i := 0; i < g.run.roosters; i++ {
 		out = append(out, specialItem{kind: specialRooster})
 	}
+	for i := 0; i < g.run.l8Orbs; i++ {
+		out = append(out, specialItem{kind: specialL8Orb})
+	}
+	if g.run.l8SymphonyWon {
+		out = append(out, specialItem{kind: specialL8Symphony})
+	}
 	return out
 }
 
@@ -233,6 +254,7 @@ func (g *game) enterAchievements() {
 
 func (g *game) updateAchievements(advance bool) {
 	g.frames++
+	g.pollCompositionExport()
 	if g.achZoomCard > 0 {
 		if advance || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 			g.achZoomCard = 0
@@ -260,6 +282,10 @@ func (g *game) updateAchievements(advance bool) {
 		if inpututil.IsKeyJustPressed(ebiten.KeyTab) || advance {
 			g.trophyPausedInAch = false
 			g.phase = phaseTrophy
+			if len(g.l8Composition.Events) > 0 {
+				g.trophyMusicGain = l8TrophyBaseGain
+				g.startL8Audio(l8TrophyBaseGain)
+			}
 		}
 		return
 	}
@@ -294,6 +320,23 @@ func spriteLevel(key string, fallback int) int {
 	return ((fallback - 1) % 7) + 1
 }
 
+func signVoiceKey(text string) string {
+	var b strings.Builder
+	b.WriteString("sign_")
+	prevUnderscore := true
+	for _, r := range strings.ToLower(text) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevUnderscore = false
+		} else if !prevUnderscore {
+			b.WriteByte('_')
+			prevUnderscore = true
+		}
+	}
+	out := strings.TrimSuffix(b.String(), "_")
+	return out
+}
+
 func (g *game) buildTrophies() []trophy {
 	var out []trophy
 	byKey := map[string]int{}
@@ -311,15 +354,27 @@ func (g *game) buildTrophies() []trophy {
 	}
 	for _, p := range g.run.signs {
 		p := p
-		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", level: 1 + len(p.text)%7, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
+		lv := 1 + len(p.text)%7
+		if p.fromL8 {
+			lv = 8
+		}
+		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", voiceKey: signVoiceKey(p.text), level: lv, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
 	}
 	for _, p := range g.run.nature {
 		p := p
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		lv := spriteLevel(p.spriteName, g.level)
+		if p.fromL8 {
+			lv = 8
+		}
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.objects {
 		p := p
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		lv := spriteLevel(p.spriteName, g.level)
+		if p.fromL8 {
+			lv = 8
+		}
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.golds {
 		p := p
@@ -330,12 +385,28 @@ func (g *game) buildTrophies() []trophy {
 		add(fmt.Sprintf("power:%d", k), trophy{caption: powerDefs[k].name, voiceKey: fmt.Sprintf("power_%d", k), level: int(k) + 1, draw: func(g *game) *ebiten.Image { return powerOrbImage(g, k) }})
 	}
 	for i := 0; i < g.run.hearts; i++ {
-		add("heart", trophy{caption: "EXTRA LIFE", level: g.level, draw: func(g *game) *ebiten.Image { return heartImage() }})
+		add("heart", trophy{caption: "EXTRA LIFE", voiceKey: "heart", level: g.level, draw: func(g *game) *ebiten.Image { return heartImage() }})
 	}
 	for i := 0; i < g.run.roosters; i++ {
-		add("rooster", trophy{caption: "ROOSTERS", level: g.level, draw: func(g *game) *ebiten.Image {
+		add("rooster", trophy{caption: "ROOSTERS", voiceKey: "rooster", level: g.level, draw: func(g *game) *ebiten.Image {
 			if g.assets != nil && g.assets.coin != nil {
 				return g.assets.coinFrame(g.frames)
+			}
+			return nil
+		}})
+	}
+	for i := 0; i < g.run.l8Orbs; i++ {
+		add("l8_orb", trophy{caption: "HARMONIC ORB", voiceKey: "l8_orb", level: 8, draw: func(g *game) *ebiten.Image {
+			if g.assets != nil {
+				return g.assets.l8Orb
+			}
+			return nil
+		}})
+	}
+	if g.run.l8SymphonyWon {
+		add("l8_symphony", trophy{caption: "SYMPHONY MAESTRO", voiceKey: "l8_symphony", level: 8, gold: true, draw: func(g *game) *ebiten.Image {
+			if g.assets != nil {
+				return g.assets.l8Bird
 			}
 			return nil
 		}})
@@ -343,13 +414,36 @@ func (g *game) buildTrophies() []trophy {
 	return out
 }
 
+func (g *game) pauseTrophyAudio() {
+	g.stopL8Audio()
+	if g.sound != nil {
+		g.sound.stopAllVO()
+		g.sound.stopMusic()
+	}
+}
+
 func (g *game) announceCurrentTrophy() {
-	if g.trophiesDone() {
+	if g.trophiesDone() || g.sound == nil {
 		return
 	}
 	tr := g.trophies[g.trophyOrder[g.trophyIdx]]
-	g.sound.setMusicForLevel(tr.level)
-	g.sound.playTrophyVO(tr.level, tr.voiceKey)
+	if len(g.l8Composition.Events) == 0 && tr.level != 8 {
+		g.sound.setMusicForLevel(tr.level)
+	}
+	if !g.trophyVOMuted {
+		g.sound.playTrophyVO(tr.level, tr.voiceKey)
+	}
+}
+
+func (g *game) toggleTrophyVO() {
+	g.trophyVOMuted = !g.trophyVOMuted
+	if g.trophyVOMuted {
+		if g.sound != nil {
+			g.sound.stopAllVO()
+		}
+	} else if !g.trophiesDone() {
+		g.announceCurrentTrophy()
+	}
 }
 
 func (g *game) enterTrophyRoom() {
@@ -360,9 +454,39 @@ func (g *game) enterTrophyRoom() {
 	g.trophyTicks = 0
 	g.l7ReplayIdx = 0
 	g.l7ReplayTick = 0
+	g.l8ReplayIdx = 0
+	g.l8ReplayTick = 0
+	if len(g.l8Composition.Events) > 0 {
+		minTick := g.l8Composition.Events[0].Tick
+		for _, ev := range g.l8Composition.Events[1:] {
+			if ev.Tick < minTick {
+				minTick = ev.Tick
+			}
+		}
+		if minTick > 12 {
+			g.l8ReplayTick = minTick - 12
+		}
+	}
+	g.trophyDancePulse = 0
+	g.trophyBassPos = 0
+	g.trophyBassVel = 0
+	g.trophyMelodyPitch = 0.45
+	g.trophyMelodyTarget = 0.45
+	g.trophyMelodyEnv = 0
+	g.trophyChoirEnv = 0
+	g.trophyDancePhase = 0
+	g.trophyBeatRate = 1.6
+	g.trophyLastBeatTick = -1
+	g.trophyVOMuted = false
+	g.trophyMusicGain = l8TrophyBaseGain
+	if len(g.l8Composition.Events) > 0 {
+		g.startL8Audio(l8TrophyBaseGain)
+	}
 	g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
 	if len(g.trophies) > 0 {
-		g.events = append(g.events, "life_appear")
+		if len(g.l8Composition.Events) == 0 {
+			g.events = append(g.events, "life_appear")
+		}
 		g.announceCurrentTrophy()
 	}
 }
@@ -370,25 +494,89 @@ func (g *game) enterTrophyRoom() {
 func (g *game) trophiesDone() bool { return g.trophyIdx >= len(g.trophies) }
 
 func (g *game) updateTrophyRoom(advance bool) {
-	if hit, kind := trophyButtonHit(); hit {
-		if kind == "ach" {
+	g.pollCompositionExport()
+	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
+		g.toggleTrophyVO()
+		return
+	}
+	if hit, kind := g.trophyButtonHit(); hit {
+		switch kind {
+		case "ach":
+			g.pauseTrophyAudio()
 			g.trophyPausedInAch = true
 			g.phase = phaseAchievements
-		} else {
+		case "vo":
+			g.toggleTrophyVO()
+		case "export":
+			g.triggerCompositionExport()
+		default:
 			g.sound.stopAllVO()
 			g.sound.stopMusic()
+			g.stopL8Audio()
 			g.enterDonkeyOutro()
 		}
 		return
 	}
+	if g.exportStatusTicks > 0 {
+		g.exportStatusTicks--
+	}
+	g.trophyDancePulse = math.Max(0, g.trophyDancePulse-0.04)
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
+		g.pauseTrophyAudio()
 		g.trophyPausedInAch = true
 		g.phase = phaseAchievements
 		return
 	}
 	g.frames++
-	// Quietly replay recorded Level 7 audio events underneath the trophy room.
-	if len(g.l7Events) > 0 {
+	// Replay player's Level 8 composition (driving music-locked Trophy Dance!) or fall back to L7 events.
+	if len(g.l8Composition.Events) > 0 {
+		g.l8ReplayTick++
+		if g.l8Ensemble != nil {
+			g.l8Ensemble.Tick()
+		}
+		for g.l8ReplayIdx < len(g.l8Composition.Events) && g.l8Composition.Events[g.l8ReplayIdx].Tick <= g.l8ReplayTick {
+			ev := g.l8Composition.Events[g.l8ReplayIdx]
+			if g.l8Ensemble != nil {
+				g.l8Ensemble.Trigger(ev.Inst, ev.Midi, ev.Vel, ev.DurTicks, ev.Slurred)
+			}
+			velNorm := float64(ev.Vel) / 110.0
+			if ev.Inst == chamber.InstContrabass || ev.Inst == chamber.InstTimpani {
+				g.trophyBassVel = math.Min(3.2, g.trophyBassVel+2.1*velNorm)
+				if g.trophyLastBeatTick >= 0 {
+					dt := g.l8ReplayTick - g.trophyLastBeatTick
+					if dt >= 12 && dt <= 180 {
+						rate := math.Pi / (float64(dt) * stepSec)
+						if rate < 0.9 {
+							rate = 0.9
+						} else if rate > 3.2 {
+							rate = 3.2
+						}
+						g.trophyBeatRate += (rate - g.trophyBeatRate) * 0.25
+					}
+				}
+				g.trophyLastBeatTick = g.l8ReplayTick
+			}
+			if ev.Inst == chamber.InstViolin || ev.Inst == chamber.InstPiano || ev.Inst == chamber.InstCello || ev.Inst == chamber.InstChoir {
+				h := math.Max(0, math.Min(1, (float64(ev.Midi)-44.0)/38.0))
+				g.trophyMelodyTarget = h
+				g.trophyMelodyEnv = math.Min(1.0, g.trophyMelodyEnv+0.35*velNorm)
+				if ev.Inst == chamber.InstChoir {
+					g.trophyChoirEnv = 1.0
+				}
+			}
+			g.trophyDancePulse = math.Max(g.trophyDancePulse, 0.55*velNorm)
+			g.l8ReplayIdx++
+		}
+		maxTick := g.l8Composition.TotalTicks
+		if maxTick < 180 {
+			maxTick = 180
+		}
+		if g.l8ReplayIdx >= len(g.l8Composition.Events) && g.l8ReplayTick >= maxTick+60 {
+			g.l8ReplayIdx = 0
+			g.l8ReplayTick = 0
+			g.trophyLastBeatTick = -1
+		}
+	} else if len(g.l7Events) > 0 {
 		g.l7ReplayTick++
 		for g.l7ReplayIdx < len(g.l7Events) && g.l7Events[g.l7ReplayIdx].tick <= g.l7ReplayTick {
 			g.events = append(g.events, "replay_"+g.l7Events[g.l7ReplayIdx].ev)
@@ -398,6 +586,31 @@ func (g *game) updateTrophyRoom(advance bool) {
 			g.l7ReplayIdx = 0
 			g.l7ReplayTick = 0
 		}
+	}
+	// Critically damped bass spring + smooth melody contour glide + beat-locked phase.
+	acc := -38.0*g.trophyBassPos - 11.0*g.trophyBassVel
+	g.trophyBassVel += acc * stepSec
+	g.trophyBassPos += g.trophyBassVel * stepSec
+	if g.trophyBassPos < -0.15 {
+		g.trophyBassPos = -0.15
+		g.trophyBassVel = 0
+	} else if g.trophyBassPos > 1.25 {
+		g.trophyBassPos = 1.25
+	}
+	g.trophyMelodyPitch += (g.trophyMelodyTarget - g.trophyMelodyPitch) * 0.08
+	g.trophyMelodyEnv *= 0.965
+	g.trophyChoirEnv *= 0.975
+	if len(g.l8Composition.Events) == 0 {
+		g.trophyBeatRate += (1.9 - g.trophyBeatRate) * 0.04
+	}
+	if g.trophyBeatRate <= 0 {
+		g.trophyBeatRate = 1.6
+	}
+	g.trophyDancePhase += g.trophyBeatRate * stepSec
+	if len(g.l8Composition.Events) > 0 && g.l8Ensemble != nil {
+		g.syncL8PlayerVolume()
+		g.trophyMusicGain = l8TrophyBaseGain
+		g.l8Ensemble.SetMasterGain(g.trophyMusicGain)
 	}
 	if g.trophiesDone() {
 		if advance {
@@ -415,9 +628,11 @@ func (g *game) updateTrophyRoom(advance bool) {
 		g.trophyTicks = 0
 		g.trophyJitter = [2]float64{(rand.Float64() - 0.5) * 360, (rand.Float64() - 0.5) * 50}
 		if !g.trophiesDone() {
-			g.events = append(g.events, "life_appear")
+			if len(g.l8Composition.Events) == 0 {
+				g.events = append(g.events, "life_appear")
+			}
 			g.announceCurrentTrophy()
-		} else {
+		} else if len(g.l8Composition.Events) == 0 {
 			g.events = append(g.events, "tally_done")
 		}
 	}
@@ -428,6 +643,11 @@ func (g *game) updateTrophyRoom(advance bool) {
 func (g *game) propImage(name string) *ebiten.Image {
 	if g.assets == nil {
 		return nil
+	}
+	if g.assets.l8Props != nil {
+		if img := g.assets.l8Props[name]; img != nil {
+			return img
+		}
 	}
 	lv := g.assets.levelIdx % len(levelPalettes)
 	if layers := g.assets.levelLayers(lv); layers != nil && layers.props != nil {
@@ -546,9 +766,24 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 	// Hero banner.
 	bannerClr := color.RGBA{58, 92, 58, 255}
 	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 7)
+	if g.level == 8 {
+		switch g.run.l8FinaleTier {
+		case 1:
+			title = "DRAMATIC FINALE COMPLETE! (LV 1)"
+		case 2:
+			title = "SYMPHONIC OVATION! (LV 2)"
+		case 3:
+			title = "GRAND APOTHEOSIS! (LV 3 MAX)"
+		default:
+			title = "SYMPHONY COMPLETE!"
+		}
+	}
 	if !g.finaleWon {
 		bannerClr = terracottaColor
 		title = "THE GOAT GOT YOU!"
+		if g.level == 8 {
+			title = "THE GOAT DERAILED THE SONG!"
+		}
 	}
 	vector.DrawFilledRect(screen, 0, 0, worldW, 118, inkColor, false)
 	vector.DrawFilledRect(screen, 0, 0, worldW, 112, bannerClr, false)
@@ -563,7 +798,14 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 	bob := 6 * math.Sin(t*5)
 	vector.DrawFilledCircle(screen, 96, 58, 54, color.RGBA{255, 240, 175, 70}, true)
 	drawImageFit(screen, hero, 96, 58+bob, 112, 1, false)
-	drawImageFit(screen, hero, worldW-96, 58-bob, 112, 1, false)
+	if g.level == 8 && g.run.l8GoatHits > 0 {
+		drawRoundedPill(screen, lblFace, fmt.Sprintf("     GOAT HITS x%d (-%d)", g.run.l8GoatHits, g.run.l8GoatHits*100), worldW-144, 58, 248, 54, color.RGBA{120, 26, 32, 245}, color.RGBA{236, 128, 124, 240}, color.White)
+		if g.assets != nil && g.assets.hater != nil {
+			drawImageFit(screen, g.assets.haterFrame(g.frames), worldW-242, 58, 42, 1, false)
+		}
+	} else {
+		drawImageFit(screen, hero, worldW-96, 58-bob, 112, 1, false)
+	}
 	drawCenteredText(screen, titleFace, title, worldW/2, 44, creamColor)
 	drawCenteredText(screen, subFace, fmt.Sprintf("FINAL SCORE %d   \u00b7   HIGH %d   \u00b7   %d ITEMS", g.score, g.highScore, g.finaleTotal()), worldW/2, 90, roosterYellow)
 
@@ -602,6 +844,19 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 				drawImageFit(screen, powerOrbImage(g, s.power), cx, cy, cell*0.85, 1, false)
 			case specialHeart:
 				drawImageFit(screen, heartImage(), cx, cy, cell*0.85, 1, false)
+			case specialL8Orb:
+				var img *ebiten.Image
+				if g.assets != nil {
+					img = g.assets.l8Orb
+				}
+				drawImageFit(screen, img, cx, cy, cell*0.85, 1, false)
+			case specialL8Symphony:
+				var img *ebiten.Image
+				if g.assets != nil {
+					img = g.assets.l8Bird
+				}
+				vector.DrawFilledCircle(screen, float32(cx), float32(cy), float32(cell*0.45), color.RGBA{255, 224, 48, 95}, true)
+				drawImageFit(screen, img, cx, cy, cell*0.85, 1, true)
 			default:
 				var img *ebiten.Image
 				if g.assets != nil && g.assets.coin != nil {
@@ -725,6 +980,7 @@ func drawTrophyBackLayer(screen, img *ebiten.Image, offset float64, alpha float3
 }
 
 func (g *game) enterDonkeyOutro() {
+	g.stopL8Audio()
 	g.phase = phaseDonkeyOutro
 	g.outroTicks = 0
 }
@@ -754,6 +1010,30 @@ func (g *game) drawDonkeyOutro(screen *ebiten.Image) {
 	}
 }
 
+func drawLevel8TrophyBackdrop(screen *ebiten.Image, assets *gameAssets, t float64, alpha float32) {
+	if assets == nil {
+		return
+	}
+	if assets.l8Sky == nil {
+		assets.loadLevel8Art()
+	}
+	if assets.l8Sky != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.ColorScale.Scale(0.42, 0.40, 0.44, alpha)
+		screen.DrawImage(assets.l8Sky, op)
+	}
+	if assets.l8Far != nil {
+		drawTiledScaledAlpha(screen, assets.l8Far, t*14, 104, 1.42, 0, 0, 0.36*alpha)
+	}
+	if assets.l8Mid != nil {
+		drawTiledAlpha(screen, assets.l8Mid, t*28, 388, 0, 0, 0.34*alpha)
+	}
+	if assets.l8Ground != nil {
+		drawTiledAlpha(screen, assets.l8Ground, t*46, 562, 0, 0, 0.36*alpha)
+	}
+}
+
 func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{8, 10, 12, 255})
 	var titleFace, subFace, lblFace *text.GoTextFace
@@ -763,21 +1043,32 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	t := float64(g.frames) * stepSec
 
 	if g.trophiesDone() {
+		if g.level == 8 || len(g.l8Composition.Events) > 0 {
+			drawLevel8TrophyBackdrop(screen, g.assets, t, 0.85)
+		}
 		drawCenteredText(screen, titleFace, "TROPHY ROOM", worldW/2, 60, roosterYellow)
 		n := len(g.trophies)
 		if n == 0 {
-			drawCenteredText(screen, subFace, "No trophies this time... the goats send their regards.", worldW/2, 340, creamColor)
+			msg := "No trophies this time... the goats send their regards."
+			if len(g.l8Composition.Events) > 0 {
+				msg = "PLAYING YOUR COMPOSITION"
+			}
+			drawCenteredText(screen, subFace, msg, worldW/2, 340, creamColor)
 		} else {
 			cols, _, cell := packGrid(n, 1180, 520)
 			usedW := float64(cols) * cell
+			gridLift := math.Max(0, g.trophyBassPos)*10.0 + g.trophyChoirEnv*8.0
 			for i, tr := range g.trophies {
 				c, r := i%cols, i/cols
 				cx := 50 + (1180-usedW)/2 + cell*(float64(c)+0.5)
 				cy := 120 + cell*(float64(r)+0.5)
-				drawImage3D(screen, tr.draw(g), cx, cy, cell*0.8, math.Sin(t*0.9+float64(i))*0.6, 1, tr.gold)
+				gridAngle := (0.26 + 0.20*g.trophyMelodyEnv) * math.Sin(g.trophyDancePhase+float64(c)*0.4+float64(r)*0.3)
+				drawImage3D(screen, tr.draw(g), cx, cy-gridLift, cell*0.8, gridAngle, 1, tr.gold)
 			}
 		}
-		drawPillBadge(screen, lblFace, fmt.Sprintf("%d TROPHIES  \u00b7  SCORE %d  \u00b7  PRESS SPACE TO PLAY AGAIN", n, g.score), worldW/2, 680, roosterYellow, inkColor)
+		g.drawTrophyButtons(screen, lblFace)
+		drawPillBadge(screen, lblFace, fmt.Sprintf("%d TROPHIES  \u00b7  SCORE %d  \u00b7  PRESS SPACE TO PLAY AGAIN", n, g.score), worldW/2, 620, roosterYellow, inkColor)
+		g.drawExportStatusBanner(screen, lblFace, 578)
 		return
 	}
 
@@ -798,8 +1089,10 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		alpha = 0
 	}
 
-	// Main landscape (bg_*.png) + clouds matching this trophy's level, 2x expanded in B&W and faded behind the spotlight.
-	if g.assets != nil && tr.level >= 1 {
+	// Level 8 trophies use Music Sheet World parallax; Levels 1-7 keep their B&W backdrop.
+	if g.assets != nil && tr.level == 8 {
+		drawLevel8TrophyBackdrop(screen, g.assets, t, alpha)
+	} else if g.assets != nil && tr.level >= 1 {
 		lvIdx := (tr.level - 1) % 7
 		var bgImg *ebiten.Image
 		if lvIdx < len(g.assets.themes) && g.assets.themes[lvIdx].sky != nil {
@@ -820,7 +1113,7 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		}
 	}
 
-	// Spotlight: layered cone from above + pool of light on the floor.
+	// Spotlight: soft premultiplied cone from above + pool of light on the floor.
 	for i, wd := range []float32{300, 220, 140} {
 		var p vector.Path
 		p.MoveTo(float32(cx)-22, -10)
@@ -828,43 +1121,231 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		p.LineTo(float32(cx)+wd, floorY)
 		p.LineTo(float32(cx)-wd, floorY)
 		p.Close()
-		fillPath(screen, &p, color.RGBA{255, 244, 210, uint8(float32(14+i*8) * alpha)})
+		fillPath(screen, &p, straightRGBA(255, 240, 204, uint8(float32(12+i*7)*alpha)))
 	}
-	fillEllipse(screen, float32(cx), floorY, 260, 34, color.RGBA{255, 240, 200, uint8(60 * alpha)})
-	fillEllipse(screen, float32(cx), floorY, 170, 20, color.RGBA{255, 250, 225, uint8(80 * alpha)})
+	fillEllipse(screen, float32(cx), floorY, 260, 34, straightRGBA(255, 236, 192, uint8(38*alpha)))
+	fillEllipse(screen, float32(cx), floorY, 170, 20, straightRGBA(255, 246, 214, uint8(52*alpha)))
 	// Pedestal shadow under the trophy.
-	fillEllipse(screen, float32(cx), floorY-4, 120, 12, color.RGBA{0, 0, 0, uint8(120 * alpha)})
+	fillEllipse(screen, float32(cx), floorY-4, 120, 12, straightRGBA(0, 0, 0, uint8(120*alpha)))
 
-	angle := t*0.9 + float64(g.trophyIdx)*1.3
-	bob := 10 * math.Sin(t*1.7)
-	if tr.gold {
-		fillEllipse(screen, float32(cx), float32(cy+bob), 190, 190, color.RGBA{255, 224, 48, uint8(40 * alpha)})
+	// Smooth music-synchronized Trophy Dance parade (locked to bass spring, melody contour & choir swells).
+	if len(g.trophies) > 1 {
+		danceT := float64(g.frames) * stepSec
+		paradeY := float64(floorY) - 60
+		bassLift := math.Max(0, g.trophyBassPos) * 26.0
+		melLift := (g.trophyMelodyPitch - 0.4) * 22.0 * (0.35 + 0.65*g.trophyMelodyEnv)
+		choirLift := g.trophyChoirEnv * 18.0
+		for i := range g.trophies {
+			dt := g.trophies[i]
+			px := math.Mod(float64(i)*190.0-danceT*55.0+4000.0, float64(len(g.trophies))*190.0+worldW) - 120.0
+			if px < -80 || px > worldW+80 {
+				continue
+			}
+			wave := 0.78 + 0.22*math.Cos(g.trophyDancePhase-float64(i)*0.45)
+			lift := bassLift*wave + melLift + choirLift
+			sway := (0.14 + 0.14*g.trophyMelodyEnv) * math.Sin(g.trophyDancePhase+float64(i)*0.35)
+			drawImage3D(screen, dt.draw(g), px, paradeY-lift, 82, sway, 0.44*alpha, dt.gold)
+		}
 	}
-	drawImage3D(screen, tr.draw(g), cx, cy+bob, trophyTargetH, angle, alpha, tr.gold)
+
+	angle := g.trophyDancePhase*0.42 + float64(g.trophyIdx)*1.3
+	heroLift := math.Max(0, g.trophyBassPos)*16.0 + (g.trophyMelodyPitch-0.45)*26.0*g.trophyMelodyEnv + g.trophyChoirEnv*14.0
+	heroH := trophyTargetH * (1.0 + 0.045*math.Max(0, g.trophyBassPos) + 0.03*g.trophyChoirEnv)
+	if tr.gold {
+		fillEllipse(screen, float32(cx), float32(cy-heroLift), 190, 190, straightRGBA(255, 220, 68, uint8(32*alpha)))
+	}
+	drawImage3D(screen, tr.draw(g), cx, cy-heroLift, heroH, angle, alpha, tr.gold)
 
 	cap := tr.caption
 	if tr.count > 1 {
 		cap = fmt.Sprintf("%s  \u00d7%d", cap, tr.count)
 	}
-	drawCenteredText(screen, subFace, cap, cx, float64(floorY)+48, color.RGBA{255, 236, 160, uint8(255 * alpha)})
-	drawCenteredText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   ·   TAP/SPACE: NEXT", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, color.RGBA{200, 196, 180, 220})
-	// Big clickable/tappable ACHIEVEMENTS and EXIT buttons.
-	drawTrophyButton(screen, lblFace, 36, worldH-74, 240, 52, "ACHIEVEMENTS", color.RGBA{46, 86, 148, 235})
+	drawShadowedText(screen, subFace, cap, cx, float64(floorY)+48, straightRGBA(255, 236, 160, uint8(255*alpha)))
+	drawShadowedText(screen, lblFace, fmt.Sprintf("TROPHY %d / %d   ·   TAP/SPACE: NEXT", g.trophyIdx+1, len(g.trophies)), worldW/2, 30, straightRGBA(224, 216, 196, 232))
+	// Place export status banner cleanly near the top (y=66) so it never overlaps jittered trophy captions.
+	g.drawExportStatusBanner(screen, lblFace, 66)
+	g.drawTrophyButtons(screen, lblFace)
+}
+
+func (g *game) drawExportStatusBanner(screen *ebiten.Image, lblFace *text.GoTextFace, cy float64) {
+	msg := g.exportStatus
+	bg := color.RGBA{30, 128, 76, 244}
+	if g.exportBusy {
+		dots := strings.Repeat(".", 1+(g.exportSpinnerTicks/18)%3)
+		msg = "SAVING .WAV — PLEASE WAIT" + dots
+		bg = color.RGBA{176, 118, 20, 244}
+	} else {
+		if g.exportStatusTicks <= 0 || msg == "" {
+			return
+		}
+		if strings.HasPrefix(msg, "SAVE FAILED") || strings.HasPrefix(msg, "EXPORT FAILED") || strings.HasPrefix(msg, "NO COMPOSITION") || strings.HasPrefix(msg, "SF2 LOAD FAILED") {
+			bg = color.RGBA{168, 42, 46, 242}
+		}
+	}
+	var w, h float64
+	if lblFace != nil {
+		w, h = text.Measure(msg, lblFace, 0)
+	} else {
+		w, h = float64(len(msg)*8), 14
+	}
+	bw := float32(math.Min(worldW-40, math.Max(220, w+40)))
+	bh := float32(h + 14)
+	bx := float32(worldW/2) - bw/2
+	by := float32(cy) - bh/2
+	vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, color.RGBA{255, 236, 168, 230}, false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, bg, false)
+	if g.exportBusy {
+		ang := float64(g.exportSpinnerTicks) * 0.22
+		sx := bx + 16 + float32(math.Cos(ang))*4.5
+		sy := float32(cy) + float32(math.Sin(ang))*4.5
+		vector.DrawFilledCircle(screen, sx, sy, 3.0, color.RGBA{255, 248, 214, 245}, true)
+	}
+	drawCenteredText(screen, lblFace, msg, worldW/2, cy, color.White)
+}
+
+func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace) {
+	drawTrophyButton(screen, lblFace, 36, worldH-74, 230, 52, "ACHIEVEMENTS", color.RGBA{46, 86, 148, 235})
+	voLbl := "STOP VOICE [V]"
+	if g.controls().isMobile() {
+		voLbl = "STOP VOICE"
+	}
+	voBg := color.RGBA{196, 98, 26, 242}
+	if g.trophyVOMuted {
+		voLbl = "VOICE OFF [V]"
+		if g.controls().isMobile() {
+			voLbl = "VOICE OFF"
+		}
+		voBg = color.RGBA{58, 66, 82, 235}
+	}
+	drawTrophyButton(screen, lblFace, 310, worldH-74, 230, 52, voLbl, voBg)
+	if len(g.l8Composition.Events) > 0 {
+		expLbl := "EXPORT .WAV"
+		expBg := color.RGBA{42, 126, 78, 235}
+		if g.exportBusy {
+			dots := strings.Repeat(".", 1+(g.exportSpinnerTicks/18)%3)
+			expLbl = "  SAVING" + dots
+			pulse := 0.5 + 0.5*math.Sin(float64(g.exportSpinnerTicks)*0.18)
+			expBg = color.RGBA{uint8(178 + 34*pulse), uint8(124 + 28*pulse), uint8(24 + 12*pulse), 245}
+		} else if g.exportSuccessTicks > 0 {
+			expLbl = "SAVED!"
+			expBg = color.RGBA{36, 158, 92, 248}
+		}
+		drawTrophyButton(screen, lblFace, 584, worldH-74, 230, 52, expLbl, expBg)
+		if g.exportBusy {
+			scx, scy := float32(606), float32(worldH-48)
+			for i := 0; i < 6; i++ {
+				ang := float64(g.exportSpinnerTicks)*0.18 + float64(i)*math.Pi/3.0
+				a := uint8(80 + (i*170)/5)
+				px := scx + float32(math.Cos(ang))*10
+				py := scy + float32(math.Sin(ang))*10
+				vector.DrawFilledCircle(screen, px, py, 2.6, color.RGBA{255, 250, 224, a}, true)
+			}
+		}
+	}
 	drawTrophyButton(screen, lblFace, worldW-216, worldH-74, 180, 52, "EXIT", color.RGBA{156, 48, 52, 235})
 }
 
-func drawTrophyButton(screen *ebiten.Image, face *text.GoTextFace, x, y, w, h float32, label string, bg color.RGBA) {
-	vector.DrawFilledRect(screen, x-2, y-2, w+4, h+4, color.RGBA{255, 232, 140, 220}, false)
-	vector.DrawFilledRect(screen, x, y, w, h, bg, false)
-	drawCenteredText(screen, face, label, float64(x+w/2), float64(y+h/2), color.White)
+func (g *game) triggerCompositionExport() {
+	if g.exportBusy {
+		return
+	}
+	if len(g.l8Composition.Events) == 0 || len(quartetSF2) == 0 {
+		g.exportStatus = "NO COMPOSITION TO EXPORT"
+		g.exportStatusTicks = 240
+		return
+	}
+	// Deep-copy composition events so background rendering never races live replay.
+	eventsCopy := make([]chamber.RecordedEvent, len(g.l8Composition.Events))
+	copy(eventsCopy, g.l8Composition.Events)
+	compCopy := chamber.Composition{
+		Title:      g.l8Composition.Title,
+		TotalTicks: g.l8Composition.TotalTicks,
+		Events:     eventsCopy,
+	}
+	g.exportBusy = true
+	g.exportSpinnerTicks = 0
+	g.exportSuccessTicks = 0
+	g.exportStatus = "SAVING .WAV — PLEASE WAIT..."
+	g.exportStatusTicks = 600
+	ch := make(chan wavExportResult, 1)
+	g.exportDoneCh = ch
+	sfBytes := quartetSF2
+	go func() {
+		sf, err := meltysynth.NewSoundFont(bytes.NewReader(sfBytes))
+		if err != nil {
+			ch <- wavExportResult{err: err}
+			return
+		}
+		wav, err := chamber.RenderWAV(sf, compCopy)
+		ch <- wavExportResult{wav: wav, err: err}
+	}()
 }
 
-func trophyButtonHit() (bool, string) {
+func (g *game) pollCompositionExport() {
+	if g.exportSuccessTicks > 0 {
+		g.exportSuccessTicks--
+	}
+	if !g.exportBusy || g.exportDoneCh == nil {
+		return
+	}
+	g.exportSpinnerTicks++
+	select {
+	case res := <-g.exportDoneCh:
+		g.exportBusy = false
+		g.exportDoneCh = nil
+		if res.err != nil {
+			g.exportStatus = "SAVE FAILED: " + res.err.Error()
+			g.exportStatusTicks = 360
+			return
+		}
+		msg, err := exportCompositionWAV(res.wav)
+		if err != nil {
+			g.exportStatus = "SAVE FAILED: " + err.Error()
+			g.exportStatusTicks = 360
+			return
+		}
+		g.exportStatus = msg
+		g.exportStatusTicks = 600
+		g.exportSuccessTicks = 180
+	default:
+	}
+}
+
+func drawTrophyButton(screen *ebiten.Image, face *text.GoTextFace, x, y, w, h float32, label string, bg color.RGBA) {
+	ensureUITextures()
+	// 1. Cast ground drop shadow + 3D extruded lower plinth
+	vector.DrawFilledRect(screen, x-2, y+5, w+4, h+3, straightRGBA(8, 6, 10, 130), false)
+	vector.DrawFilledRect(screen, x-3, y+1, w+6, h+4, straightRGBA(38, 28, 16, 245), false)
+	// 2. Sculpted double antique-gold beveled outer rim
+	vector.DrawFilledRect(screen, x-3, y-3, w+6, h+4, straightRGBA(198, 162, 86, 245), false)
+	vector.StrokeLine(screen, x-3, y-2.5, x+w+3, y-2.5, 1.5, straightRGBA(255, 242, 196, 220), false)
+	vector.StrokeLine(screen, x-3, y+h+0.5, x+w+3, y+h+0.5, 1.5, straightRGBA(112, 84, 38, 235), false)
+	// 3. Textured 3D inner button face with curved sheen & lower shade
+	vector.DrawFilledRect(screen, x, y, w, h, withAlpha(bg, bg.A), false)
+	drawGrainOverlay(screen, uiBrushedGrain, x, y, w, h, 0.28)
+	vector.DrawFilledRect(screen, x, y, w, h*0.46, straightRGBA(255, 250, 236, 32), false)
+	vector.DrawFilledRect(screen, x, y+h-6, w, 6, straightRGBA(8, 6, 10, 58), false)
+	vector.StrokeRect(screen, x+1, y+1, w-2, h-2, 1.2, straightRGBA(255, 244, 212, 72), false)
+	// 4. Four small brass corner rivets
+	for _, pt := range [4][2]float32{{x + 7, y + 7}, {x + w - 7, y + 7}, {x + 7, y + h - 7}, {x + w - 7, y + h - 7}} {
+		vector.DrawFilledCircle(screen, pt[0], pt[1], 2.4, straightRGBA(44, 30, 18, 220), true)
+		vector.DrawFilledCircle(screen, pt[0]-0.5, pt[1]-0.5, 1.8, straightRGBA(244, 214, 134, 235), true)
+	}
+	drawShadowedText(screen, face, label, float64(x+w/2), float64(y+h/2-1), color.White)
+}
+
+func (g *game) trophyButtonHit() (bool, string) {
 	check := func(x, y int) (bool, string) {
 		fx, fy := float32(x), float32(y)
 		if fy >= worldH-76 && fy <= worldH-20 {
-			if fx >= 34 && fx <= 278 {
+			if fx >= 34 && fx <= 268 {
 				return true, "ach"
+			}
+			if fx >= 308 && fx <= 542 {
+				return true, "vo"
+			}
+			if len(g.l8Composition.Events) > 0 && fx >= 582 && fx <= 816 {
+				return true, "export"
 			}
 			if fx >= worldW-218 && fx <= worldW-34 {
 				return true, "exit"

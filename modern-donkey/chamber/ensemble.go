@@ -1,0 +1,753 @@
+package chamber
+
+import (
+	"encoding/binary"
+	"image/color"
+	"math"
+	"sync"
+
+	"github.com/sinshu/go-meltysynth/meltysynth"
+)
+
+const SampleRate = 44100
+
+// InstrumentID identifies one of the 9 voices in the shared chamber ensemble.
+type InstrumentID int
+
+const (
+	InstViolin InstrumentID = iota
+	InstViola
+	InstCello
+	InstContrabass
+	InstPizzicato
+	InstHarp
+	InstPiano
+	InstTimpani
+	InstChoir
+	NumInstruments
+)
+
+type eqBand struct {
+	freq, q, gainDB float64
+	highShelf       bool
+}
+
+// InstrumentInfo describes an ensemble voice's identity, MIDI setup, pitch bounds, and UI color.
+type InstrumentInfo struct {
+	ID        InstrumentID
+	Name      string
+	ShortName string
+	Patch     int32
+	Pan       int32
+	Reverb    int32
+	Bowed     bool
+	MinMidi   int32
+	MaxMidi   int32
+	MaxVel    int32
+	VibMax    int32
+	Gain      float64
+	Color     color.RGBA
+	eq        []eqBand
+	isCello   bool
+}
+
+// Catalog defines the 9 calibrated GeneralUser-GS instruments.
+var Catalog = [NumInstruments]InstrumentInfo{
+	InstViolin: {
+		ID: InstViolin, Name: "Violin", ShortName: "VLN", Patch: 40, Pan: 34, Reverb: 36,
+		Bowed: true, MinMidi: 57, MaxMidi: 81, MaxVel: 106, VibMax: 6, Gain: 3.6,
+		Color: color.RGBA{28, 42, 72, 255},
+		eq: []eqBand{
+			{280, 0.9, +2.5, false},
+			{1200, 1.1, -2.0, false},
+			{2600, 1.2, +1.0, false},
+			{4500, 0.7, -3.5, true},
+		},
+	},
+	InstViola: {
+		ID: InstViola, Name: "Viola", ShortName: "VLA", Patch: 40, Pan: 52, Reverb: 38,
+		Bowed: true, MinMidi: 55, MaxMidi: 72, MaxVel: 102, VibMax: 6, Gain: 3.8,
+		Color: color.RGBA{148, 68, 38, 255},
+		eq: []eqBand{
+			{230, 0.85, +4.5, false},
+			{520, 1.0, +1.5, false},
+			{1800, 1.0, -3.0, false},
+			{3200, 0.7, -5.5, true},
+		},
+	},
+	InstCello: {
+		ID: InstCello, Name: "Cello", ShortName: "VCL", Patch: 42, Pan: 78, Reverb: 36,
+		Bowed: true, MinMidi: 36, MaxMidi: 67, MaxVel: 108, VibMax: 12, Gain: 3.6,
+		Color: color.RGBA{42, 108, 76, 255}, isCello: true,
+		eq: []eqBand{
+			{125, 0.9, +2.5, false},
+			{240, 1.0, +1.5, false},
+			{680, 1.2, -1.5, false},
+			{1400, 1.2, +1.0, false},
+			{3800, 0.7, -1.8, true},
+		},
+	},
+	InstContrabass: {
+		ID: InstContrabass, Name: "Contrabass", ShortName: "CBS", Patch: 43, Pan: 96, Reverb: 32,
+		Bowed: true, MinMidi: 31, MaxMidi: 53, MaxVel: 114, VibMax: 8, Gain: 4.3,
+		Color: color.RGBA{92, 52, 122, 255},
+		eq: []eqBand{
+			{75, 0.85, +2.5, false},
+			{190, 1.0, -2.5, false},
+			{800, 1.1, +1.8, false},
+			{2800, 0.7, -3.5, true},
+		},
+	},
+	InstPizzicato: {
+		ID: InstPizzicato, Name: "Pizzicato", ShortName: "PIZ", Patch: 45, Pan: 48, Reverb: 34,
+		Bowed: false, MinMidi: 43, MaxMidi: 79, MaxVel: 108, VibMax: 0, Gain: 4.4,
+		Color: color.RGBA{196, 140, 26, 255},
+		eq: []eqBand{
+			{220, 1.0, +2.0, false},
+			{3500, 0.7, -2.0, true},
+		},
+	},
+	InstHarp: {
+		ID: InstHarp, Name: "Harp", ShortName: "HRP", Patch: 46, Pan: 38, Reverb: 40,
+		Bowed: false, MinMidi: 48, MaxMidi: 84, MaxVel: 112, VibMax: 0, Gain: 5.2,
+		Color: color.RGBA{204, 168, 72, 255},
+		eq: []eqBand{
+			{300, 1.0, +1.5, false},
+			{2800, 1.1, +1.5, false},
+			{6000, 0.7, -2.0, true},
+		},
+	},
+	InstPiano: {
+		ID: InstPiano, Name: "Piano", ShortName: "PNO", Patch: 0, Pan: 64, Reverb: 44,
+		Bowed: false, MinMidi: 36, MaxMidi: 84, MaxVel: 118, VibMax: 0, Gain: 5.4,
+		Color: color.RGBA{56, 78, 92, 255},
+		eq: []eqBand{
+			{160, 0.9, +2.0, false},
+			{1800, 1.1, +2.2, false},
+			{4800, 0.8, +1.2, true},
+		},
+	},
+	InstTimpani: {
+		ID: InstTimpani, Name: "Timpani", ShortName: "TMP", Patch: 47, Pan: 88, Reverb: 38,
+		Bowed: false, MinMidi: 38, MaxMidi: 57, MaxVel: 118, VibMax: 0, Gain: 4.4,
+		Color: color.RGBA{164, 52, 60, 255},
+		eq: []eqBand{
+			{90, 0.9, +3.0, false},
+			{320, 1.0, -2.0, false},
+			{2400, 0.7, -4.0, true},
+		},
+	},
+	InstChoir: {
+		ID: InstChoir, Name: "Choir", ShortName: "CHR", Patch: 52, Pan: 64, Reverb: 54,
+		Bowed: true, MinMidi: 52, MaxMidi: 84, MaxVel: 124, VibMax: 8, Gain: 6.4,
+		Color: color.RGBA{108, 126, 178, 255},
+		eq: []eqBand{
+			{260, 0.9, +1.5, false},
+			{1150, 1.0, +2.8, false},
+			{2650, 1.1, +2.5, false},
+			{5600, 0.7, -2.0, true},
+		},
+	},
+}
+
+type biquad struct {
+	b0, b1, b2, a1, a2 float64
+	x1, x2, y1, y2     float64
+}
+
+func newPeakingEQ(freq, q, gainDB float64) biquad {
+	a := math.Pow(10, gainDB/40.0)
+	w0 := 2 * math.Pi * freq / float64(SampleRate)
+	alpha := math.Sin(w0) / (2 * q)
+	a0 := 1 + alpha/a
+	return biquad{
+		b0: (1 + alpha*a) / a0,
+		b1: (-2 * math.Cos(w0)) / a0,
+		b2: (1 - alpha*a) / a0,
+		a1: (-2 * math.Cos(w0)) / a0,
+		a2: (1 - alpha/a) / a0,
+	}
+}
+
+func newHighShelf(freq, q, gainDB float64) biquad {
+	a := math.Pow(10, gainDB/40.0)
+	w0 := 2 * math.Pi * freq / float64(SampleRate)
+	cw, sw := math.Cos(w0), math.Sin(w0)
+	alpha := sw / (2 * q)
+	sq := 2 * math.Sqrt(a) * alpha
+	a0 := (a + 1) - (a - 1)*cw + sq
+	return biquad{
+		b0: (a * ((a + 1) + (a - 1)*cw + sq)) / a0,
+		b1: (-2 * a * ((a - 1) + (a + 1)*cw)) / a0,
+		b2: (a * ((a + 1) + (a - 1)*cw - sq)) / a0,
+		a1: (2 * ((a - 1) - (a + 1)*cw)) / a0,
+		a2: ((a + 1) - (a - 1)*cw - sq) / a0,
+	}
+}
+
+func (f *biquad) process(x float64) float64 {
+	y := f.b0*x + f.b1*f.x1 + f.b2*f.x2 - f.a1*f.y1 - f.a2*f.y2
+	f.x2, f.x1 = f.x1, x
+	f.y2, f.y1 = f.y1, y
+	return y
+}
+
+func buildEQ(bands []eqBand) []biquad {
+	out := make([]biquad, len(bands))
+	for i, b := range bands {
+		if b.highShelf {
+			out[i] = newHighShelf(b.freq, b.q, b.gainDB)
+		} else {
+			out[i] = newPeakingEQ(b.freq, b.q, b.gainDB)
+		}
+	}
+	return out
+}
+
+type voice struct {
+	info      InstrumentInfo
+	synth     *meltysynth.Synthesizer
+	ch        [2]int32
+	active    int
+	midi      [2]int32
+	expr      [2]float64
+	targetExp [2]float64
+	fadeRate  [2]float64
+	age       [2]int
+	durTicks  [2]int
+	dying     [2]bool
+	downBow   bool
+	slurCount int
+	lastPitch int32
+	pitchBend float64
+	detune    float64
+	idleTicks int
+	vol       int32
+	eqL       []biquad
+	eqR       []biquad
+	lBuf      []float32
+	rBuf      []float32
+}
+
+func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*voice, error) {
+	settings := meltysynth.NewSynthesizerSettings(SampleRate)
+	synth, err := meltysynth.NewSynthesizer(sf, settings)
+	if err != nil {
+		return nil, err
+	}
+	reverb := info.Reverb
+	if mobileMode {
+		reverb = 0
+	}
+	v := &voice{
+		info:      info,
+		synth:     synth,
+		ch:        [2]int32{0, 1},
+		downBow:   true,
+		idleTicks: 999,
+		vol:       118,
+		eqL:       buildEQ(info.eq),
+		eqR:       buildEQ(info.eq),
+	}
+	for _, c := range v.ch {
+		synth.ProcessMidiMessage(c, 0xC0, info.Patch, 0)
+		synth.ProcessMidiMessage(c, 0xB0, 7, v.vol)
+		synth.ProcessMidiMessage(c, 0xB0, 10, info.Pan)
+		synth.ProcessMidiMessage(c, 0xB0, 91, reverb)
+		synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+		synth.ProcessMidiMessage(c, 0xB0, 11, 112)
+	}
+	return v, nil
+}
+
+func (v *voice) setVolume(vol int32) {
+	if vol < 0 {
+		vol = 0
+	} else if vol > 127 {
+		vol = 127
+	}
+	v.vol = vol
+	for _, c := range v.ch {
+		v.synth.ProcessMidiMessage(c, 0xB0, 7, vol)
+	}
+}
+
+func (v *voice) sendPitchBend(ch int32) {
+	val := int(8192 + v.pitchBend + v.detune)
+	if val < 0 {
+		val = 0
+	} else if val > 16383 {
+		val = 16383
+	}
+	v.synth.ProcessMidiMessage(ch, 0xE0, int32(val&0x7F), int32((val>>7)&0x7F))
+}
+
+func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
+	v.idleTicks = 0
+	if !v.info.Bowed {
+		c := v.ch[0]
+		if vel > v.info.MaxVel {
+			vel = v.info.MaxVel
+		}
+		if vel < 40 {
+			vel = 40
+		}
+		v.synth.ProcessMidiMessage(c, 0xB0, 11, 115)
+		v.sendPitchBend(c)
+		v.synth.NoteOn(c, midi, vel)
+		v.midi[0] = midi
+		v.age[0] = 0
+		v.durTicks[0] = holdTicks
+		v.dying[0] = false
+		return
+	}
+
+	oldSlot := v.active
+	newSlot := 1 - v.active
+	v.active = newSlot
+
+	if midi == v.lastPitch {
+		slurred = false
+	}
+	if slurred {
+		v.slurCount++
+		if v.slurCount > 3 {
+			slurred = false
+			v.slurCount = 0
+		}
+	} else {
+		v.slurCount = 0
+	}
+
+	if v.midi[newSlot] > 0 {
+		v.synth.NoteOff(v.ch[newSlot], v.midi[newSlot])
+		v.midi[newSlot] = 0
+	}
+	if v.midi[oldSlot] > 0 {
+		v.dying[oldSlot] = true
+		v.targetExp[oldSlot] = 0
+		if slurred {
+			v.fadeRate[oldSlot] = 0.28
+		} else {
+			v.fadeRate[oldSlot] = 0.44
+		}
+	}
+
+	if !slurred {
+		v.downBow = !v.downBow
+	}
+
+	velAdj := vel
+	if v.info.isCello && slurred && math.Abs(float64(midi-v.lastPitch)) <= 4 {
+		velAdj = 67
+	} else {
+		if v.downBow && !slurred {
+			velAdj += 5
+		} else if !v.downBow && !slurred {
+			velAdj -= 4
+		}
+	}
+	if velAdj > v.info.MaxVel {
+		velAdj = v.info.MaxVel
+	}
+	if velAdj < 54 {
+		velAdj = 54
+	}
+
+	startExp, peakExp, rate := 76.0, 115.0, 0.36
+	if slurred {
+		startExp, peakExp, rate = 60.0, 112.0, 0.28
+	} else if v.downBow {
+		startExp, peakExp, rate = 84.0, 119.0, 0.42
+	}
+
+	v.expr[newSlot] = startExp
+	v.targetExp[newSlot] = peakExp
+	v.fadeRate[newSlot] = rate
+	v.dying[newSlot] = false
+	v.age[newSlot] = 0
+	v.durTicks[newSlot] = holdTicks
+	v.midi[newSlot] = midi
+	v.lastPitch = midi
+	v.pitchBend = 0
+
+	c := v.ch[newSlot]
+	v.sendPitchBend(c)
+	v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(startExp))
+	v.synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+	v.synth.NoteOn(c, midi, velAdj)
+}
+
+func (v *voice) releaseSoft() {
+	v.slurCount = 0
+	if !v.info.Bowed {
+		if v.midi[0] > 0 {
+			v.synth.NoteOff(v.ch[0], v.midi[0])
+			v.midi[0] = 0
+		}
+		return
+	}
+	for s := 0; s < 2; s++ {
+		if v.midi[s] > 0 {
+			v.dying[s] = true
+			v.targetExp[s] = 0
+			v.fadeRate[s] = 0.14
+		}
+	}
+}
+
+func (v *voice) hardStop() {
+	v.slurCount = 0
+	v.pitchBend = 0
+	v.detune = 0
+	v.synth.NoteOffAll(true)
+	for s := 0; s < 2; s++ {
+		v.midi[s] = 0
+		v.dying[s] = false
+		v.expr[s] = 0
+		v.targetExp[s] = 0
+		v.synth.ProcessMidiMessage(v.ch[s], 0xE0, 0, 64)
+	}
+	v.idleTicks = 999
+}
+
+func (v *voice) applyPitchDrop(target, slew float64) {
+	v.pitchBend += (target - v.pitchBend) * slew
+	for s := 0; s < 2; s++ {
+		if v.midi[s] > 0 {
+			v.sendPitchBend(v.ch[s])
+		}
+	}
+}
+
+func (v *voice) setDetune(bend float64) {
+	v.detune = bend
+	v.sendPitchBend(v.ch[0])
+	v.sendPitchBend(v.ch[1])
+}
+
+func (v *voice) tick() {
+	anyActive := false
+	if !v.info.Bowed {
+		if v.midi[0] > 0 {
+			anyActive = true
+			v.age[0]++
+			if v.durTicks[0] > 0 && v.age[0] >= v.durTicks[0] {
+				v.synth.NoteOff(v.ch[0], v.midi[0])
+				v.midi[0] = 0
+			}
+		}
+	} else {
+		for s := 0; s < 2; s++ {
+			if v.midi[s] == 0 {
+				continue
+			}
+			anyActive = true
+			v.age[s]++
+			c := v.ch[s]
+			if v.dying[s] {
+				v.expr[s] += (0 - v.expr[s]) * v.fadeRate[s]
+				v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(v.expr[s]))
+				if v.expr[s] < 3.0 {
+					v.synth.NoteOff(c, v.midi[s])
+					v.midi[s] = 0
+					v.dying[s] = false
+				}
+				continue
+			}
+			if v.durTicks[s] > 0 && v.age[s] >= v.durTicks[s] {
+				v.dying[s] = true
+				v.targetExp[s] = 0
+				v.fadeRate[s] = 0.16
+				continue
+			}
+			target := v.targetExp[s]
+			if v.age[s] > 18 {
+				t := float64(v.age[s]-18) / 60.0
+				target = v.targetExp[s] - 11.0*(1.0-math.Exp(-t*0.65)) + 3.5*math.Sin(t*2.1)
+			}
+			v.expr[s] += (target - v.expr[s]) * v.fadeRate[s]
+			if v.expr[s] > 127 {
+				v.expr[s] = 127
+			} else if v.expr[s] < 1 {
+				v.expr[s] = 1
+			}
+			v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(v.expr[s]))
+
+			if v.info.VibMax > 0 && v.age[s] >= 17 && v.age[s] <= 52 {
+				vib := int32(float64(v.age[s]-17) / 35.0 * float64(v.info.VibMax))
+				v.synth.ProcessMidiMessage(c, 0xB0, 1, vib)
+			}
+		}
+	}
+	if anyActive {
+		v.idleTicks = 0
+	} else {
+		v.idleTicks++
+	}
+}
+
+func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
+	if v.idleTicks > 120 {
+		return
+	}
+	if cap(v.lBuf) < frames {
+		v.lBuf = make([]float32, frames)
+		v.rBuf = make([]float32, frames)
+	} else {
+		v.lBuf = v.lBuf[:frames]
+		v.rBuf = v.rBuf[:frames]
+	}
+	v.synth.Render(v.lBuf, v.rBuf)
+	g := v.info.Gain
+	for i := 0; i < frames; i++ {
+		lv := float64(v.lBuf[i])
+		rv := float64(v.rBuf[i])
+		for j := range v.eqL {
+			lv = v.eqL[j].process(lv)
+			rv = v.eqR[j].process(rv)
+		}
+		mixL[i] += lv * g
+		mixR[i] += rv * g
+	}
+}
+
+// Ensemble mixes up to 9 lazily initialized SoundFont voices through a stereo
+// bus compressor and soft-knee limiter. It implements io.Reader for 44.1 kHz
+// 16-bit little-endian stereo PCM.
+type Ensemble struct {
+	mu         sync.Mutex
+	sf         *meltysynth.SoundFont
+	mobileMode bool
+	voices     [NumInstruments]*voice
+	mixL       []float64
+	mixR       []float64
+	env        float64
+	masterGain float64
+}
+
+func NewEnsemble(sf *meltysynth.SoundFont, mobileMode bool) *Ensemble {
+	return &Ensemble{
+		sf:         sf,
+		mobileMode: mobileMode,
+		masterGain: 1.0,
+	}
+}
+
+func (e *Ensemble) ensureVoice(inst InstrumentID) *voice {
+	if inst < 0 || inst >= NumInstruments || e.sf == nil {
+		return nil
+	}
+	if e.voices[inst] != nil {
+		return e.voices[inst]
+	}
+	v, err := newVoice(e.sf, Catalog[inst], e.mobileMode)
+	if err != nil {
+		return nil
+	}
+	e.voices[inst] = v
+	return v
+}
+
+func (e *Ensemble) Trigger(inst InstrumentID, midi, vel int32, holdTicks int, slurred bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if v := e.ensureVoice(inst); v != nil {
+		v.trigger(midi, vel, holdTicks, slurred)
+	}
+}
+
+func (e *Ensemble) ReleaseSoft(inst InstrumentID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		e.voices[inst].releaseSoft()
+	}
+}
+
+func (e *Ensemble) ReleaseAllSoft() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, v := range e.voices {
+		if v != nil {
+			v.releaseSoft()
+		}
+	}
+}
+
+func (e *Ensemble) HardStopAll() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, v := range e.voices {
+		if v != nil {
+			v.hardStop()
+		}
+	}
+	e.env = 0
+}
+
+func (e *Ensemble) SetVolume(inst InstrumentID, vol int32) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if v := e.ensureVoice(inst); v != nil {
+		v.setVolume(vol)
+	}
+}
+
+func (e *Ensemble) SetMasterGain(gain float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if gain < 0 {
+		gain = 0
+	}
+	e.masterGain = gain
+}
+
+func (e *Ensemble) ApplyPitchDrop(inst InstrumentID, target, slew float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		e.voices[inst].applyPitchDrop(target, slew)
+	}
+}
+
+// SetDetune applies a persistent per-instrument pitch-bend offset that survives
+// subsequent Trigger calls, enabling authentic out-of-tune note attacks.
+func (e *Ensemble) SetDetune(inst InstrumentID, bend float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		e.voices[inst].setDetune(bend)
+	}
+}
+
+// ResetAllDetune restores every initialized voice's persistent detune offset to zero.
+func (e *Ensemble) ResetAllDetune() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, v := range e.voices {
+		if v != nil {
+			v.setDetune(0)
+		}
+	}
+}
+
+// DetuneOf returns the current persistent detune offset for inst (0 if uninitialized).
+func (e *Ensemble) DetuneOf(inst InstrumentID) float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		return e.voices[inst].detune
+	}
+	return 0
+}
+
+// ResetAllVolumes restores every initialized voice's MIDI channel volume (CC 7)
+// to the default concert balance (118) so reused ensembles never stay muted.
+func (e *Ensemble) ResetAllVolumes() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, v := range e.voices {
+		if v != nil {
+			v.setVolume(118)
+		}
+	}
+}
+
+// VolumeOf returns the current MIDI channel volume (CC 7) for inst (0 if uninitialized).
+func (e *Ensemble) VolumeOf(inst InstrumentID) int32 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		return e.voices[inst].vol
+	}
+	return 0
+}
+
+func (e *Ensemble) SetActiveTargetExpr(inst InstrumentID, target float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil {
+		v := e.voices[inst]
+		s := v.active
+		if v.midi[s] > 0 && v.expr[s] > target-2 {
+			v.targetExp[s] = target
+		}
+	}
+}
+
+// Tick advances expression envelopes, vibrato, note durations, and idle-voice sleep at 60 Hz.
+func (e *Ensemble) Tick() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, v := range e.voices {
+		if v != nil && v.idleTicks <= 130 {
+			v.tick()
+		}
+	}
+}
+
+func softLimit(x float64) float64 {
+	ax := math.Abs(x)
+	if ax <= 0.84 {
+		return x
+	}
+	excess := (ax - 0.84) / 0.13
+	y := 0.84 + 0.13*math.Tanh(excess)
+	if x < 0 {
+		return -y
+	}
+	return y
+}
+
+func (e *Ensemble) Read(p []byte) (int, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	frames := len(p) / 4
+	if cap(e.mixL) < frames {
+		e.mixL = make([]float64, frames)
+		e.mixR = make([]float64, frames)
+	} else {
+		e.mixL = e.mixL[:frames]
+		e.mixR = e.mixR[:frames]
+		for i := 0; i < frames; i++ {
+			e.mixL[i] = 0
+			e.mixR[i] = 0
+		}
+	}
+
+	for _, v := range e.voices {
+		if v != nil {
+			v.renderAdd(frames, e.mixL, e.mixR)
+		}
+	}
+
+	const (
+		atkCoeff  = 1.0 / (0.022 * SampleRate)
+		relCoeff  = 1.0 / (0.240 * SampleRate)
+		threshold = 0.30
+		invRatio  = 1.0 / 2.8
+		makeup    = 1.55
+	)
+	env := e.env
+	mg := e.masterGain
+	for i := 0; i < frames; i++ {
+		lv, rv := e.mixL[i], e.mixR[i]
+		det := math.Max(math.Abs(lv), math.Abs(rv))
+		if det > env {
+			env += (det - env) * atkCoeff
+		} else {
+			env += (det - env) * relCoeff
+		}
+		gain := makeup
+		if env > threshold {
+			gain *= math.Pow(env/threshold, invRatio-1.0)
+		}
+		outL := softLimit(lv * gain * mg)
+		outR := softLimit(rv * gain * mg)
+		binary.LittleEndian.PutUint16(p[i*4:], uint16(int16(outL*32767)))
+		binary.LittleEndian.PutUint16(p[i*4+2:], uint16(int16(outR*32767)))
+	}
+	e.env = env
+	return frames * 4, nil
+}

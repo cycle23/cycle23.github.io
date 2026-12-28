@@ -63,6 +63,12 @@ type gameAudio struct {
 	hitVariety        [][]byte
 	levelVO             [7]levelVoiceBank
 	countdown           [5][]byte // index 0 = "5" .. index 4 = "1"
+	l8CountBeepA        []byte    // soft A4 metronome beep for Level 8 "3" and "2"
+	l8CountBeepD        []byte    // crisp D5 metronome beep for Level 8 "1"
+	l8GoatWhooshSFX     []byte    // subtle airy pass-by whoosh for Level 8 Goats
+	l8GoatGrazeSFX      []byte    // soft muted thud+air-brush for Level 8 Goat hits
+	l8FWLaunchSFX       []byte    // gentle rising firework rocket whistle-hiss
+	l8FWBurstBank       [3][]byte // 3 varied distant festival firework booms + crackle tails
 	buzzerSFX           []byte    // game-ending horn/buzzer right after "1"
 	goatWindupSFX       []byte
 	goatChargeSFX       []byte
@@ -284,6 +290,24 @@ func buildCountdownBank() [5][]byte {
 	return bank
 }
 
+// buildL8CountBeepSFX synthesizes a soft, warm pitched metronome beep for Level 8's 3-2-1 intro (no buzzer).
+func buildL8CountBeepSFX(freq, durSec, peak float64) []byte {
+	n := int(float64(sampleRate) * durSec)
+	buf := make([]byte, n*4)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		env := math.Min(1.0, t/0.008) * math.Exp(-t*(14.0/math.Max(0.11, durSec)))
+		if i > n-320 {
+			env *= float64(n-i) / 320.0
+		}
+		s := 0.78*math.Sin(2*math.Pi*freq*t) + 0.22*math.Sin(2*math.Pi*freq*2.0*t)
+		v := int16(math.Max(-1, math.Min(1, s*env*peak)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
 func buildGoatWindupSFX() []byte {
 	// Short double-scrape / low snort telegraph (~0.24s) so player hears the incoming charge.
 	n := int(float64(sampleRate) * 0.24)
@@ -382,6 +406,12 @@ func loadAudio() *gameAudio {
 		hitVariety:    loadVO45("hit"),
 		levelVO:       lvlVO,
 		countdown:     buildCountdownBank(),
+		l8CountBeepA:    buildL8CountBeepSFX(440.0, 0.11, 0.62),
+		l8CountBeepD:    buildL8CountBeepSFX(587.33, 0.16, 0.68),
+		l8GoatWhooshSFX: buildL8GoatWhooshSFX(),
+		l8GoatGrazeSFX:  buildL8GoatGrazeSFX(),
+		l8FWLaunchSFX:   buildL8FireworkLaunchSFX(),
+		l8FWBurstBank:   buildL8FireworkBurstBank(),
 		buzzerSFX:     buildBuzzerSFX(),
 		goatWindupSFX: buildGoatWindupSFX(),
 		goatChargeSFX: buildGoatChargeSFX(),
@@ -590,6 +620,13 @@ func (a *gameAudio) adjustVolume(delta float64) {
 			amb.SetVolume(0.14 * a.volume)
 		}
 	}
+	if a.quartet != nil && a.quartet.player != nil {
+		if a.muted {
+			a.quartet.player.SetVolume(0)
+		} else {
+			a.quartet.player.SetVolume(0.62 * a.volume)
+		}
+	}
 }
 
 func stopPlayer(p **audio.Player) {
@@ -713,6 +750,13 @@ func (a *gameAudio) toggleMute() {
 			amb.SetVolume(0.14 * a.masterVolume())
 		}
 	}
+	if a.quartet != nil && a.quartet.player != nil {
+		if a.muted {
+			a.quartet.player.SetVolume(0)
+		} else {
+			a.quartet.player.SetVolume(0.62 * a.masterVolume())
+		}
+	}
 }
 
 func wrapIdx(idx, delta, n int) int {
@@ -724,10 +768,11 @@ func (a *gameAudio) playTrophyVO(level int, key string) {
 	if a == nil || a.muted {
 		return
 	}
+	stopPlayer(&a.activeVOPlayer)
 	if key != "" {
 		if clip, ok := a.trophyVO[key]; ok {
 			if len(clip) > 0 {
-				a.activeVOPlayer = a.playOneShot(clip, 0.90)
+				a.activeVOPlayer = a.playOneShot(clip, 1.0)
 				return
 			}
 		} else {
@@ -737,7 +782,7 @@ func (a *gameAudio) playTrophyVO(level int, key string) {
 				clip := loadVorbisBytes(path)
 				a.trophyVO[key] = clip
 				if len(clip) > 0 {
-					a.activeVOPlayer = a.playOneShot(clip, 0.90)
+					a.activeVOPlayer = a.playOneShot(clip, 1.0)
 					return
 				}
 			} else {
@@ -751,7 +796,7 @@ func (a *gameAudio) playTrophyVO(level int, key string) {
 			if len(clip) > 0 {
 				pick := pool[rand.Intn(len(pool))]
 				if len(pick) > 0 {
-					a.activeVOPlayer = a.playOneShot(pick, 0.86)
+					a.activeVOPlayer = a.playOneShot(pick, 0.92)
 					return
 				}
 			}
@@ -991,6 +1036,22 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				vol := 0.55 + 0.11*float64(idx) // 0.55 on "5" .. 0.99 on final horn "1"
 				a.playOneShot(a.countdown[idx], vol)
 			}
+		case "l8_beep_low":
+			a.playOneShot(a.l8CountBeepA, 0.48)
+		case "l8_beep_hi":
+			a.playOneShot(a.l8CountBeepD, 0.54)
+		case "l8_goat_whoosh":
+			a.playOneShot(a.l8GoatWhooshSFX, 0.30)
+		case "l8_goat_whoosh_soft":
+			a.playOneShot(a.l8GoatWhooshSFX, 0.18)
+		case "l8_goat_graze":
+			a.playOneShot(a.l8GoatGrazeSFX, 0.36)
+		case "l8_goat_graze_soft":
+			a.playOneShot(a.l8GoatGrazeSFX, 0.22)
+		case "l8_fw_launch":
+			a.playOneShot(a.l8FWLaunchSFX, 0.22)
+		case "l8_fw_burst":
+			a.playOneShot(a.l8FWBurstBank[rand.Intn(len(a.l8FWBurstBank))], 0.38)
 		case "classic_bong":
 			a.playOneShot(a.classicBongSFX, 0.52)
 		case "goat_windup":
@@ -1698,4 +1759,118 @@ func buildClassicBongSFX() []byte {
 		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
 	}
 	return buf
+}
+
+// buildL8GoatWhooshSFX synthesizes a gentle 0.36s sweeping band-pass wind whoosh for Level 8 Goats.
+func buildL8GoatWhooshSFX() []byte {
+	const durSec = 0.36
+	n := int(float64(sampleRate) * durSec)
+	buf := make([]byte, n*4)
+	rng := rand.New(rand.NewSource(8811))
+	lp, prevLP := 0.0, 0.0
+	for i := 0; i < n; i++ {
+		u := float64(i) / float64(n-1)
+		env := 0.5 * (1.0 - math.Cos(2*math.Pi*u))
+		fc := 280.0 + 680.0*math.Sin(math.Pi*u)
+		alpha := math.Min(0.45, 2*math.Pi*fc/float64(sampleRate))
+		noise := rng.Float64()*2.0 - 1.0
+		lp += (noise - lp) * alpha
+		bp := lp - prevLP
+		prevLP = lp
+		s := math.Tanh(bp*3.2) * env * 0.55
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL8GoatGrazeSFX synthesizes a soft 0.28s muted thud + air-brush for Level 8 Goat hits.
+func buildL8GoatGrazeSFX() []byte {
+	const durSec = 0.28
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	rng := rand.New(rand.NewSource(8822))
+	phase, lp := 0.0, 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		atk := math.Min(1.0, t/0.012)
+		thudEnv := atk * math.Exp(-t*13.0)
+		freq := 44.0 + 66.0*math.Exp(-t*18.0)
+		phase += 2 * math.Pi * freq / float64(sampleRate)
+		thud := math.Sin(phase) * thudEnv * 0.72
+		noise := rng.Float64()*2.0 - 1.0
+		lp += (noise - lp) * 0.09
+		brush := lp * atk * math.Exp(-t*9.5) * 0.55
+		s := math.Tanh((thud+brush)*1.1) * 0.60
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL8FireworkLaunchSFX synthesizes a gentle 0.28s ascending whistle + soft fuse hiss.
+func buildL8FireworkLaunchSFX() []byte {
+	const durSec = 0.28
+	n := int(math.Round(float64(sampleRate) * durSec))
+	buf := make([]byte, n*4)
+	rng := rand.New(rand.NewSource(8833))
+	phase, prev := 0.0, 0.0
+	for i := 0; i < n; i++ {
+		u := float64(i) / float64(n-1)
+		env := math.Sin(math.Pi * u)
+		freq := 420.0 + 700.0*math.Pow(u, 1.3)
+		phase += 2 * math.Pi * freq / float64(sampleRate)
+		whistle := math.Sin(phase) * 0.24
+		noise := rng.Float64()*2.0 - 1.0
+		hp := noise - prev*0.86
+		prev = noise
+		s := (whistle + hp*0.20) * env * 0.62
+		v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+	}
+	return buf
+}
+
+// buildL8FireworkBurstBank synthesizes 3 warm distant festival firework booms with crackle tails.
+func buildL8FireworkBurstBank() [3][]byte {
+	var bank [3][]byte
+	baseFreqs := [3]float64{88.0, 96.0, 102.0}
+	const durSec = 0.74
+	n := int(float64(sampleRate) * durSec)
+	for b := 0; b < 3; b++ {
+		buf := make([]byte, n*4)
+		rng := rand.New(rand.NewSource(int64(8840 + b*17)))
+		var pops [14]int
+		for p := range pops {
+			pops[p] = int(float64(sampleRate) * (0.12 + rng.Float64()*0.58))
+		}
+		phase, lp, crackEnv := 0.0, 0.0, 0.0
+		for i := 0; i < n; i++ {
+			t := float64(i) / float64(sampleRate)
+			atk := math.Min(1.0, t/0.008)
+			boomEnv := atk * math.Exp(-t*5.4)
+			freq := 34.0 + (baseFreqs[b]-34.0)*math.Exp(-t*14.0)
+			phase += 2 * math.Pi * freq / float64(sampleRate)
+			boom := math.Sin(phase) * boomEnv * 0.68
+			noise := rng.Float64()*2.0 - 1.0
+			lp += (noise - lp) * 0.08
+			air := lp * atk * math.Exp(-t*4.2) * 0.55
+			for _, ps := range pops {
+				if ps == i {
+					crackEnv = 0.55 + rng.Float64()*0.35
+				}
+			}
+			crackEnv *= math.Exp(-1.0 / (0.011 * float64(sampleRate)))
+			crackle := (rng.Float64()*2.0 - 1.0) * crackEnv * 0.42
+			s := math.Tanh((boom+air+crackle)*1.15) * 0.72
+			v := int16(math.Max(-1, math.Min(1, s)) * 32767)
+			binary.LittleEndian.PutUint16(buf[i*4:], uint16(v))
+			binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(v))
+		}
+		bank[b] = buf
+	}
+	return bank
 }

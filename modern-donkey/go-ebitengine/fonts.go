@@ -32,24 +32,54 @@ func loadFaceSource(ttf []byte, fallback *text.GoTextFaceSource, name string) *t
 	return src
 }
 
+func loadEmbeddedFontSource(path string, fallback *text.GoTextFaceSource, name string) *text.GoTextFaceSource {
+	data, err := embeddedAssets.ReadFile(path)
+	if err != nil {
+		log.Printf("fonts: read %s failed: %v", name, err)
+		return fallback
+	}
+	return loadFaceSource(data, fallback, name)
+}
+
+func newVarFace(src *text.GoTextFaceSource, size float64, wght, soft, wonk float32) *text.GoTextFace {
+	f := &text.GoTextFace{Source: src, Size: size}
+	if wght > 0 {
+		f.SetVariation(text.MustParseTag("wght"), wght)
+	}
+	if soft > 0 {
+		f.SetVariation(text.MustParseTag("SOFT"), soft)
+	}
+	if wonk > 0 {
+		f.SetVariation(text.MustParseTag("WONK"), wonk)
+	}
+	return f
+}
+
 func loadFonts() *gameFonts {
 	regSrc, err := text.NewGoTextFaceSource(bytes.NewReader(goregular.TTF))
 	if err != nil {
 		log.Printf("fonts: load regular failed: %v", err)
 		return nil
 	}
-	boldSrc := loadFaceSource(gobold.TTF, regSrc, "bold")
-	italicSrc := loadFaceSource(gobolditalic.TTF, boldSrc, "bolditalic")
-	capsSrc := loadFaceSource(gosmallcaps.TTF, boldSrc, "smallcaps")
-	monoSrc := loadFaceSource(gomono.TTF, boldSrc, "mono")
+	boldFallback := loadFaceSource(gobold.TTF, regSrc, "bold")
+	italicFallback := loadFaceSource(gobolditalic.TTF, boldFallback, "bolditalic")
+	capsFallback := loadFaceSource(gosmallcaps.TTF, boldFallback, "smallcaps")
+	monoFallback := loadFaceSource(gomono.TTF, boldFallback, "mono")
+
+	frauncesSrc := loadEmbeddedFontSource("assets/fonts/Fraunces.ttf", boldFallback, "Fraunces")
+	frauncesItalicSrc := loadEmbeddedFontSource("assets/fonts/Fraunces-Italic.ttf", italicFallback, "Fraunces-Italic")
+	cinzelSrc := loadEmbeddedFontSource("assets/fonts/Cinzel.ttf", capsFallback, "Cinzel")
+	outfitSrc := loadEmbeddedFontSource("assets/fonts/Outfit.ttf", boldFallback, "Outfit")
+	jbMonoSrc := loadEmbeddedFontSource("assets/fonts/JetBrainsMono.ttf", monoFallback, "JetBrainsMono")
+
 	return &gameFonts{
-		hudLabel:   &text.GoTextFace{Source: boldSrc, Size: 11},
-		hudValue:   &text.GoTextFace{Source: boldSrc, Size: 23},
-		label:      &text.GoTextFace{Source: boldSrc, Size: 16},
-		title:      &text.GoTextFace{Source: boldSrc, Size: 48},
-		subtitle:   &text.GoTextFace{Source: regSrc, Size: 24},
-		signItalic: &text.GoTextFace{Source: italicSrc, Size: 17},
-		signCaps:   &text.GoTextFace{Source: capsSrc, Size: 16},
-		signMono:   &text.GoTextFace{Source: monoSrc, Size: 14},
+		hudLabel:   newVarFace(outfitSrc, 11.5, 700, 0, 0),
+		hudValue:   newVarFace(outfitSrc, 23, 800, 0, 0),
+		label:      newVarFace(outfitSrc, 15.5, 700, 0, 0),
+		title:      newVarFace(frauncesSrc, 48, 800, 60, 1),
+		subtitle:   newVarFace(frauncesSrc, 24, 700, 50, 1),
+		signItalic: newVarFace(frauncesItalicSrc, 18, 700, 60, 0),
+		signCaps:   newVarFace(cinzelSrc, 16, 700, 0, 0),
+		signMono:   newVarFace(jbMonoSrc, 14, 700, 0, 0),
 	}
 }

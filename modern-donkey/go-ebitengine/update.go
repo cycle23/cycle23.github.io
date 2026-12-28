@@ -17,30 +17,36 @@ func (g *game) Update() error {
 	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
 	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		g.sound.toggleMute()
+		g.syncL8PlayerVolume()
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyMinus) {
 		g.sound.adjustVolume(-0.10)
+		g.syncL8PlayerVolume()
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEqual) {
 		g.sound.adjustVolume(0.10)
+		g.syncL8PlayerVolume()
 	}
 	if g.controls().isMobile() {
 		switch mobileVolumeButtonHit() {
 		case "down":
 			g.sound.adjustVolume(-0.10)
+			g.syncL8PlayerVolume()
 			return nil
 		case "mute":
 			g.sound.toggleMute()
+			g.syncL8PlayerVolume()
 			return nil
 		case "up":
 			g.sound.adjustVolume(0.10)
+			g.syncL8PlayerVolume()
 			return nil
 		}
 	}
 	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
 		if g.isFinalLevel() {
-			g.phase = phaseGameOver
-			g.sound.stopMusic()
+			g.commitRoundToRun()
+			g.enterLevel8()
 			return nil
 		}
 		g.level++
@@ -79,6 +85,9 @@ func (g *game) Update() error {
 		return nil
 	}
 
+	if g.phase != phaseTitle && g.titleMusicActive {
+		g.stopTitleMusic()
+	}
 	if g.isFinalLevel() && g.classicFlip {
 		if g.sound != nil && g.sound.quartet != nil {
 			g.sound.quartet.tick()
@@ -103,11 +112,20 @@ func (g *game) Update() error {
 	if g.roosterFlashTicks > 0 {
 		g.roosterFlashTicks--
 	}
+	if g.celebrateTicks > 0 {
+		g.celebrateTicks--
+	}
+
+	if g.phase == phaseComposer {
+		g.updateLevel8()
+		return nil
+	}
 
 	if g.phase == phaseFinale || g.phase == phaseGoatPile || g.phase == phaseAchievements || g.phase == phaseTrophy || g.phase == phaseDonkeyOutro {
 		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 			g.sound.stopAllVO()
 			g.sound.stopMusic()
+			g.stopL8Audio()
 			if g.phase == phaseDonkeyOutro {
 				g.phase = phaseTitle
 			} else {
@@ -143,12 +161,13 @@ func (g *game) Update() error {
 	if g.phase == phaseTitle || g.phase == phaseGameOver {
 		g.groundOffset += ambientSpeed * stepSec
 		if isAnyTapOrStartPressed(jumpPressed) {
+			g.stopTitleMusic()
 			g.resetRound(true)
 			g.syncClassicMode()
 			g.assets.setLevelTheme(g.level)
 			g.sound.setMusicForLevel(g.level)
 			g.phase = phaseIntro
-			g.phaseTimer = introTicks
+			g.phaseTimer = l1IntroDurTicks
 			g.events = append(g.events, "intro")
 			if g.isFinalLevel() && g.phase == phasePlaying {
 		for _, ev := range g.events {
@@ -159,6 +178,10 @@ func (g *game) Update() error {
 	}
 	g.sound.playEvents(g.events, g.level)
 			g.sound.playMusic()
+			return nil
+		}
+		if g.phase == phaseTitle {
+			g.updateTitleMusic()
 		}
 		return nil
 	}
@@ -167,6 +190,23 @@ func (g *game) Update() error {
 		g.frames++
 		g.groundOffset += ambientSpeed * stepSec
 		g.phaseTimer--
+		if g.level == 1 {
+			elapsed := l1IntroDurTicks - g.phaseTimer - 1
+			switch elapsed {
+			case 320, 360:
+				g.events = append(g.events, "l8_beep_low")
+			case 400:
+				g.events = append(g.events, "l8_beep_hi")
+			}
+			if len(g.events) > 0 && g.sound != nil {
+				g.sound.playEvents(g.events, g.level)
+			}
+			if g.phaseTimer <= 0 || (elapsed >= 18 && isAnyTapOrStartPressed(jumpPressed)) {
+				g.phase = phasePlaying
+			}
+			g.sound.tick()
+			return nil
+		}
 		if g.phaseTimer <= 0 || isAnyTapOrStartPressed(jumpPressed) {
 			g.phase = phasePlaying
 		}
@@ -291,8 +331,8 @@ func (g *game) updateLevelTally(advancePressed bool) {
 			g.applyGoatBonus()
 		}
 		if g.isFinalLevel() {
-			// Cleared the final level: the run is won.
-			g.enterFinale(true)
+			// Cleared Level 7: enter Level 8 Music Sheet World composer!
+			g.enterLevel8()
 			return
 		}
 		g.level++
@@ -393,6 +433,12 @@ func (g *game) updatePlaying() {
 	}
 	if g.classicMinTicks > 0 {
 		g.classicMinTicks--
+	}
+	if g.l7HintTicks > 0 {
+		g.l7HintTicks--
+	}
+	if g.classicFlip {
+		g.l7HintTicks = 0
 	}
 	if g.frames%60 == 30 || (g.isFinalLevel() && g.classicFlip && g.frames%20 == 10) {
 		g.rollExtraSpawns()
@@ -778,6 +824,7 @@ func (g *game) updateCoin() {
 		g.coin.vx = 0
 		g.coin.vy = roosterRiseVY
 		g.roosterFlashTicks = 24
+		g.triggerCelebrate(38)
 		streak := g.factor + 1
 		g.points += streak
 		g.factor = g.points
@@ -791,6 +838,7 @@ func (g *game) updateCoin() {
 		g.enableNextGoldenSticker()
 		g.events = append(g.events, "coin")
 		if g.isFinalLevel() {
+			g.triggerCelebrate(54)
 			if !g.classicFlip {
 				g.classicFlip = true
 				g.classicMinTicks = 180 + rand.Intn(301) // 3s-8s minimum in classic mode

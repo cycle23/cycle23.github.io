@@ -615,14 +615,18 @@ func TestRunFinaleAndTrophyRoom(t *testing.T) {
 		t.Fatalf("run totals should persist across levels and reset the commit flag")
 	}
 
-	// Winning the final level opens the finale.
+	// Winning Level 7 enters Level 8 Music Sheet World composer; finishing Level 8 opens the winning finale.
 	g.level = 7
 	g.phase = phaseLevelTally
 	g.tallyRow = 5
 	g.tallyTicks = 20
 	g.updateLevelTally(true)
+	if g.phase != phaseComposer {
+		t.Fatalf("expected phaseComposer after Level 7 tally, got phase=%v", g.phase)
+	}
+	g.finishLevel8()
 	if g.phase != phaseFinale || !g.finaleWon {
-		t.Fatalf("expected winning finale after final level, got phase=%v won=%v", g.phase, g.finaleWon)
+		t.Fatalf("expected winning finale after Level 8, got phase=%v won=%v", g.phase, g.finaleWon)
 	}
 	if g.finaleTotal() != 2+1+3+1+1 {
 		t.Fatalf("expected 8 finale items, got %d", g.finaleTotal())
@@ -1152,5 +1156,67 @@ func TestDoubleJumpAndLevelSpeedScaling(t *testing.T) {
 	hiJump := pitchShiftPCM(rawJump, 1.28)
 	if len(hiJump) == 0 || len(hiJump) >= len(rawJump) {
 		t.Fatalf("expected shorter higher-pitched PCM, got len=%d (orig %d)", len(hiJump), len(rawJump))
+	}
+}
+
+func TestTongueWaggleOnlyOnCelebrateL1IntroAndL7Hint(t *testing.T) {
+	// 1. L1-L7 pickPinkieFrame: jumping alone stays on dashFrame; celebrateTicks selects jumpFrame.
+	g := newPlayingGame()
+	g.assets = loadAssets()
+	g.groundOffset = 0
+	g.pinkie.y = -80
+	g.celebrateTicks = 0
+	g.frames = 4 // jumpFrame(frames*2) => index 1 (Min.X=106); dashFrame(0) => index 0 (Min.X=0)
+	if f := g.pickPinkieFrame(); f == nil || f.Bounds().Min.X != 0 {
+		t.Fatalf("expected L1 jumping with celebrateTicks=0 to use dashFrame(0), got %v", f.Bounds())
+	}
+	g.celebrateTicks = 24
+	if f := g.pickPinkieFrame(); f == nil || f.Bounds().Min.X != dashFrameW {
+		t.Fatalf("expected L1 celebrateTicks>0 to use jumpFrame(1), got %v", f.Bounds())
+	}
+
+	// 2. Level 1 spotlight intro runs l1IntroDurTicks (440), emits beeps at [320 360 400], enters phasePlaying.
+	g = newGame()
+	g.level = 1
+	g.phase = phaseIntro
+	g.phaseTimer = l1IntroDurTicks
+	var beepTicks []int
+	var beepNames []string
+	for f := 0; f < l1IntroDurTicks; f++ {
+		if err := g.Update(); err != nil {
+			t.Fatalf("Update failed at frame %d: %v", f, err)
+		}
+		for _, ev := range g.events {
+			if ev == "l8_beep_low" || ev == "l8_beep_hi" {
+				beepTicks = append(beepTicks, f)
+				beepNames = append(beepNames, ev)
+			}
+		}
+	}
+	if g.phase != phasePlaying {
+		t.Fatalf("expected phasePlaying after l1IntroDurTicks, got %v", g.phase)
+	}
+	if len(beepNames) != 3 || beepNames[0] != "l8_beep_low" || beepNames[1] != "l8_beep_low" || beepNames[2] != "l8_beep_hi" {
+		t.Fatalf("expected [l8_beep_low l8_beep_low l8_beep_hi], got %v", beepNames)
+	}
+	if beepTicks[0] != 320 || beepTicks[1] != 360 || beepTicks[2] != 400 {
+		t.Fatalf("expected beep ticks [320 360 400], got %v", beepTicks)
+	}
+
+	// 3. Level 7 sets l7HintTicks=300, decrements in updatePlaying, clears on classicFlip.
+	g = newPlayingGame()
+	g.level = 7
+	g.resetRound(false)
+	if g.l7HintTicks != 300 {
+		t.Fatalf("expected l7HintTicks=300 on L7 start, got %d", g.l7HintTicks)
+	}
+	g.updatePlaying()
+	if g.l7HintTicks != 299 {
+		t.Fatalf("expected l7HintTicks to decrement to 299, got %d", g.l7HintTicks)
+	}
+	g.classicFlip = true
+	g.updatePlaying()
+	if g.l7HintTicks != 0 {
+		t.Fatalf("expected l7HintTicks=0 after classicFlip, got %d", g.l7HintTicks)
 	}
 }

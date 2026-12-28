@@ -1,0 +1,374 @@
+package main
+
+import (
+	"image/color"
+	"math"
+	"math/rand"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+	"modern-donkey/chamber"
+)
+
+// straightRGBA converts straight (non-premultiplied) r, g, b, a into Go's premultiplied color.RGBA
+// so Ebitengine vector draws blend cleanly without additive white-out glare.
+func straightRGBA(r, g, b, a uint8) color.RGBA {
+	af := uint32(a)
+	return color.RGBA{
+		R: uint8((uint32(r)*af + 127) / 255),
+		G: uint8((uint32(g)*af + 127) / 255),
+		B: uint8((uint32(b)*af + 127) / 255),
+		A: a,
+	}
+}
+
+func withAlpha(c color.RGBA, a uint8) color.RGBA {
+	return straightRGBA(c.R, c.G, c.B, a)
+}
+
+var (
+	uiBrushedGrain   *ebiten.Image
+	uiParchmentGrain *ebiten.Image
+)
+
+func ensureUITextures() {
+	if uiBrushedGrain != nil && uiParchmentGrain != nil {
+		return
+	}
+	rng := rand.New(rand.NewSource(4219))
+	const sz = 64
+
+	// Subtle horizontal brushed-metal / carved-wood micro-grain (premultiplied).
+	bPix := make([]byte, sz*sz*4)
+	for y := 0; y < sz; y++ {
+		streak := rng.Intn(22)
+		isDark := rng.Intn(2) == 0
+		for x := 0; x < sz; x++ {
+			jitter := rng.Intn(10) - 4
+			v := streak + jitter
+			if v < 0 {
+				v = 0
+			} else if v > 28 {
+				v = 28
+			}
+			a := uint8(v)
+			idx := (y*sz + x) * 4
+			if isDark {
+				bPix[idx+0], bPix[idx+1], bPix[idx+2], bPix[idx+3] = 0, 0, 0, a
+			} else {
+				c := straightRGBA(255, 246, 224, a)
+				bPix[idx+0], bPix[idx+1], bPix[idx+2], bPix[idx+3] = c.R, c.G, c.B, c.A
+			}
+		}
+	}
+	uiBrushedGrain = ebiten.NewImage(sz, sz)
+	uiBrushedGrain.WritePixels(bPix)
+
+	// Warm linen parchment speckle grain (premultiplied).
+	pPix := make([]byte, sz*sz*4)
+	for y := 0; y < sz; y++ {
+		for x := 0; x < sz; x++ {
+			a := uint8(rng.Intn(24))
+			idx := (y*sz + x) * 4
+			if rng.Intn(2) == 0 {
+				c := straightRGBA(120, 96, 68, a)
+				pPix[idx+0], pPix[idx+1], pPix[idx+2], pPix[idx+3] = c.R, c.G, c.B, c.A
+			} else {
+				c := straightRGBA(255, 250, 236, a)
+				pPix[idx+0], pPix[idx+1], pPix[idx+2], pPix[idx+3] = c.R, c.G, c.B, c.A
+			}
+		}
+	}
+	uiParchmentGrain = ebiten.NewImage(sz, sz)
+	uiParchmentGrain.WritePixels(pPix)
+}
+
+func drawGrainOverlay(screen, tex *ebiten.Image, x, y, w, h, alpha float32) {
+	if tex == nil || w <= 1 || h <= 1 || alpha <= 0.01 {
+		return
+	}
+	tb := tex.Bounds()
+	op := &ebiten.DrawImageOptions{}
+	op.Filter = ebiten.FilterLinear
+	op.GeoM.Scale(float64(w)/float64(tb.Dx()), float64(h)/float64(tb.Dy()))
+	op.GeoM.Translate(float64(x), float64(y))
+	op.ColorScale.ScaleAlpha(alpha)
+	screen.DrawImage(tex, op)
+}
+
+// drawRoundedPill renders a sculpted 3D beveled plaque with brushed grain, specular rim, and shadowed type.
+func drawRoundedPill(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, cy float64, w, h float32, bg, border color.RGBA, fg color.Color) {
+	ensureUITextures()
+	r := h / 2
+	x0, y0 := float32(cx)-w/2, float32(cy)-h/2
+	// 1. Soft premultiplied cast shadow
+	fillEllipse(screen, float32(cx), float32(cy)+3.5, w/2+2, h/2+1.5, straightRGBA(12, 8, 6, 95))
+	// 2. Sculpted lower bevel lip + metallic border capsule
+	lip := straightRGBA(border.R/2, border.G/2, border.B/2, border.A)
+	vector.DrawFilledCircle(screen, x0+r, y0+r+1.5, r, lip, true)
+	vector.DrawFilledCircle(screen, x0+w-r, y0+r+1.5, r, lip, true)
+	vector.DrawFilledRect(screen, x0+r, y0+1.5, w-2*r, h, lip, false)
+
+	bd := withAlpha(border, border.A)
+	vector.DrawFilledCircle(screen, x0+r, y0+r, r, bd, true)
+	vector.DrawFilledCircle(screen, x0+w-r, y0+r, r, bd, true)
+	vector.DrawFilledRect(screen, x0+r, y0, w-2*r, h, bd, false)
+	// Crisp top specular highlight edge
+	vector.StrokeLine(screen, x0+r, y0+1.0, x0+w-r, y0+1.0, 1.2, straightRGBA(255, 248, 224, 110), true)
+
+	// 3. Inner curved 3D body
+	ir := r - 2
+	innerBg := withAlpha(bg, bg.A)
+	vector.DrawFilledCircle(screen, x0+r, y0+r, ir, innerBg, true)
+	vector.DrawFilledCircle(screen, x0+w-r, y0+r, ir, innerBg, true)
+	vector.DrawFilledRect(screen, x0+r, y0+2, w-2*r, h-4, innerBg, false)
+
+	// Subtle brushed texture + upper sheen band + lower trough shade (kept inside capsule straight edges to avoid shoulder seams)
+	if w > 2*r+4 && h > 10 {
+		drawGrainOverlay(screen, uiBrushedGrain, x0+r, y0+2, w-2*r, h-4, 0.20)
+		vector.DrawFilledRect(screen, x0+r, y0+2.5, w-2*r, (h-4)*0.40, straightRGBA(255, 250, 234, 22), false)
+		vector.DrawFilledRect(screen, x0+r, y0+h-5.0, w-2*r, 2.5, straightRGBA(8, 6, 10, 44), false)
+	}
+	if face != nil && msg != "" {
+		drawShadowedText(screen, face, msg, cx, cy, fg)
+	}
+}
+
+type l8NoteStyle struct {
+	x, y, tailW float64
+	r           float32
+	clr         color.RGBA
+	alpha       float64
+	isHollow    bool
+	isFlagged   bool
+	isPlayerMel bool
+	isThorn     bool
+	tilt        float64
+	stretch     float64
+	echoTrails  int
+	flash       int
+	t           float64
+}
+
+func drawScoreNote(screen *ebiten.Image, ns l8NoteStyle) {
+	if ns.alpha <= 0.02 {
+		return
+	}
+	if ns.isThorn {
+		drawGoatThorn(screen, ns.x, ns.y, ns.t)
+		return
+	}
+	fx, fy := float32(ns.x), float32(ns.y)
+	stretch := ns.stretch
+	if stretch <= 0 {
+		stretch = 1.0
+	}
+	tailW := ns.tailW * stretch
+	r := ns.r
+	if r <= 0 {
+		r = 9.5
+	}
+	sc := func(c color.RGBA, a float64) color.RGBA {
+		al := math.Max(0, math.Min(255, float64(c.A)*a*ns.alpha))
+		return straightRGBA(c.R, c.G, c.B, uint8(al))
+	}
+
+	// Optional silver-blue trailing ghost noteheads for Velvet Echo
+	for e := 1; e <= ns.echoTrails; e++ {
+		ex := fx - float32(e*22)
+		ea := 0.30 / float64(e)
+		fillEllipse(screen, ex, fy+float32(e)*2, r*0.92, r*0.72, sc(color.RGBA{132, 174, 232, 220}, ea))
+	}
+
+	// Delicate expanding soundwave ring when note crosses Donkey's playhead
+	if ns.flash > 0 {
+		prog := float32(16-ns.flash) / 16.0
+		wr := r + 5 + prog*30
+		wa := float64(1.0-prog) * 0.58
+		vector.StrokeCircle(screen, fx, fy, wr, 2.0, sc(color.RGBA{238, 212, 152, 255}, wa), true)
+	}
+
+	// Tapered brushstroke sustain ribbon
+	if tailW > 14 {
+		segs := 7
+		for i := 0; i < segs; i++ {
+			t0 := float64(i) / float64(segs)
+			t1 := float64(i+1) / float64(segs)
+			sx0 := fx + float32(tailW*t0)
+			sx1 := fx + float32(tailW*t1)
+			sw := r*float32(0.95*(1.0-t0*0.78)) + 1.1
+			w0 := float32(math.Sin(t0*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
+			w1 := float32(math.Sin(t1*math.Pi*1.5) * (2.2 + math.Abs(ns.tilt)*10))
+			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw+1.8, sc(color.RGBA{236, 218, 174, 48}, 1.0-t0*0.65), true)
+			vector.StrokeLine(screen, sx0, fy+w0, sx1, fy+w1, sw, sc(ns.clr, 0.62-t0*0.40), true)
+		}
+	}
+
+	// Soft halo (luminous teal-gold for Songbird player counter-melody, subtle ivory for score)
+	haloClr := color.RGBA{236, 218, 174, 52}
+	if ns.isPlayerMel {
+		haloClr = color.RGBA{88, 206, 194, 86}
+	}
+	fillEllipse(screen, fx, fy, r+5, r*0.80+4, sc(haloClr, 1.0))
+
+	// Musical stem & curved 8th-note flag (tilts crookedly under Goat discord / detune!)
+	if !ns.isHollow {
+		stemH := float32(30)
+		bx := fx + r*0.76
+		by := fy - 2
+		tx := bx + float32(math.Sin(ns.tilt))*stemH
+		ty := by - float32(math.Cos(ns.tilt))*stemH
+		vector.StrokeLine(screen, bx, by, tx, ty, 2.2, sc(color.RGBA{42, 30, 22, 220}, 1.0), true)
+		if ns.isFlagged {
+			vector.StrokeLine(screen, tx, ty, tx+11, ty+9, 2.2, sc(ns.clr, 1.0), true)
+			vector.StrokeLine(screen, tx+11, ty+9, tx+7, ty+17, 1.7, sc(ns.clr, 0.85), true)
+		}
+	}
+
+	// Tilted storybook oval notehead with crisp specular glint
+	fillEllipse(screen, fx, fy, r+1.6, r*0.76+1.6, sc(color.RGBA{34, 24, 18, 225}, 1.0))
+	fillEllipse(screen, fx, fy, r, r*0.76, sc(ns.clr, 1.0))
+	if ns.isHollow {
+		fillEllipse(screen, fx, fy, r*0.50, r*0.38, sc(color.RGBA{248, 238, 214, 235}, 1.0))
+	} else {
+		fillEllipse(screen, fx-r*0.26, fy-r*0.22, r*0.28, r*0.17, sc(color.RGBA{255, 248, 232, 165}, 1.0))
+	}
+}
+
+func drawGoatThorn(screen *ebiten.Image, x, y, t float64) {
+	fx, fy := float32(x), float32(y)
+	pulse := float32(0.92 + 0.12*math.Sin(t*8.5))
+	vector.DrawFilledCircle(screen, fx, fy, 24*pulse, straightRGBA(218, 48, 36, 72), true)
+	// Jagged crimson-gold star spikes
+	for i := 0; i < 6; i++ {
+		ang := t*1.1 + float64(i)*math.Pi/3
+		tipX := fx + float32(math.Cos(ang))*22*pulse
+		tipY := fy + float32(math.Sin(ang))*22*pulse
+		vector.StrokeLine(screen, fx, fy, tipX, tipY, 3.2, straightRGBA(186, 36, 32, 245), true)
+		vector.StrokeLine(screen, fx, fy, tipX, tipY, 1.4, straightRGBA(255, 226, 72, 230), true)
+	}
+	vector.DrawFilledCircle(screen, fx, fy, 11, straightRGBA(46, 18, 20, 245), true)
+	vector.StrokeLine(screen, fx-5, fy-5, fx+5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), true)
+	vector.StrokeLine(screen, fx+5, fy-5, fx-5, fy+5, 2.2, straightRGBA(255, 228, 84, 255), true)
+}
+
+func drawFermataSymbol(screen *ebiten.Image, cx, cy float64, clr color.RGBA) {
+	fx, fy := float32(cx), float32(cy)
+	c := withAlpha(clr, clr.A)
+	for i := 0; i < 12; i++ {
+		a0 := math.Pi + float64(i)/12.0*math.Pi
+		a1 := math.Pi + float64(i+1)/12.0*math.Pi
+		vector.StrokeLine(screen,
+			fx+float32(math.Cos(a0))*18, fy+float32(math.Sin(a0))*14,
+			fx+float32(math.Cos(a1))*18, fy+float32(math.Sin(a1))*14,
+			3.0, c, true)
+	}
+	vector.DrawFilledCircle(screen, fx, fy-4, 3.5, c, true)
+}
+
+// drawInstrumentMedallion renders a 3D cast-brass cameo medallion with bevel highlights & linen grain.
+func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label string, info chamber.InstrumentInfo, icon *ebiten.Image, cx, cy float64, spotlight bool, pulse float64, badge string, dimmed bool) {
+	ensureUITextures()
+	fx, fy := float32(cx), float32(cy)
+	r := float32(36)
+	if pulse > 0.02 {
+		vector.DrawFilledCircle(screen, fx, fy, r+float32(5+pulse*11), straightRGBA(246, 210, 108, uint8(pulse*78)), true)
+	}
+	if spotlight {
+		// Soft premultiplied golden spotlight cone (zero white-out glare)
+		var p vector.Path
+		p.MoveTo(fx-r*0.9, fy-r*0.4)
+		p.LineTo(fx+r*0.9, fy-r*0.4)
+		p.LineTo(fx+r*1.55, fy-124)
+		p.LineTo(fx-r*1.55, fy-124)
+		p.Close()
+		fillPath(screen, &p, straightRGBA(246, 210, 108, 34))
+		vector.DrawFilledCircle(screen, fx, fy, r+7, straightRGBA(246, 210, 108, 72), true)
+	}
+	// 3D cast ground shadow
+	fillEllipse(screen, fx, fy+6, r+3, r-1, straightRGBA(14, 10, 8, 128))
+	// Dark bronze lower base + mid antique brass bezel
+	rim := color.RGBA{196, 156, 76, 255}
+	if dimmed {
+		rim = color.RGBA{92, 82, 74, 255}
+	} else if spotlight {
+		rim = color.RGBA{248, 212, 104, 255}
+	}
+	vector.DrawFilledCircle(screen, fx, fy+2.5, r+4.2, straightRGBA(36, 24, 14, 250), true)
+	vector.DrawFilledCircle(screen, fx, fy, r+4.0, straightRGBA(52, 36, 20, 255), true)
+	vector.DrawFilledCircle(screen, fx, fy, r+2.0, rim, true)
+
+	// Sculpted top-left brass specular arc & bottom-right bevel shadow arc
+	for i := 0; i < 10; i++ {
+		a0 := math.Pi*0.85 + float64(i)*math.Pi*0.09
+		a1 := a0 + math.Pi*0.095
+		vector.StrokeLine(screen,
+			fx+float32(math.Cos(a0))*(r+1.0), fy+float32(math.Sin(a0))*(r+1.0),
+			fx+float32(math.Cos(a1))*(r+1.0), fy+float32(math.Sin(a1))*(r+1.0),
+			2.0, straightRGBA(255, 246, 206, 155), true)
+		b0 := -math.Pi*0.15 + float64(i)*math.Pi*0.09
+		b1 := b0 + math.Pi*0.095
+		vector.StrokeLine(screen,
+			fx+float32(math.Cos(b0))*(r+1.2), fy+float32(math.Sin(b0))*(r+1.2),
+			fx+float32(math.Cos(b1))*(r+1.2), fy+float32(math.Sin(b1))*(r+1.2),
+			2.0, straightRGBA(28, 18, 10, 145), true)
+	}
+
+	// Recessed inner bezel & warm linen parchment dome
+	vector.DrawFilledCircle(screen, fx, fy, r-1.5, straightRGBA(72, 54, 34, 245), true)
+	faceBg := color.RGBA{244, 232, 206, 255}
+	if dimmed {
+		faceBg = color.RGBA{142, 134, 122, 255}
+	}
+	vector.DrawFilledCircle(screen, fx, fy, r-3.2, faceBg, true)
+	drawGrainOverlay(screen, uiParchmentGrain, fx-r+4, fy-r+4, (r-4)*2, (r-4)*2, 0.34)
+
+	if icon != nil {
+		drawScaledSprite(screen, icon, cx, cy-2, 56)
+	} else {
+		ic := info.Color
+		switch info.ID {
+		case chamber.InstViolin, chamber.InstViola:
+			fillEllipse(screen, fx, fy+4, 8, 10, ic)
+			fillEllipse(screen, fx, fy-5, 6, 7, ic)
+			vector.StrokeLine(screen, fx, fy-11, fx, fy-19, 2.4, color.RGBA{58, 38, 24, 255}, true)
+		case chamber.InstCello, chamber.InstContrabass:
+			fillEllipse(screen, fx, fy+6, 11, 12, ic)
+			fillEllipse(screen, fx, fy-5, 7.5, 7.5, ic)
+			vector.StrokeLine(screen, fx, fy-12, fx, fy-20, 2.8, color.RGBA{52, 34, 20, 255}, true)
+			vector.StrokeLine(screen, fx, fy+16, fx, fy+21, 1.8, color.RGBA{90, 90, 90, 255}, true)
+		case chamber.InstTimpani:
+			fillEllipse(screen, fx, fy+5, 15, 11, ic)
+			fillEllipse(screen, fx, fy-2, 15, 5.5, color.RGBA{242, 226, 188, 255})
+			vector.StrokeLine(screen, fx-11, fy-15, fx-2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, true)
+			vector.StrokeLine(screen, fx+11, fy-15, fx+2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, true)
+		}
+	}
+
+	// Delicate upper glass lens sheen crescent over cameo
+	fillEllipse(screen, fx-6, fy-r*0.42, r*0.52, r*0.24, straightRGBA(255, 252, 242, 38))
+
+	if dimmed {
+		vector.DrawFilledCircle(screen, fx, fy, r-2, straightRGBA(20, 16, 14, 130), true)
+	}
+	if spotlight && face != nil {
+		if badge == "" {
+			badge = "LEAD"
+		}
+		drawRoundedPill(screen, face, badge, cx, cy-float64(r)-10, 68, 20, color.RGBA{62, 42, 18, 242}, rim, roosterYellow)
+	}
+	if face != nil {
+		pillBg := color.RGBA{38, 28, 20, 232}
+		fg := color.Color(color.RGBA{248, 236, 204, 255})
+		if dimmed {
+			pillBg = color.RGBA{30, 26, 24, 205}
+			fg = straightRGBA(170, 160, 148, 215)
+		} else if spotlight {
+			pillBg = color.RGBA{62, 42, 22, 246}
+			fg = roosterYellow
+		}
+		drawRoundedPill(screen, face, strings.ToUpper(label), cx, cy+float64(r)+7, 122, 22, pillBg, rim, fg)
+	}
+}

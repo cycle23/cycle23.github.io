@@ -15,7 +15,7 @@ func main() {
 	}
 	ebiten.SetWindowSize(int(float64(worldW)/scale), int(float64(worldH)/scale))
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	ebiten.SetWindowTitle("Refactor Donkey (Go + Ebitengine)")
+	ebiten.SetWindowTitle("Donkey Get Goat Got")
 
 	g := newGame()
 	g.highScore = loadHighScore()

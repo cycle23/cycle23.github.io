@@ -88,7 +88,7 @@ func achievementsPath() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "refactor-donkey-go", "achievements_pr22.txt")
+	return filepath.Join(dir, "donkey-get-goat-got", "achievements.txt")
 }
 
 func loadAchievementsDesktop() map[string]string {

@@ -48,7 +48,7 @@
 </head>
 <body>
   <div id="loading">
-    <div id="status">Loading Refactor Donkey...</div>
+    <div id="status">Loading Donkey Get Goat Got...</div>
     <div class="bar-wrap"><div id="bar" class="bar"></div></div>
   </div>
   <script src="wasm_exec.js"></script>
@@ -59,9 +59,9 @@
       const loadingEl = document.getElementById("loading");
       const go = new Go();
 
-      const resp = await fetch("refactor-donkey.wasm");
+      const resp = await fetch("donkey-get-goat-got.wasm");
       if (!resp.ok) {
-        statusEl.textContent = "Failed to load refactor-donkey.wasm (" + resp.status + ")";
+        statusEl.textContent = "Failed to load donkey-get-goat-got.wasm (" + resp.status + ")";
         return;
       }
 
@@ -77,7 +77,7 @@
         if (total > 0) {
           const pct = Math.min(100, Math.round((loaded / total) * 100));
           barEl.style.width = pct + "%";
-          statusEl.textContent = `Loading Refactor Donkey... ${pct}%`;
+          statusEl.textContent = `Loading Donkey Get Goat Got... ${pct}%`;
         }
       }
 

@@ -76,6 +76,7 @@ func (s *quartetStream) Read(p []byte) (int, error) {
 }
 
 type quartetEngine struct {
+	sf       *meltysynth.SoundFont
 	player   *audio.Player
 	stream   *quartetStream
 	lastMidi [5]int32
@@ -131,7 +132,8 @@ func newQuartetEngine(ctx *audio.Context) *quartetEngine {
 		return nil
 	}
 	p.SetBufferSize(140 * time.Millisecond)
-	return &quartetEngine{player: p, stream: sr}
+	p.SetVolume(0.62)
+	return &quartetEngine{sf: sf, player: p, stream: sr}
 }
 
 func (q *quartetEngine) tick() {

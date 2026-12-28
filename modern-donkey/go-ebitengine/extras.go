@@ -453,6 +453,7 @@ func (g *game) updateExtras() {
 			g.roundRoosterPts += earned
 			g.roundRoosterCount++
 			g.enableNextGoldenSticker()
+			g.triggerCelebrate(34)
 			g.events = append(g.events, "coin")
 			if g.score > g.highScore {
 				g.highScore = g.score

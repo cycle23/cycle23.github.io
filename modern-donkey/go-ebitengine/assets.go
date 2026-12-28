@@ -8,9 +8,10 @@ import (
 	"log"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"modern-donkey/chamber"
 )
 
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
+//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/props/*.png assets/fonts/*.ttf assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
 var embeddedAssets embed.FS
 
 // levelLayerFileID maps logical level index (0..6, with Original as final Level 7)
@@ -76,6 +77,45 @@ type gameAssets struct {
 	pinkieJump       *ebiten.Image
 	pinkieOops       *ebiten.Image
 	scoreboard       *ebiten.Image
+	l8Sky            *ebiten.Image
+	l8Far            *ebiten.Image
+	l8Mid            *ebiten.Image
+	l8Ground         *ebiten.Image
+	l8Lantern        *ebiten.Image
+	l8Bird           *ebiten.Image
+	l8Orb            *ebiten.Image
+	l8InstIcons      [chamber.NumInstruments]*ebiten.Image
+	l8Props          map[string]*ebiten.Image
+}
+
+func (a *gameAssets) loadLevel8Art() {
+	if a == nil || a.l8Sky != nil {
+		return
+	}
+	a.l8Sky = loadEmbeddedPNG("assets/layers/l8_sky.png")
+	a.l8Far = loadEmbeddedPNG("assets/layers/l8_far.png")
+	a.l8Mid = loadEmbeddedPNG("assets/layers/l8_mid.png")
+	a.l8Ground = loadEmbeddedPNG("assets/layers/l8_ground.png")
+	a.l8Lantern = loadEmbeddedPNG("assets/props/l8_lantern.png")
+	a.l8Bird = loadEmbeddedPNG("assets/props/l8_bird.png")
+	a.l8Orb = loadEmbeddedPNG("assets/props/l8_orb.png")
+	a.l8InstIcons[chamber.InstViolin] = loadEmbeddedPNG("assets/props/l8_inst_violin.png")
+	a.l8InstIcons[chamber.InstHarp] = loadEmbeddedPNG("assets/props/l8_inst_harp.png")
+	a.l8InstIcons[chamber.InstCello] = loadEmbeddedPNG("assets/props/l8_inst_cello.png")
+	a.l8InstIcons[chamber.InstContrabass] = loadEmbeddedPNG("assets/props/l8_inst_contrabass.png")
+	a.l8InstIcons[chamber.InstPiano] = loadEmbeddedPNG("assets/props/l8_inst_piano.png")
+	a.l8InstIcons[chamber.InstTimpani] = loadEmbeddedPNG("assets/props/l8_inst_timpani.png")
+	a.l8Props = make(map[string]*ebiten.Image, 22)
+	for _, key := range []string{
+		"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11",
+		"l5_fg_21", "l7_fg_03", "l5_fg_13", "l2_fg_12", "l4_fg_17", "l1_fg_01",
+		"l2_fiddle_girl", "l6_fiddler", "l7_fg_01", "l1_fg_12", "pianist", "l2_fg_16", "l4_fg_19",
+		"l2_fg_11", "l2_fg_18", "l4_fg_22",
+	} {
+		if img := loadEmbeddedPNG(fmt.Sprintf("assets/props/%s.png", key)); img != nil {
+			a.l8Props[key] = img
+		}
+	}
 }
 
 func (a *gameAssets) levelLayers(lv int) *levelLayerSet {

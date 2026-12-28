@@ -4,6 +4,8 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/audio"
+	"modern-donkey/chamber"
 )
 
 type phase int
@@ -16,6 +18,7 @@ const (
 	phaseLevelTally
 	phaseHit
 	phaseGameOver
+	phaseComposer
 	phaseFinale
 	phaseGoatPile
 	phaseAchievements
@@ -35,6 +38,9 @@ const (
 
 const (
 	introTicks       = 210 // ~3.5s opening donkey intro (matches full VO line)
+	l1IntroStepTicks = 80
+	l1IntroZoomTicks = 320 // 4 x 80 spotlight steps
+	l1IntroDurTicks  = 440 // 320 zoom + 3x40 countdown (7.33s, skippable after 18 ticks)
 	levelClearTicks  = 230 // ~3.8s level-clear celebration (matches full VO line)
 	finalLevelSecs   = 90  // Final Level 7 lasts 90s
 	roosterScoreMult = 5   // Score multiplier per rooster grab (keeps difficulty factor unchanged)
@@ -94,6 +100,9 @@ type game struct {
 	groundOffset      float64
 	shakeTicks        int
 	roosterFlashTicks int
+	celebrateTicks    int
+	l7HintTicks       int
+	introBuf          *ebiten.Image
 	coinBaseX         float64
 	coinBaseY         float64
 	coinAge           float64
@@ -175,7 +184,39 @@ type game struct {
 	events            []string
 	assets       *gameAssets
 	sound        *gameAudio
-	fonts        *gameFonts
+	fonts             *gameFonts
+	l8                *level8State
+	l8Composition     chamber.Composition
+	l8Ensemble        *chamber.Ensemble
+	l8Player          *audio.Player
+	titleMusicActive  bool
+	titleMusicTick    int
+	l8IntroBuf        *ebiten.Image
+	l8ReplayIdx       int
+	l8ReplayTick      int
+	trophyDancePulse   float64
+	trophyBassPos      float64
+	trophyBassVel      float64
+	trophyMelodyPitch  float64
+	trophyMelodyTarget float64
+	trophyMelodyEnv    float64
+	trophyChoirEnv     float64
+	trophyDancePhase   float64
+	trophyBeatRate     float64
+	trophyLastBeatTick int
+	trophyMusicGain    float64
+	trophyVOMuted      bool
+	exportStatus       string
+	exportStatusTicks  int
+	exportBusy         bool
+	exportDoneCh       chan wavExportResult
+	exportSpinnerTicks int
+	exportSuccessTicks int
+}
+
+type wavExportResult struct {
+	wav []byte
+	err error
 }
 
 type l7Event struct {
@@ -280,6 +321,11 @@ func (g *game) resetRound(resetRun bool) {
 	g.tallyRow = 0
 	g.tallyRowTicks = 0
 	g.tallyStep = 0
+	g.celebrateTicks = 0
+	g.l7HintTicks = 0
+	if g.isFinalLevel() && !g.classicFlip {
+		g.l7HintTicks = 300
+	}
 	g.initLevelStickers()
 	g.clearExtras()
 	g.resetLifeToken()
@@ -305,6 +351,12 @@ func (g *game) respawnAfterHit() {
 	g.jumpBuffer = 0
 	g.clearExtras()
 	g.phase = phasePlaying
+}
+
+func (g *game) triggerCelebrate(ticks int) {
+	if ticks > g.celebrateTicks {
+		g.celebrateTicks = ticks
+	}
 }
 
 func (g *game) isFinalLevel() bool {

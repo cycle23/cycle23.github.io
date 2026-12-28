@@ -1,4 +1,4 @@
-# Go + Ebitengine (`modern-donkey/go-ebitengine`)
+# Donkey Get Goat Got (`modern-donkey/go-ebitengine`)
 
 Actively developed native port of `refactor-donkey`, built with **Go** and **Ebitengine v2**. Ships as a single self-contained executable using `//go:embed` for all imagery, audio, and fonts. Runs **100% offline** with no external or AI API calls at runtime.
 
@@ -40,7 +40,7 @@ Each level pairs its own music track, AudioGen ambient bed, **distinct neural vo
 Layers L3–L8 and the 173 new Layer 9 stickers are generated locally on RTX 5080 via **`stabilityai/sdxl-turbo`** (`fp16`, `diffusers`); L2's 6 cloud sets are rendered via Antigravity **`image-generator`** (**Nano Banana**); and the 112 per-level voice clips (`assets/audio/lvlvo/*.ogg`) are synthesized with 7 distinct **`edge-tts`** neural voices (`Roger`, `Aria`, `Guy`, `Ryan`, `Davis`, `Conrad`, `Brian`) with per-level EQ/FX and `ffmpeg loudnorm`. L3–L7 enforce monotonic solid opacity below each column's skyline (`0%` interior holes, `0%` bottom gaps, `<= 3.5%` semi-transparent edge anti-aliasing), verified by `TestTenLayerAssetsDecodeAndSizes`.
 
 ### High-Score Persistence
-Saved to `os.UserConfigDir()/refactor-donkey/highscore.txt` (on Windows: `%APPDATA%\refactor-donkey\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
+Saved to `os.UserConfigDir()/donkey-get-goat-got/highscore.txt` (on Windows: `%APPDATA%\donkey-get-goat-got\highscore.txt`). Higher scores overwrite; corrupt or missing files fall back cleanly to `0`.
 
 ## Module Layout
 * `main.go` — Window setup, `Monitor().DeviceScaleFactor()` sizing (1:1 physical pixels on HiDPI displays), resizable window, `ebiten.RunGame`

@@ -41,6 +41,7 @@ const (
 	powerShock
 	powerFreeze
 	powerWarp
+	powerL8Dodge // Level 8 dodged/bonked spin-off goats (Goat Pile only; not in powerDefs)
 )
 
 type powerDef struct {
@@ -191,6 +192,7 @@ func (g *game) catchOrbIfTouching() bool {
 	g.pw.ticks = g.powerDuration()
 	g.pw.gotFlash = 40
 	g.pw.orbsCaught++
+	g.triggerCelebrate(48)
 	g.events = append(g.events, "power_up")
 	return true
 }
@@ -266,6 +268,7 @@ func (g *game) updatePowers() {
 			pw.ticks = g.powerDuration()
 			pw.gotFlash = 40
 			pw.orbsCaught++
+			g.triggerCelebrate(48)
 			g.events = append(g.events, "power_up")
 			continue
 		}
@@ -439,13 +442,18 @@ func (g *game) drawPowerSymbol(screen *ebiten.Image, kind powerKind, cx, cy, r f
 	}
 }
 
-func fillPath(screen *ebiten.Image, p *vector.Path, clr color.RGBA) {
+func fillPath(screen *ebiten.Image, p *vector.Path, clr color.Color) {
+	r, g, b, a := clr.RGBA()
 	vs, is := p.AppendVerticesAndIndicesForFilling(nil, nil)
+	rf := float32(r) / 65535.0
+	gf := float32(g) / 65535.0
+	bf := float32(b) / 65535.0
+	af := float32(a) / 65535.0
 	for i := range vs {
-		vs[i].ColorR = float32(clr.R) / 255
-		vs[i].ColorG = float32(clr.G) / 255
-		vs[i].ColorB = float32(clr.B) / 255
-		vs[i].ColorA = float32(clr.A) / 255
+		vs[i].ColorR = rf
+		vs[i].ColorG = gf
+		vs[i].ColorB = bf
+		vs[i].ColorA = af
 	}
 	screen.DrawTriangles(vs, is, whitePixel, &ebiten.DrawTrianglesOptions{AntiAlias: true})
 }

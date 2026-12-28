@@ -54,6 +54,7 @@ type sceneProp struct {
 	angle      float64 // radians tilt for wooden signs
 	fontIdx    int     // 0=italic, 1=caps, 2=mono, 3=bold label
 	styleIdx   int     // 0=cream/wood, 1=barn-red, 2=sage-pine, 3=gold-parchment
+	fromL8     bool    // earned in Level 8 (uses L8 Trophy Room backdrop)
 }
 
 type levelPalette struct {
@@ -985,6 +986,7 @@ func (g *game) tryShootSticker(ch byte) bool {
 		st.knockSpin = 11.5
 		g.roundGolden = true
 		g.roundGoldenCount++
+		g.triggerCelebrate(48)
 		g.roundGoldenProps = append(g.roundGoldenProps, p)
 		d1 := byte('0' + letterScaleDegree(st.combo[0]))
 		g.events = append(g.events, "ping_gold_"+string(d1)+"_"+string(deg))

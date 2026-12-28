@@ -45,6 +45,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 		}
 	}()
 	switch g.phase {
+	case phaseComposer:
+		g.drawLevel8(screen)
+		g.controls().drawOverlayChrome(g, screen)
+		return
 	case phaseFinale:
 		g.drawFinale(screen)
 		return
@@ -59,6 +63,18 @@ func (g *game) Draw(screen *ebiten.Image) {
 		return
 	case phaseDonkeyOutro:
 		g.drawDonkeyOutro(screen)
+		return
+	}
+	if g.phase == phaseIntro && g.level == 1 {
+		if g.introBuf == nil {
+			g.introBuf = ebiten.NewImage(worldW, worldH)
+		}
+		g.introBuf.Clear()
+		g.drawBackground(g.introBuf, 0, 0)
+		g.drawPinkie(g.introBuf, 0, 0)
+		g.drawHud(g.introBuf)
+		g.drawLevel1Intro(screen)
+		g.controls().drawOverlayChrome(g, screen)
 		return
 	}
 	ox, oy := g.shakeOffset()
@@ -138,6 +154,19 @@ func drawCenteredText(screen *ebiten.Image, face *text.GoTextFace, msg string, c
 	text.Draw(screen, msg, face, op)
 }
 
+func drawShadowedText(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, cy float64, clr color.Color) {
+	if face == nil {
+		ebitenutil.DebugPrintAt(screen, msg, int(cx)-len(msg)*3, int(cy))
+		return
+	}
+	_, _, _, a := clr.RGBA()
+	shadowA := uint8((uint32(150) * a) / 65535)
+	if shadowA > 4 {
+		drawCenteredText(screen, face, msg, cx+1.3, cy+1.6, straightRGBA(10, 6, 4, shadowA))
+	}
+	drawCenteredText(screen, face, msg, cx, cy, clr)
+}
+
 func drawPillBadge(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, cy float64, bg, fg color.Color) {
 	var w, h float64
 	if face != nil {
@@ -145,14 +174,21 @@ func drawPillBadge(screen *ebiten.Image, face *text.GoTextFace, msg string, cx, 
 	} else {
 		w, h = float64(len(msg)*7), 12
 	}
-	bw := float32(math.Max(30, w+16))
-	bh := float32(h + 10)
+	bw := float32(math.Max(36, w+22))
+	bh := float32(h + 14)
 	bx := float32(cx) - bw/2
 	by := float32(cy) - bh/2
-	// Dark sticker outline matching the scoreboard & rooster badge style.
+	// 3D cast drop shadow + dark beveled frame extrusion.
+	vector.DrawFilledRect(screen, bx-1, by+3, bw+4, bh+2, straightRGBA(8, 6, 10, 110), false)
 	vector.DrawFilledRect(screen, bx-2, by-2, bw+4, bh+4, inkColor, false)
 	vector.DrawFilledRect(screen, bx, by, bw, bh, bg, false)
-	drawCenteredText(screen, face, msg, cx, cy, fg)
+	// Subtle brushed grain + upper bevel specular + lower trough shade.
+	ensureUITextures()
+	drawGrainOverlay(screen, uiBrushedGrain, bx, by, bw, bh, 0.22)
+	vector.DrawFilledRect(screen, bx, by, bw, bh*0.44, straightRGBA(255, 250, 234, 24), false)
+	vector.DrawFilledRect(screen, bx, by+bh-3, bw, 3, straightRGBA(10, 8, 12, 52), false)
+	vector.StrokeLine(screen, bx, by+0.8, bx+bw, by+0.8, 1.2, straightRGBA(255, 248, 224, 90), false)
+	drawShadowedText(screen, face, msg, cx, cy, fg)
 }
 
 func (g *game) drawBackground(screen *ebiten.Image, ox, oy float64) {
@@ -215,14 +251,24 @@ func (g *game) drawCoin(screen *ebiten.Image, ox, oy float64) {
 
 	x := g.coin.x + ox
 	y := g.coin.y + oy
-	// Extra multi-color sparkles when in L7 classic mode (the rooster that switches it back).
-	if g.isFinalLevel() && g.classicFlip && g.coinAlpha > 0.02 {
+	// Twinkling sparkles on Level 7 rooster (subtle hint pre-flip, wild ring in classic mode).
+	if g.isFinalLevel() && g.coinAlpha > 0.02 {
 		t := float64(g.frames) * stepSec
-		cols := [3]color.RGBA{{255, 240, 80, 230}, {0, 236, 236, 230}, {255, 110, 200, 230}}
-		for i := 0; i < 8; i++ {
-			a := t*4.2 + float64(i)*math.Pi/4
-			d := 42 + 12*math.Sin(t*7+float64(i))
-			vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), 3.5, cols[i%3], true)
+		if g.classicFlip {
+			cols := [3]color.RGBA{straightRGBA(255, 240, 80, 230), straightRGBA(0, 236, 236, 230), straightRGBA(255, 110, 200, 230)}
+			for i := 0; i < 8; i++ {
+				a := t*4.2 + float64(i)*math.Pi/4
+				d := 42 + 12*math.Sin(t*7+float64(i))
+				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), 3.5, cols[i%3], true)
+			}
+		} else {
+			cols := [3]color.RGBA{straightRGBA(255, 242, 120, 215), straightRGBA(92, 242, 248, 215), straightRGBA(255, 142, 218, 205)}
+			for i := 0; i < 5; i++ {
+				a := t*3.1 + float64(i)*2*math.Pi/5
+				d := 36 + 8*math.Sin(t*5.5+float64(i)*1.7)
+				sr := float32(4.5 + 2.5*math.Sin(t*8+float64(i)*2.1))
+				drawDizzyStar(screen, float32(x+math.Cos(a)*d), float32(y+math.Sin(a)*d), sr, t*1.8+float64(i), cols[i%3])
+			}
 		}
 	}
 	if g.roosterFlashTicks > 0 {
@@ -316,8 +362,8 @@ func (g *game) pickPinkieFrame() *ebiten.Image {
 	if g.phase == phaseHit {
 		return g.assets.pinkieOops
 	}
-	if g.pinkie.y < 0 {
-		return g.assets.jumpFrame(g.frames)
+	if g.celebrateTicks > 0 {
+		return g.assets.jumpFrame(g.frames * 2)
 	}
 	return g.assets.dashFrame(g.groundOffset)
 }
@@ -368,6 +414,10 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		op.GeoM.Translate(-53, -96)
 		sc := g.controls().spriteScale()
 		op.GeoM.Scale(g.scaleX*sc, g.scaleY*sc)
+		if g.pinkie.y < 0 && g.celebrateTicks == 0 && g.phase != phaseHit {
+			tilt := math.Max(-0.22, math.Min(0.18, g.pinkie.vy*0.00028))
+			op.GeoM.Rotate(tilt)
+		}
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
 		g.drawClockBadge(screen, x, y-70)
@@ -434,6 +484,31 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	// Top-left sticker collection card by type (+ dedicated golden object row).
 	if !g.classicFlip && (g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear) {
 		g.drawCollectionHud(screen, badgeFace)
+	}
+
+	// Brief, non-blocking Level 7 Sparkle Rooster hint pill.
+	if g.isFinalLevel() && g.phase == phasePlaying && g.l7HintTicks > 0 && !g.classicFlip {
+		alpha := 1.0
+		elapsed := 300 - g.l7HintTicks
+		if elapsed < 18 {
+			alpha = float64(elapsed) / 18.0
+		} else if g.l7HintTicks < 36 {
+			alpha = float64(g.l7HintTicks) / 36.0
+		}
+		t := float64(g.frames) * stepSec
+		pulse := 0.5 + 0.5*math.Sin(t*6)
+		const hw, hh = float32(656), float32(34)
+		hx, hy := float32(worldW/2)-hw/2, float32(146)-hh/2
+		bd := straightRGBA(uint8(100+145*pulse), uint8(218+24*(1-pulse)), uint8(240-110*pulse), uint8(240*alpha))
+		bg := straightRGBA(30, 20, 44, uint8(232*alpha))
+		fg := straightRGBA(252, 246, 224, uint8(255*alpha))
+		vector.DrawFilledRect(screen, hx-2.5, hy-2.5, hw+5, hh+5, bd, false)
+		vector.DrawFilledRect(screen, hx, hy, hw, hh, bg, false)
+		starC1 := straightRGBA(255, 236, 98, uint8(240*alpha))
+		starC2 := straightRGBA(92, 242, 248, uint8(240*alpha))
+		drawDizzyStar(screen, hx+20, 146, float32(7+2*pulse), t*2.4, starC1)
+		drawDizzyStar(screen, hx+hw-20, 146, float32(7+2*(1-pulse)), -t*2.4, starC2)
+		drawCenteredText(screen, g.labelFace(), "HINT: CATCH THE SPARKLE ROOSTER FOR SOMETHING SPECIAL...", worldW/2, 146, fg)
 	}
 
 	// Exaggerated arcade countdown during the final 5 seconds of a level.
@@ -658,6 +733,154 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 		drawTallyIcon(screen, g, it.kind, cx, cy)
 		drawCenteredText(screen, numFace, fmt.Sprintf("%d", it.count), cx+40, cy, it.clr)
 	}
+}
+
+func (g *game) drawLevel1Intro(screen *ebiten.Image) {
+	var face, subFace, titleFace *text.GoTextFace
+	if g.fonts != nil {
+		face = g.fonts.label
+		subFace = g.fonts.subtitle
+		titleFace = g.fonts.title
+	}
+	elapsed := l1IntroDurTicks - g.phaseTimer
+	if elapsed < 0 {
+		elapsed = 0
+	} else if elapsed >= l1IntroDurTicks {
+		elapsed = l1IntroDurTicks - 1
+	}
+	ivory := color.RGBA{250, 238, 204, 248}
+	gold := color.RGBA{240, 206, 126, 245}
+
+	if elapsed < l1IntroZoomTicks {
+		step := elapsed / l1IntroStepTicks
+		stepProg := float64(elapsed%l1IntroStepTicks) / float64(l1IntroStepTicks)
+		var rx0, ry0, rx1, ry1 float32
+		var focusX, focusY, peakZoom, cardY float64
+		var cardTitle, cardBody string
+		borderClr := gold
+		switch step {
+		case 0:
+			rx0, ry0, rx1, ry1 = 82, 476, 244, 690
+			focusX, focusY, peakZoom, cardY = 164, 582, 1.34, 248
+			cardTitle = "1 / 4  ·  LEAP & DOUBLE-JUMP"
+			cardBody = "SPACE TO JUMP  ·  DOUBLE-JUMP MID-AIR  ·  SURVIVE THE 30s CLOCK"
+			if g.controls().isMobile() {
+				cardBody = "TAP RIGHT TO JUMP  ·  DOUBLE-JUMP MID-AIR  ·  SURVIVE THE 30s CLOCK"
+			}
+		case 1:
+			rx0, ry0, rx1, ry1 = 596, 286, 1064, 684
+			focusX, focusY, peakZoom, cardY = 830, 485, 1.28, 176
+			cardTitle = "2 / 4  ·  CATCH ROOSTERS · DODGE GOATS"
+			cardBody = "BUILD ROOSTER STREAKS FOR BIG POINTS  ·  JUMP OVER GOATS"
+			// Non-mutating animated preview Rooster & Goat inside the spotlight window.
+			if g.assets != nil && g.assets.coin != nil {
+				if cf := g.assets.coinFrame(g.frames); cf != nil {
+					op := &ebiten.DrawImageOptions{}
+					op.Filter = ebiten.FilterLinear
+					op.GeoM.Translate(-36, -36)
+					op.GeoM.Translate(735, 385)
+					g.introBuf.DrawImage(cf, op)
+					drawPillBadge(g.introBuf, face, "5", 735, 437, roosterYellow, inkColor)
+				}
+			}
+			if g.assets != nil && g.assets.hater != nil {
+				if hf := g.assets.haterFrame(g.frames); hf != nil {
+					op := &ebiten.DrawImageOptions{}
+					op.Filter = ebiten.FilterLinear
+					op.GeoM.Translate(-48, -72)
+					op.GeoM.Translate(935, 650)
+					g.introBuf.DrawImage(hf, op)
+					drawPillBadge(g.introBuf, face, "1", 935, 666, terracottaColor, color.White)
+				}
+			}
+		case 2:
+			rx0, ry0, rx1, ry1 = 12, 6, 444, 372
+			focusX, focusY, peakZoom, cardY = 228, 189, 1.26, 532
+			cardTitle = "3 / 4  ·  POWER ORBS, HEARTS & TROPHIES"
+			cardBody = "ORBS BONK GOATS FOR THE PILE  ·  HIT SIGNS & PROPS FOR TROPHIES"
+			// Non-mutating preview Power Orb & Extra Life Heart inside the spotlight window.
+			if orbImg := powerOrbImage(g, powerShield); orbImg != nil {
+				drawImageFit(g.introBuf, orbImg, 342, 224, 60, 1, false)
+			} else {
+				vector.DrawFilledCircle(g.introBuf, 342, 224, 26, powerDefs[powerShield].core, true)
+				g.drawPowerSymbol(g.introBuf, powerShield, 342, 224, 22)
+			}
+			drawPillBadge(g.introBuf, face, "POWER ORB", 342, 264, color.RGBA{46, 62, 42, 240}, roosterYellow)
+			if hImg := heartImage(); hImg != nil {
+				drawImageFit(g.introBuf, hImg, 342, 314, 46, 1, false)
+			}
+			drawPillBadge(g.introBuf, face, "EXTRA LIFE", 342, 348, color.RGBA{92, 28, 36, 240}, creamColor)
+		default:
+			rx0, ry0, rx1, ry1 = 310, 4, 970, 108
+			focusX, focusY, peakZoom, cardY = 640, 56, 1.30, 265
+			cardTitle = "4 / 4  ·  CLIMB ALL 8 LEVELS"
+			cardBody = "WATCH SCORE, LIVES & FACTOR  ·  REACH LEVEL 8 TO COMPOSE"
+		}
+
+		// 4-rectangle dark cutout mask dims everything outside the focused element.
+		dim := straightRGBA(12, 10, 20, 178)
+		if ry0 > 0 {
+			vector.DrawFilledRect(g.introBuf, 0, 0, worldW, ry0, dim, false)
+		}
+		if ry1 < worldH {
+			vector.DrawFilledRect(g.introBuf, 0, ry1, worldW, worldH-ry1, dim, false)
+		}
+		if rx0 > 0 {
+			vector.DrawFilledRect(g.introBuf, 0, ry0, rx0, ry1-ry0, dim, false)
+		}
+		if rx1 < worldW {
+			vector.DrawFilledRect(g.introBuf, rx1, ry0, worldW-rx1, ry1-ry0, dim, false)
+		}
+		pulse := float32(math.Sin(float64(elapsed)*0.18) * 3.0)
+		vector.StrokeRect(g.introBuf, rx0-pulse, ry0-pulse, (rx1-rx0)+pulse*2, (ry1-ry0)+pulse*2, 4.0, borderClr, false)
+		vector.StrokeRect(g.introBuf, rx0-pulse-4, ry0-pulse-4, (rx1-rx0)+pulse*2+8, (ry1-ry0)+pulse*2+8, 1.8, ivory, false)
+
+		bell := math.Sin(stepProg * math.Pi)
+		zoom := 1.0 + (peakZoom-1.0)*bell
+		halfW := (worldW * 0.5) / zoom
+		halfH := (worldH * 0.5) / zoom
+		camX := math.Max(halfW, math.Min(worldW-halfW, focusX))
+		camY := math.Max(halfH, math.Min(worldH-halfH, focusY))
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.GeoM.Translate(-camX, -camY)
+		op.GeoM.Scale(zoom, zoom)
+		op.GeoM.Translate(worldW*0.5, worldH*0.5)
+		screen.DrawImage(g.introBuf, op)
+
+		cw, ch := float32(680), float32(84)
+		cx, cy := float32(worldW/2)-cw/2, float32(cardY)-ch/2
+		vector.DrawFilledRect(screen, cx-3, cy-3, cw+6, ch+6, borderClr, false)
+		vector.DrawFilledRect(screen, cx, cy, cw, ch, color.RGBA{26, 20, 16, 244}, false)
+		drawCenteredText(screen, subFace, cardTitle, worldW/2, cardY-16, ivory)
+		drawCenteredText(screen, face, cardBody, worldW/2, cardY+18, gold)
+		drawRoundedPill(screen, face, "SPACE / TAP TO SKIP", worldW/2, 686, 224, 28, color.RGBA{26, 20, 16, 232}, gold, ivory)
+		return
+	}
+
+	// Clean 3-2-1 countdown (ticks 320..439, 40 frames each) at 1.0x scale.
+	screen.DrawImage(g.introBuf, nil)
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 12, 22, 138), false)
+	num := 3 - (elapsed-l1IntroZoomTicks)/40
+	if num < 1 {
+		num = 1
+	}
+	sub := float64((elapsed-l1IntroZoomTicks)%40) / 40.0
+	ringR := float32(58 + sub*48)
+	ringA := uint8((1.0 - sub) * 215)
+	vector.StrokeCircle(screen, worldW/2, 290, ringR, 4.0, straightRGBA(248, 232, 188, ringA), true)
+	vector.DrawFilledCircle(screen, worldW/2, 290, 60, color.RGBA{38, 28, 22, 244}, true)
+	vector.StrokeCircle(screen, worldW/2, 290, 60, 3.8, gold, true)
+	numFace := titleFace
+	if numFace == nil {
+		if subFace != nil {
+			numFace = subFace
+		} else {
+			numFace = face
+		}
+	}
+	drawCenteredText(screen, numFace, fmt.Sprintf("%d", num), worldW/2, 290, ivory)
+	drawRoundedPill(screen, face, "GET THEM ROOSTERS!", worldW/2, 380, 260, 32, color.RGBA{28, 22, 16, 240}, gold, ivory)
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {

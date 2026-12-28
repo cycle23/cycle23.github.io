@@ -4,6 +4,7 @@ ts-canvas/dist/
 
 # Go build outputs
 go-ebitengine/*.exe
+go-ebitengine/*.exe~
 
 # Rust build outputs
 rust-macroquad/target/

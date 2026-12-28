@@ -160,6 +160,7 @@ func (g *game) tryShootLifeToken(ch byte) bool {
 		lt.active = false
 		lt.done = true
 		lt.got = true
+		g.triggerCelebrate(54)
 		lt.burst = 70
 		lt.burstX, lt.burstY = lt.x, lt.y
 		g.events = append(g.events, "one_up")

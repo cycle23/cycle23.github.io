@@ -105,14 +105,18 @@ func (g *game) drawGoatPile(screen *ebiten.Image) {
 	vector.DrawFilledRect(screen, 0, 668, worldW, 52, color.RGBA{42, 54, 46, 255}, false)
 	vector.DrawFilledRect(screen, 0, 666, worldW, 4, roosterYellow, false)
 
-	drawCenteredText(screen, titleFace, fmt.Sprintf("%d GOATS DEFEATED", len(g.goatPile)), worldW/2, 58, roosterYellow)
+	total := len(g.run.beatenGoats)
+	if total == 0 {
+		total = len(g.goatPile)
+	}
+	drawCenteredText(screen, titleFace, fmt.Sprintf("%d GOATS DEFEATED", total), worldW/2, 58, roosterYellow)
 	if g.goatPileVoiced {
 		var subFace *text.GoTextFace
 		if g.fonts != nil {
 			subFace = g.fonts.subtitle
 		}
-		drawCenteredText(screen, subFace, fmt.Sprintf("YOU KILLED %d GOATS! YOU ARE SOME KIND OF DONKEY!", len(g.goatPile)), worldW/2, 108, creamColor)
-		drawCenteredText(screen, lblFace, "cock'll do, 'll do, 'll do...", worldW/2, 140, color.RGBA{255, 210, 120, 235})
+		drawCenteredText(screen, subFace, fmt.Sprintf("YOU KILLED %d GOATS! YOU ARE SOME KIND OF DONKEY!", total), worldW/2, 108, creamColor)
+		drawCenteredText(screen, lblFace, "COCKle doodle DOOO!", worldW/2, 140, straightRGBA(255, 210, 120, 235))
 	}
 	drawCenteredText(screen, lblFace, "PRESS SPACE FOR TROPHIES", worldW/2, 694, creamColor)
 
@@ -161,6 +165,17 @@ func (g *game) drawGoatPile(screen *ebiten.Image) {
 				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*34), float32(y+math.Sin(a)*24), 5.5, hues[s], true)
 			}
 			tint = [3]float32{1.2, 0.85, 1.35}
+		case powerL8Dodge:
+			tint = [3]float32{shade * 1.12, shade * 1.04, shade * 0.86}
+			vector.StrokeCircle(screen, float32(x), float32(y-6), 34, 2, straightRGBA(255, 228, 138, 135), true)
+			for s := 0; s < 3; s++ {
+				a := t*6 + float64(s)*2*math.Pi/3 + float64(i)
+				starClr := straightRGBA(255, 224, 110, 235)
+				if s%2 == 1 {
+					starClr = straightRGBA(186, 212, 255, 225)
+				}
+				vector.DrawFilledCircle(screen, float32(x+math.Cos(a)*28), float32(y-42+math.Sin(a)*9), 4.2, starClr, true)
+			}
 		}
 
 		if g.assets != nil && g.assets.hater != nil {
