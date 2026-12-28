@@ -229,6 +229,47 @@ func (a *gameAudio) anyVOPlaying() bool {
 	return false
 }
 
+func (a *gameAudio) pausePlayback() {
+	if a == nil {
+		return
+	}
+	a.pausedPlayers = a.pausedPlayers[:0]
+	add := func(p *audio.Player) {
+		if p != nil && p.IsPlaying() {
+			p.Pause()
+			a.pausedPlayers = append(a.pausedPlayers, p)
+		}
+	}
+	add(a.activeMusic())
+	add(a.activeAmbience())
+	if a.quartet != nil {
+		add(a.quartet.player)
+	}
+	add(a.jumpPlayer)
+	add(a.jumpVOPlayer)
+	add(a.roosterCrowPlayer)
+	add(a.coinVOPlayer)
+	add(a.activeVOPlayer)
+	for _, p := range a.activeSwirls {
+		add(p)
+	}
+	for _, p := range a.goatPileSounds {
+		add(p)
+	}
+}
+
+func (a *gameAudio) resumePlayback() {
+	if a == nil {
+		return
+	}
+	for _, p := range a.pausedPlayers {
+		if p != nil {
+			p.Play()
+		}
+	}
+	a.pausedPlayers = a.pausedPlayers[:0]
+}
+
 func (a *gameAudio) tick() {
 	if a == nil || a.muted {
 		return

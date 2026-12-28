@@ -679,6 +679,7 @@ type level8State struct {
 	preIntroTicks         int
 	preIntroVoiced        bool
 	introTicks            int
+	introElapsed          int
 	ending                l8EndingState
 	endingTicks           int
 	winFired              bool

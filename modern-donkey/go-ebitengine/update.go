@@ -10,6 +10,35 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
+func (g *game) setPaused(on bool) {
+	if g.paused == on {
+		return
+	}
+	g.paused = on
+	if on {
+		g.pausedL8Player = false
+		if g.l8Player != nil && g.l8Player.IsPlaying() {
+			g.l8Player.Pause()
+			g.pausedL8Player = true
+		}
+		if g.sound != nil {
+			g.sound.pausePlayback()
+		}
+		return
+	}
+	if g.pausedL8Player && g.l8Player != nil {
+		g.l8Player.Play()
+	}
+	g.pausedL8Player = false
+	if g.sound != nil {
+		g.sound.resumePlayback()
+	}
+	if g.l8 != nil {
+		g.l8.touchGuiding = false
+		g.l8.hasTouchGuideID = false
+	}
+}
+
 func (g *game) Update() error {
 	defer logPanicIfAny("Update")
 	jumpPressed := isJumpJustPressed()
@@ -32,6 +61,16 @@ func (g *game) Update() error {
 	}
 	if g.controls().isMobile() && isTopLeftExitTapped() {
 		g.exitConfirm = true
+		return nil
+	}
+	if (g.controls().isMobile() && isTopLeftPauseTapped()) || inpututil.IsKeyJustPressed(ebiten.KeyPause) || inpututil.IsKeyJustPressed(ebiten.KeyF9) {
+		g.setPaused(!g.paused)
+		return nil
+	}
+	if g.paused {
+		if isPauseResumeButtonHit() || inpututil.IsKeyJustPressed(ebiten.KeySpace) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.setPaused(false)
+		}
 		return nil
 	}
 

@@ -229,6 +229,8 @@ type game struct {
 	l8ReplayAccum     float64
 	l7ReplayAccum     float64
 	exitConfirm       bool
+	paused            bool
+	pausedL8Player    bool
 	songMeasure       int
 	mobileMode        bool
 	achZoomCard       int

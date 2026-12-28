@@ -7,11 +7,44 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
+func (g *game) l8IntroSkipPressed() bool {
+	if inpututil.IsKeyJustPressed(ebiten.KeySpace) || inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		return true
+	}
+	finishX0, finishY1 := float64(worldW-168), 56.0
+	isMob := g.controls().isMobile()
+	if isMob {
+		finishX0, finishY1 = float64(worldW-190), 72.0
+	}
+	inFinish := func(x, y int) bool {
+		fx, fy := float64(x), float64(y)
+		return fx >= finishX0 && fx <= worldW-20 && fy >= 12 && fy <= finishY1
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		tx, ty := ebiten.TouchPosition(id)
+		if !isTopLeftChromeArea(tx, ty) && !inFinish(tx, ty) {
+			return true
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		mx, my := ebiten.CursorPosition()
+		if !inFinish(mx, my) && !(isMob && isTopLeftChromeArea(mx, my)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (g *game) handleLevel8Input() bool {
 	s := g.l8
+	inIntro := s.preIntroTicks > 0 || s.introTicks > 0
 
-	// Space / ArrowUp drives Donkey's full-sky soaring flight.
-	s.donkeyHolding = ebiten.IsKeyPressed(ebiten.KeySpace) || ebiten.IsKeyPressed(ebiten.KeyArrowUp)
+	// Space / ArrowUp drives Donkey's full-sky soaring flight (disabled during intro).
+	if inIntro {
+		s.donkeyHolding = false
+	} else {
+		s.donkeyHolding = ebiten.IsKeyPressed(ebiten.KeySpace) || ebiten.IsKeyPressed(ebiten.KeyArrowUp)
+	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.finishLevel8()
@@ -83,12 +116,15 @@ func (g *game) handleLevel8Input() bool {
 			finishX0, finishY1 = float64(worldW-190), 72.0
 			pad = 18.0
 		}
-		if g.controls().isMobile() && isTopLeftExitArea(px, py) {
+		if g.controls().isMobile() && isTopLeftChromeArea(px, py) {
 			return false
 		}
 		if fy >= 12 && fy <= finishY1 && fx >= finishX0 && fx <= worldW-20 {
 			g.finishLevel8()
 			return true
+		}
+		if inIntro {
+			return false
 		}
 		if s.ending != l8EndNone {
 			return false
@@ -136,6 +172,10 @@ func (g *game) handleLevel8Input() bool {
 		}
 	}
 
+	if inIntro {
+		return false
+	}
+
 	if g.controls().isMobile() {
 		ids := ebiten.TouchIDs()
 		chosen := false
@@ -147,7 +187,7 @@ func (g *game) handleLevel8Input() bool {
 					continue
 				}
 				tx, ty := ebiten.TouchPosition(id)
-				if !isTopLeftExitArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) {
+				if !isTopLeftChromeArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) {
 					chosen = true
 					chosenID = id
 					chosenY = ty
@@ -158,7 +198,7 @@ func (g *game) handleLevel8Input() bool {
 		if !chosen {
 			for _, id := range ids {
 				tx, ty := ebiten.TouchPosition(id)
-				if isTopLeftExitArea(tx, ty) || (tx >= worldW-190 && ty <= 72) {
+				if isTopLeftChromeArea(tx, ty) || (tx >= worldW-190 && ty <= 72) {
 					continue
 				}
 				chosen = true

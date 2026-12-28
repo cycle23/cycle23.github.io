@@ -67,12 +67,29 @@ func (mobileControls) titlePrompt() (string, string) {
 	return "Donkey Get Goat Got", "Tap the Screen to Start (Tap Stickers / Donkey)"
 }
 
-func (mobileControls) drawOverlayChrome(_ *game, screen *ebiten.Image) {
-	// Always-available, generous top-left [X] single-tap button to open exit confirmation.
+func (mobileControls) drawOverlayChrome(g *game, screen *ebiten.Image) {
+	// Always-available, generous top-left [X] single-tap exit button.
 	vector.DrawFilledRect(screen, 8, 8, 56, 56, color.RGBA{24, 30, 34, 212}, false)
 	vector.StrokeRect(screen, 8, 8, 56, 56, 2.2, color.RGBA{236, 206, 124, 232}, false)
 	vector.StrokeLine(screen, 18, 18, 54, 54, 3.5, color.RGBA{248, 244, 232, 240}, false)
 	vector.StrokeLine(screen, 54, 18, 18, 54, 3.5, color.RGBA{248, 244, 232, 240}, false)
+
+	// Matching big Pause [||] / Resume [>] button immediately right of Exit.
+	if g.paused {
+		vector.DrawFilledRect(screen, 72, 8, 56, 56, color.RGBA{58, 46, 22, 236}, false)
+		vector.StrokeRect(screen, 72, 8, 56, 56, 2.4, roosterYellow, false)
+		var tri vector.Path
+		tri.MoveTo(89, 19)
+		tri.LineTo(115, 36)
+		tri.LineTo(89, 53)
+		tri.Close()
+		fillPath(screen, &tri, color.RGBA{248, 244, 232, 246})
+	} else {
+		vector.DrawFilledRect(screen, 72, 8, 56, 56, color.RGBA{24, 30, 34, 212}, false)
+		vector.StrokeRect(screen, 72, 8, 56, 56, 2.2, color.RGBA{236, 206, 124, 232}, false)
+		vector.DrawFilledRect(screen, 87, 19, 10, 34, color.RGBA{248, 244, 232, 240}, false)
+		vector.DrawFilledRect(screen, 103, 19, 10, 34, color.RGBA{248, 244, 232, 240}, false)
+	}
 }
 
 func (mobileControls) drawHudChrome(g *game, screen *ebiten.Image, _ *text.GoTextFace) {
@@ -193,7 +210,15 @@ func exitConfirmButtonHit() string {
 }
 
 func isTopLeftExitArea(x, y int) bool {
-	return x >= 0 && x <= 78 && y >= 0 && y <= 78
+	return x >= 0 && x <= 68 && y >= 0 && y <= 78
+}
+
+func isTopLeftPauseArea(x, y int) bool {
+	return x >= 69 && x <= 140 && y >= 0 && y <= 78
+}
+
+func isTopLeftChromeArea(x, y int) bool {
+	return isTopLeftExitArea(x, y) || isTopLeftPauseArea(x, y)
 }
 
 func isTopLeftExitTapped() bool {
@@ -204,6 +229,39 @@ func isTopLeftExitTapped() bool {
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		if isTopLeftExitArea(ebiten.CursorPosition()) {
+			return true
+		}
+	}
+	return false
+}
+
+func isTopLeftPauseTapped() bool {
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if isTopLeftPauseArea(ebiten.TouchPosition(id)) {
+			return true
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if isTopLeftPauseArea(ebiten.CursorPosition()) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPauseResumeButtonHit() bool {
+	by := float32(worldH/2) - 92
+	inRect := func(x, y int) bool {
+		fx, fy := float32(x), float32(y)
+		return fx >= worldW/2-120 && fx <= worldW/2+120 && fy >= by+94 && fy <= by+162
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if inRect(ebiten.TouchPosition(id)) {
+			return true
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if inRect(ebiten.CursorPosition()) {
 			return true
 		}
 	}

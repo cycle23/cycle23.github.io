@@ -107,6 +107,7 @@ type gameAudio struct {
 	coinVOPlayer        *audio.Player
 	activeVOPlayer      *audio.Player
 	activeVOStream      *varSpeedPCMStream
+	pausedPlayers       []*audio.Player
 	trophySpeed         float64
 	trophyVoiceSpeed    float64
 	pendingCoinVO       []byte

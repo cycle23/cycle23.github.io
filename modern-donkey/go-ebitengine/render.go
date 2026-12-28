@@ -24,6 +24,22 @@ var (
 func (g *game) Draw(screen *ebiten.Image) {
 	defer logPanicIfAny("Draw")
 	defer func() {
+		if g.paused && !g.exitConfirm {
+			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 18, 188}, false)
+			const bw, bh = float32(460), float32(184)
+			bx, by := float32(worldW/2)-bw/2, float32(worldH/2)-bh/2
+			vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 30, 28, 250}, false)
+			vector.StrokeRect(screen, bx, by, bw, bh, 3.5, roosterYellow, false)
+			var titleF *text.GoTextFace
+			if g.fonts != nil {
+				titleF = g.fonts.subtitle
+			}
+			drawCenteredText(screen, titleF, "PAUSED", worldW/2, float64(by)+46, roosterYellow)
+			rx, ry, rw, rh := float32(worldW/2-120), by+94, float32(240), float32(68)
+			vector.DrawFilledRect(screen, rx, ry, rw, rh, color.RGBA{46, 98, 78, 245}, false)
+			vector.StrokeRect(screen, rx, ry, rw, rh, 2.5, roosterYellow, false)
+			drawCenteredText(screen, titleF, "RESUME", float64(rx+rw/2), float64(ry+rh/2), color.White)
+		}
 		g.controls().drawOverlayChrome(g, screen)
 		if g.exitConfirm {
 			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 12, 195}, false)
@@ -818,8 +834,10 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 		{"gold", g.roundGoldenCount, roosterYellow},
 	}
 	x0 := 34.0
+	colStep := 112.0
 	if g.controls().isMobile() {
-		x0 = 96.0
+		x0 = 160.0
+		colStep = 104.0
 	}
 	count := 4
 	if g.curLv() < 2 {
@@ -828,7 +846,7 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 	for i := 0; i < count; i++ {
 		it := items[i]
 		col, row := i%2, i/2
-		cx := x0 + float64(col)*112.0
+		cx := x0 + float64(col)*colStep
 		cy := 34.0 + float64(row)*56.0
 		drawTallyIcon(screen, g, it.kind, cx, cy)
 		drawCenteredText(screen, numFace, fmt.Sprintf("%d", it.count), cx+40, cy, it.clr)

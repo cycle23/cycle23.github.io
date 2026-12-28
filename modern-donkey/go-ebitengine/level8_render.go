@@ -95,6 +95,12 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	ivory := color.RGBA{250, 238, 204, 248}
 	gold := color.RGBA{240, 206, 126, 245}
 	crimson := color.RGBA{234, 92, 92, 248}
+	skipLabel := "CLICK / SPACE TO SKIP"
+	skipW := float32(244)
+	if g.controls().isMobile() {
+		skipLabel = "TAP TO SKIP"
+		skipW = 168
+	}
 
 	if s.preIntroTicks > 0 {
 		g.drawLevel8Scene(screen)
@@ -124,6 +130,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		vector.DrawFilledRect(screen, cx, cy, cw, ch, color.RGBA{26, 20, 16, 246}, false)
 		drawCenteredText(screen, titleFace, topTxt, worldW/2, float64(cy)+44, ivory)
 		drawCenteredText(screen, bodyFace, subTxt, worldW/2, float64(cy)+94, gold)
+		drawRoundedPill(screen, face, skipLabel, worldW/2, 686, skipW, 28, color.RGBA{26, 20, 16, 232}, gold, ivory)
 		return
 	}
 
@@ -221,6 +228,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		vector.DrawFilledRect(screen, cx, cy, cw, ch, color.RGBA{26, 20, 16, 244}, false)
 		drawCenteredText(screen, subFace, cardTitle, worldW/2, cardY-17, ivory)
 		drawCenteredText(screen, face, cardBody, worldW/2, cardY+19, gold)
+		drawRoundedPill(screen, face, skipLabel, worldW/2, 686, skipW, 28, color.RGBA{26, 20, 16, 232}, gold, ivory)
 		return
 	}
 
@@ -247,6 +255,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	}
 	drawCenteredText(screen, numFace, fmt.Sprintf("%d", num), worldW/2, 290, ivory)
 	drawRoundedPill(screen, face, "LISTEN FIRST, THEN JOIN IN...", worldW/2, 380, 290, 32, color.RGBA{28, 22, 16, 240}, gold, ivory)
+	drawRoundedPill(screen, face, skipLabel, worldW/2, 686, skipW, 28, color.RGBA{26, 20, 16, 232}, gold, ivory)
 }
 
 func (g *game) drawLevel8Scene(screen *ebiten.Image) {
@@ -1428,8 +1437,8 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	spec := s.currentMovement()
 	hdr := fmt.Sprintf("LV 8/8 · %d:%02d · %s · %s", remSecs/60, remSecs%60, spec.Roman, spec.Name)
 	if s.mobile {
-		drawRoundedPill(screen, face, hdr, 204, 32, 264, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
-		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 408, 32, 128, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
+		drawRoundedPill(screen, face, hdr, 272, 32, 264, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
+		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 474, 32, 124, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
 	} else {
 		drawRoundedPill(screen, face, hdr, 168, 32, 312, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
 		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 404, 32, 132, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
@@ -1438,6 +1447,10 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	romans := [5]string{"I", "II", "III", "IV", "V"}
 	pipStart := 544.0
 	pipStep := 58.0
+	if s.mobile {
+		pipStart = 576.0
+		pipStep = 52.0
+	}
 	vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, vecAA())
 	for i := 0; i < 5; i++ {
 		px := pipStart + float64(i)*pipStep

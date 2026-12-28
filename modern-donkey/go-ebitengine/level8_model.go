@@ -610,12 +610,15 @@ func (g *game) catchSongbird(b *l8Songbird) {
 	if dur < 48 {
 		dur = 58
 	}
-	// Immediate vocal onset on mobile; tight beat-snap (max 4 ticks) on desktop.
+	// Exact beat-lock to orchestra playhead (nt.x <= l8PlayheadX+4).
+	// With updateL8Actors catching at b.x <= l8PlayheadX+8, live catches have delay 0..2 ticks (0..33ms):
+	// zero perceptual lag and 0-tick skew against the matching chord & melody note.
 	delay := 0
-	if !s.mobile && b.x > l8PlayheadX+4 && b.x <= l8PlayheadX+68 && s.scrollVX < -20 {
-		delay = int(math.Round((b.x - l8PlayheadX) / (-s.scrollVX) * 60.0))
-		if delay > 4 {
-			delay = 4
+	if b.x > l8PlayheadX+4 && s.scrollVX < -20 {
+		stepPx := -s.scrollVX * stepSec
+		delay = int(math.Ceil((b.x - (l8PlayheadX + 4)) / stepPx))
+		if delay > 24 {
+			delay = 24
 		}
 	}
 	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, l8PlayheadX, cm, dur, vel, true, true, false)
@@ -897,6 +900,7 @@ func (g *game) enterLevel8() {
 	g.l8.preIntroTicks = 195
 	g.l8.preIntroVoiced = false
 	g.l8.introTicks = l8IntroDurTicks
+	g.l8.introElapsed = 0
 	g.l8.banner = ""
 	g.l8.bannerTick = 0
 	// Keep all 4 chamber voices balanced at ResetAllVolumes() (118) during the intro flourishes;
@@ -1116,11 +1120,12 @@ func (g *game) updateLevel8() {
 		}
 	}
 
-	g.updateL8FlourishAndFlight(s)
+	g.updateL8Flight(s)
 	donkeyScreenY, windupTicks, inFinalStretch := g.updateL8Spawners(s)
 	g.updateL8Goats(s, donkeyScreenY, windupTicks, inFinalStretch)
 	g.updateL8Actors(s, donkeyScreenY)
 	g.updateL8BarlinesAndNotes(s)
+	g.flushL8Flourish(s)
 	if s.discord >= 1.0 {
 		g.beginCollapseEnding()
 		return
@@ -1135,7 +1140,34 @@ func (g *game) updateLevel8() {
 	}
 }
 
+func (g *game) skipL8Intro(s *level8State) {
+	if g.sound != nil {
+		g.sound.stopAllVO()
+	}
+	if g.l8Ensemble != nil {
+		g.l8Ensemble.ReleaseAllSoft()
+	}
+	s.preIntroTicks = 0
+	s.introTicks = 0
+	s.donkeyY = 0
+	s.donkeyVY = 0
+	s.donkeyHolding = false
+	s.donkeyWasHeld = false
+	s.touchGuiding = false
+	s.hasTouchGuideID = false
+	s.slotPulse = [l8NumSlots]float64{}
+	s.applyLiveMix(g.l8Ensemble)
+	s.setBanner("PURE STRINGS — Feel the rhythm & practice soaring!")
+}
+
 func (g *game) updateL8Intro(s *level8State) bool {
+	if s.preIntroTicks > 0 || s.introTicks > 0 {
+		s.introElapsed++
+		if s.introElapsed >= 18 && g.l8IntroSkipPressed() {
+			g.skipL8Intro(s)
+			return true
+		}
+	}
 	if s.preIntroTicks > 0 {
 		if !s.preIntroVoiced {
 			s.preIntroVoiced = true
@@ -1192,7 +1224,7 @@ func (g *game) updateL8Intro(s *level8State) bool {
 	return false
 }
 
-func (g *game) updateL8FlourishAndFlight(s *level8State) {
+func (g *game) flushL8Flourish(s *level8State) {
 	// Advance staggered musical flourish queue
 	remFl := s.flourish[:0]
 	for i := range s.flourish {
@@ -1213,6 +1245,9 @@ func (g *game) updateL8FlourishAndFlight(s *level8State) {
 		}
 	}
 	s.flourish = remFl
+}
+
+func (g *game) updateL8Flight(s *level8State) {
 
 	// Soaring Donkey flight physics (desktop) or direct 1:1 vertical touch slider (mobile).
 	nearby := s.hasTargetNearby()
@@ -1789,7 +1824,12 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		if b.forkID > 0 && b.track != 0 {
 			yLim = 76.0 + pickPad
 		}
-		if math.Abs(b.x-l8PlayheadX) < 62+pickPad && math.Abs(by-donkeyScreenY) < yLim {
+		const leadWin = 8.0 // catches right as prop enters playhead beam (0..1 tick before nt.x <= 204)
+		trailWin := 48.0    // generous late forgiveness inside the same beat & chord
+		if s.mobile {
+			trailWin = 58.0
+		}
+		if b.x <= l8PlayheadX+leadWin && b.x >= l8PlayheadX-trailWin && math.Abs(by-donkeyScreenY) < yLim {
 			g.catchSongbird(b)
 		}
 	}

@@ -2231,7 +2231,7 @@ func TestLevel8NoHardcodedAntiAliasTrue(t *testing.T) {
 	}
 }
 
-func TestLevel8MobileDirectSliderAndZeroDelayChorus(t *testing.T) {
+func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 	g := newGame()
 	g.mobileMode = true
 	g.level = 8
@@ -2242,7 +2242,7 @@ func TestLevel8MobileDirectSliderAndZeroDelayChorus(t *testing.T) {
 	s.touchGuiding = true
 	s.touchTargetY = -300
 	for i := 0; i < 15; i++ {
-		g.updateL8FlourishAndFlight(s)
+		g.updateL8Flight(s)
 	}
 	if math.Abs(s.donkeyY-(-300)) > 5.0 {
 		t.Fatalf("expected mobile slider donkeyY near -300 after 15 ticks, got %.2f", s.donkeyY)
@@ -2255,16 +2255,215 @@ func TestLevel8MobileDirectSliderAndZeroDelayChorus(t *testing.T) {
 	s.touchGuiding = false
 	heldY := s.donkeyY
 	for i := 0; i < 20; i++ {
-		g.updateL8FlourishAndFlight(s)
+		g.updateL8Flight(s)
 	}
 	if math.Abs(s.donkeyY-heldY) > 15.0 {
 		t.Fatalf("expected mobile slider to hold altitude near %.2f after release, got %.2f", heldY, s.donkeyY)
 	}
 
-	// Early Chorus contact ahead of playhead triggers immediately (delay == 0) on mobile.
-	early := &l8Songbird{x: l8PlayheadX + 35, y: 260, flockID: 77, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}
-	g.catchSongbird(early)
-	if len(s.flourish) != 1 || s.flourish[0].delay != 0 {
-		t.Fatalf("expected zero-delay Chorus trigger on mobile, got %+v", s.flourish)
+	// Chorus prop well ahead of playhead (l8PlayheadX + 35) must NOT be caught prematurely.
+	s.birds = []l8Songbird{{x: l8PlayheadX + 35, y: l8DonkeyBaseY + s.donkeyY, flockID: 77, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}}
+	g.updateL8Actors(s, l8DonkeyBaseY+s.donkeyY)
+	if len(s.birds) == 0 || s.birds[0].caught {
+		t.Fatalf("expected Chorus prop at l8PlayheadX+35 to wait until playhead, got %+v", s.birds)
+	}
+
+	// Full Movement I measure scroll on BOTH desktop and mobile:
+	// InstChoir must fire on the EXACT same tick (0-tick skew) as the matching melody songNote,
+	// with live catch-to-sound delay <= 2 ticks (<= 33ms).
+	for _, mobile := range []bool{false, true} {
+		gm := newGame()
+		gm.mobileMode = mobile
+		gm.level = 8
+		gm.l8 = newLevel8State(mobile)
+		sm := gm.l8
+		sm.preIntroTicks = 0
+		sm.introTicks = 0
+		sm.songNotes = nil
+		sm.barLines = nil
+		sm.birds = nil
+		sm.flourish = nil
+		sm.nextBarX = l8PlayheadX + 120
+		sm.birdRunBars = 1
+		sm.birdRestBars = 0
+		sm.nextGoatTick = 99999
+		sm.nextRoostTick = 99999
+		sm.nextOrbTick = 99999
+		sm.nextLanternTick = 99999
+		sm.nextRelicTick = 99999
+		sm.nextSignTick = 99999
+		sm.nextEncoreTick = 99999
+		sm.nextSkyTick = 99999
+		sm.spawnMovementBar()
+		if len(sm.birds) == 0 {
+			t.Fatalf("mobile=%v: expected spawned measure chorus birds", mobile)
+		}
+		targetBird := sm.birds[0]
+		targetX := targetBird.x
+		orchTick := -1
+		choirTick := -1
+		catchTick := -1
+		// Find matching orchestra note at the exact same beat X.
+		var matchIdx = -1
+		for i := range sm.songNotes {
+			if math.Abs(sm.songNotes[i].x-targetX) < 0.01 {
+				matchIdx = i
+				break
+			}
+		}
+		if matchIdx < 0 {
+			t.Fatalf("mobile=%v: expected matching orchestra songNote at x=%.2f", mobile, targetX)
+		}
+		matchPtrMidi := sm.songNotes[matchIdx].midi
+		for step := 0; step < 120; step++ {
+			if len(sm.birds) > 0 && !sm.birds[0].caught {
+				sm.donkeyY = sm.birds[0].y - l8DonkeyBaseY
+				sm.touchTargetY = sm.donkeyY
+				sm.touchGuiding = mobile
+			}
+			prevEvLen := len(gm.l8Composition.Events)
+			prevCaught := targetBird.caught
+			if len(sm.birds) > 0 && sm.birds[0].flockID == targetBird.flockID && sm.birds[0].stepIdx == 0 {
+				prevCaught = sm.birds[0].caught
+			}
+			gm.updateLevel8()
+			nowCaught := prevCaught
+			found0 := false
+			for i := range sm.birds {
+				if sm.birds[i].flockID == targetBird.flockID && sm.birds[i].stepIdx == 0 {
+					found0 = true
+					nowCaught = sm.birds[i].caught
+					break
+				}
+			}
+			if !prevCaught && (nowCaught || !found0) && catchTick < 0 {
+				catchTick = sm.ticks
+			}
+			for _, ev := range gm.l8Composition.Events[prevEvLen:] {
+				if ev.Inst == chamber.InstChoir && choirTick < 0 {
+					choirTick = ev.Tick
+				}
+				if ev.Inst != chamber.InstChoir && ev.Midi == matchPtrMidi && orchTick < 0 {
+					orchTick = ev.Tick
+				}
+			}
+			if orchTick >= 0 && choirTick >= 0 {
+				break
+			}
+		}
+		if orchTick < 0 || choirTick < 0 {
+			t.Fatalf("mobile=%v: missing trigger tick orch=%d choir=%d catch=%d", mobile, orchTick, choirTick, catchTick)
+		}
+		if orchTick != choirTick {
+			t.Fatalf("mobile=%v: expected exact 0-tick beat lock (orch=%d choir=%d)", mobile, orchTick, choirTick)
+		}
+		if catchTick < 0 || choirTick-catchTick > 2 {
+			t.Fatalf("mobile=%v: expected live catch-to-sound delay <=2 ticks, got catch=%d choir=%d", mobile, catchTick, choirTick)
+		}
+	}
+}
+
+func TestLevel8IntroSkip(t *testing.T) {
+	// Skip from pre-intro banner after grace period.
+	g := newGame()
+	g.enterLevel8()
+	for i := 0; i < 20; i++ {
+		g.updateLevel8()
+	}
+	if g.l8.introElapsed != 20 {
+		t.Fatalf("expected introElapsed=20, got %d", g.l8.introElapsed)
+	}
+	g.l8.touchGuiding = true
+	g.l8.hasTouchGuideID = true
+	g.l8.slotPulse[0] = 1.0
+	g.skipL8Intro(g.l8)
+	if g.l8.preIntroTicks != 0 || g.l8.introTicks != 0 {
+		t.Fatalf("expected preIntroTicks=0 and introTicks=0 after skip, got %d/%d", g.l8.preIntroTicks, g.l8.introTicks)
+	}
+	if g.l8.touchGuiding || g.l8.hasTouchGuideID || g.l8.slotPulse[0] != 0 {
+		t.Fatalf("expected touchGuiding/hasTouchGuideID/slotPulse cleared after skip")
+	}
+	if !strings.Contains(g.l8.banner, "PURE STRINGS") {
+		t.Fatalf("expected PURE STRINGS banner after skip, got %q", g.l8.banner)
+	}
+	g.updateLevel8()
+	if g.l8.ticks != 1 {
+		t.Fatalf("expected gameplay to advance to ticks=1 on tick after skip, got %d", g.l8.ticks)
+	}
+
+	// Skip mid-spotlight during introTicks.
+	g2 := newGame()
+	g2.enterLevel8()
+	g2.l8.preIntroTicks = 0
+	g2.l8.introTicks = 300
+	g2.l8.slotPulse[0] = 1.0
+	g2.l8.touchGuiding = true
+	g2.skipL8Intro(g2.l8)
+	if g2.l8.introTicks != 0 || g2.l8.slotPulse[0] != 0 || g2.l8.touchGuiding {
+		t.Fatalf("expected clean mid-spotlight skip state, intro=%d pulse=%.2f guide=%v", g2.l8.introTicks, g2.l8.slotPulse[0], g2.l8.touchGuiding)
+	}
+	g2.updateLevel8()
+	if g2.l8.ticks != 1 {
+		t.Fatalf("expected ticks=1 after mid-spotlight skip, got %d", g2.l8.ticks)
+	}
+}
+
+func TestGlobalPauseFreezesStateAndMusic(t *testing.T) {
+	if !isTopLeftExitArea(36, 36) || isTopLeftExitArea(100, 36) {
+		t.Fatalf("unexpected top-left exit hit bounds")
+	}
+	if !isTopLeftPauseArea(100, 36) || isTopLeftPauseArea(36, 36) {
+		t.Fatalf("unexpected top-left pause hit bounds")
+	}
+	for x := 0; x <= 140; x++ {
+		if isTopLeftExitArea(x, 36) && isTopLeftPauseArea(x, 36) {
+			t.Fatalf("exit and pause hit areas overlap at x=%d", x)
+		}
+	}
+
+	g := newGame()
+	g.phase = phaseComposer
+	g.level = 8
+	g.l8 = newLevel8State(true)
+	g.l8.preIntroTicks = 0
+	g.l8.introTicks = 0
+	g.l8.touchGuiding = true
+	g.l8.hasTouchGuideID = true
+	g.frames = 42
+	g.l8.ticks = 17
+
+	g.setPaused(true)
+	if !g.paused {
+		t.Fatalf("expected g.paused=true")
+	}
+	for i := 0; i < 10; i++ {
+		if err := g.Update(); err != nil {
+			t.Fatalf("paused Update err: %v", err)
+		}
+	}
+	if g.frames != 42 || g.l8.ticks != 17 {
+		t.Fatalf("expected paused state frozen at frames=42 ticks=17, got frames=%d ticks=%d", g.frames, g.l8.ticks)
+	}
+
+	// Verify active audio player pauses & resumes when audio context is available.
+	if g.sound != nil && g.sound.ctx != nil {
+		p := g.sound.ctx.NewPlayerFromBytes(make([]byte, 44100*4))
+		p.Play()
+		g.l8Player = p
+		g.setPaused(false)
+		g.setPaused(true)
+		if p.IsPlaying() || !g.pausedL8Player {
+			t.Fatalf("expected l8Player paused on setPaused(true), playing=%v flag=%v", p.IsPlaying(), g.pausedL8Player)
+		}
+		g.setPaused(false)
+		if !p.IsPlaying() || g.pausedL8Player {
+			t.Fatalf("expected l8Player resumed on setPaused(false), playing=%v flag=%v", p.IsPlaying(), g.pausedL8Player)
+		}
+		p.Pause()
+	} else {
+		g.setPaused(false)
+	}
+	if g.paused || g.l8.touchGuiding || g.l8.hasTouchGuideID {
+		t.Fatalf("expected resume to clear paused/touchGuiding/hasTouchGuideID")
 	}
 }
