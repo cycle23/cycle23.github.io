@@ -520,17 +520,53 @@ func (g *game) resetTrophySpeed() {
 
 func (g *game) cycleTrophySpeed() {
 	switch {
-	case g.trophyToggleSpeed < 4.0:
-		g.trophyToggleSpeed = 5.0
-	case g.trophyToggleSpeed < 9.0:
-		g.trophyToggleSpeed = 10.0
-	case g.trophyToggleSpeed < 20.0:
-		g.trophyToggleSpeed = 25.0
-	case g.trophyToggleSpeed < 45.0:
-		g.trophyToggleSpeed = 50.0
+	case g.trophyToggleSpeed < 1.5:
+		g.trophyToggleSpeed = 2.0
+	case g.trophyToggleSpeed < 3.0:
+		g.trophyToggleSpeed = 4.0
+	case g.trophyToggleSpeed < 6.0:
+		g.trophyToggleSpeed = 8.0
+	case g.trophyToggleSpeed < 12.0:
+		g.trophyToggleSpeed = 16.0
+	case g.trophyToggleSpeed < 24.0:
+		g.trophyToggleSpeed = 32.0
+	case g.trophyToggleSpeed < 48.0:
+		g.trophyToggleSpeed = 64.0
+	case g.trophyToggleSpeed < 96.0:
+		g.trophyToggleSpeed = 128.0
 	default:
 		g.trophyToggleSpeed = 1.0
 	}
+}
+
+func trophyHoldSpeed(ticks int, shiftHeld bool) float64 {
+	switch {
+	case shiftHeld || ticks >= 215:
+		return 128.0
+	case ticks >= 180:
+		return 64.0
+	case ticks >= 145:
+		return 32.0
+	case ticks >= 110:
+		return 16.0
+	case ticks >= 75:
+		return 8.0
+	case ticks >= 42:
+		return 4.0
+	case ticks >= 16:
+		return 2.0
+	default:
+		return 1.0
+	}
+}
+
+func (g *game) skipTrophyParade() {
+	if len(g.trophies) <= 1 {
+		return
+	}
+	spanW := float64(len(g.trophies))*165.0 + worldW
+	g.trophyParadeOrder = buildMixedTrophyOrder(g.trophies)
+	g.trophyParadeOffset = posMod(g.trophyParadeOffset+worldW*0.65+rand.Float64()*spanW, spanW)
 }
 
 func (g *game) pauseTrophyAudio() {
@@ -571,6 +607,7 @@ func (g *game) enterTrophyRoom() {
 	g.trophies = g.buildTrophies()
 	g.trophyOrder = buildMixedTrophyOrder(g.trophies)
 	g.trophyParadeOrder = buildMixedTrophyOrder(g.trophies)
+	g.trophyParadeOffset = 0
 	g.trophyIdx = 0
 	g.trophyTicks = 0
 	g.trophyVisualTicks = 0
@@ -687,16 +724,8 @@ func (g *game) updateTrophyRoom(advance bool) {
 		holdSpeed := 1.0
 		if heldZoom {
 			g.trophyHoldTicks++
-			switch {
-			case ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsKeyPressed(ebiten.KeyShiftRight) || g.trophyHoldTicks >= 155:
-				holdSpeed = 50.0
-			case g.trophyHoldTicks >= 105:
-				holdSpeed = 25.0
-			case g.trophyHoldTicks >= 55:
-				holdSpeed = 10.0
-			case g.trophyHoldTicks >= 16:
-				holdSpeed = 5.0
-			}
+			shiftHeld := ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsKeyPressed(ebiten.KeyShiftRight)
+			holdSpeed = trophyHoldSpeed(g.trophyHoldTicks, shiftHeld)
 		} else {
 			g.trophyHoldTicks = 0
 		}
@@ -872,6 +901,7 @@ func (g *game) updateTrophyRoom(advance bool) {
 		}
 		if advanced {
 			if !g.trophiesDone() {
+				g.skipTrophyParade()
 				if len(g.l8Composition.Events) == 0 {
 					g.events = append(g.events, "life_appear")
 				}
@@ -1549,7 +1579,7 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		spanW := float64(len(order))*165.0 + worldW
 		for slot, idx := range order {
 			dt := g.trophies[idx]
-			px := posMod(float64(slot)*165.0-danceT*58.0, spanW) - 120.0
+			px := posMod(float64(slot)*165.0-danceT*58.0+g.trophyParadeOffset, spanW) - 120.0
 			if px < -90 || px > worldW+90 {
 				continue
 			}
@@ -1575,31 +1605,21 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		cap = fmt.Sprintf("%s  \u00d7%d", cap, tr.count)
 	}
 	drawShadowedText(screen, subFace, cap, cx, float64(floorY)+48, straightRGBA(255, 236, 160, uint8(255*alpha)))
-	topHint := fmt.Sprintf("TROPHY %d / %d   ·   SPACE: NEXT / HOLD: ZOOM   ·   [F]: 5x..50x", g.trophyIdx+1, len(g.trophies))
+	topHint := fmt.Sprintf("TROPHY %d / %d   ·   SPACE: NEXT / HOLD: ZOOM   ·   [F]: 2x..128x", g.trophyIdx+1, len(g.trophies))
 	if g.controls().isMobile() {
 		topHint = fmt.Sprintf("TROPHY %d / %d   ·   TAP: NEXT / HOLD: ZOOM", g.trophyIdx+1, len(g.trophies))
 	}
 	drawShadowedText(screen, lblFace, topHint, worldW/2, 30, straightRGBA(224, 216, 196, 232))
-	effVis := g.trophyToggleSpeed
-	switch {
-	case g.trophyHoldTicks >= 155:
-		effVis = math.Max(effVis, 50.0)
-	case g.trophyHoldTicks >= 105:
-		effVis = math.Max(effVis, 25.0)
-	case g.trophyHoldTicks >= 55:
-		effVis = math.Max(effVis, 10.0)
-	case g.trophyHoldTicks >= 16:
-		effVis = math.Max(effVis, 5.0)
-	}
+	effVis := math.Max(g.trophyToggleSpeed, trophyHoldSpeed(g.trophyHoldTicks, false))
 	if effVis > 1.0 {
 		pillTxt := fmt.Sprintf("%.0fx ZOOM · VO %.1fx", effVis, g.trophyVoiceSpeed)
 		pillBg := color.RGBA{196, 134, 24, 246}
 		switch {
-		case effVis >= 50.0:
+		case effVis >= 64.0:
 			pillBg = color.RGBA{136, 44, 198, 250}
-		case effVis >= 25.0:
+		case effVis >= 16.0:
 			pillBg = color.RGBA{196, 42, 118, 248}
-		case effVis >= 10.0:
+		case effVis >= 4.0:
 			pillBg = color.RGBA{214, 78, 36, 248}
 		}
 		drawRoundedPill(screen, lblFace, pillTxt, worldW-168, 30, 290, 36, pillBg, color.RGBA{255, 238, 152, 245}, color.White)
@@ -1670,13 +1690,13 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 	}
 	spdBg := color.RGBA{54, 78, 114, 238}
 	switch {
-	case spd >= 50.0:
+	case spd >= 64.0:
 		spdBg = color.RGBA{136, 44, 198, 250}
-	case spd >= 25.0:
+	case spd >= 16.0:
 		spdBg = color.RGBA{196, 42, 118, 248}
-	case spd >= 10.0:
+	case spd >= 4.0:
 		spdBg = color.RGBA{214, 82, 38, 246}
-	case spd >= 5.0:
+	case spd >= 2.0:
 		spdBg = color.RGBA{198, 138, 24, 244}
 	}
 	drawTrophyButton(screen, lblFace, 504, worldH-74, 230, 52, spdLbl, spdBg)

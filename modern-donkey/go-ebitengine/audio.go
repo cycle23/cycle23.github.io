@@ -41,20 +41,21 @@ func trophyAudioRate(visualSpeed float64) float64 {
 	return r
 }
 
-// trophyVoiceRate scales Trophy Room voices logarithmically up to 2.0x at 10x zoom,
-// then climbs linearly to 5.0x at 50x super-zoom.
+// trophyVoiceRate maps power-of-2 visual zoom stages (1, 2, 4, 8, 16, 32, 64, 128)
+// onto the 8 voice playback speeds: 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0.
+var trophyVoiceTable = [8]float64{1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0}
+
 func trophyVoiceRate(visualSpeed float64) float64 {
 	if visualSpeed <= 1.0 {
 		return 1.0
 	}
-	if visualSpeed <= 10.0 {
-		return 1.0 + math.Log10(visualSpeed)
+	k := math.Log2(visualSpeed)
+	if k >= 7.0 {
+		return trophyVoiceTable[7]
 	}
-	r := 2.0 + 3.0*(visualSpeed-10.0)/40.0
-	if r > 5.0 {
-		return 5.0
-	}
-	return r
+	i := int(k)
+	frac := k - float64(i)
+	return trophyVoiceTable[i] + frac*(trophyVoiceTable[i+1]-trophyVoiceTable[i])
 }
 
 // varSpeedPCMStream linearly interpolates 44.1 kHz stereo 16-bit PCM with smooth ~35ms rate slew
@@ -1351,7 +1352,7 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			rem := int(ev[len(ev)-1] - '0')
 			idx := 5 - rem // 0 for "5" .. 4 for "1"
 			if idx >= 0 && idx < len(a.countdown) {
-				vol := 0.55 + 0.11*float64(idx) // 0.55 on "5" .. 0.99 on final horn "1"
+				vol := 0.50 + 0.08*float64(idx) // 0.50 on "5" .. 0.82 on final horn "1"
 				a.playOneShot(a.countdown[idx], vol)
 			}
 		case "l8_beep_low":
@@ -1398,14 +1399,18 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				}
 			}
 			a.goatPileSounds = kept
+			if len(a.goatPileSounds) >= 6 {
+				break
+			}
+			stackScale := 1.0 / math.Sqrt(1.0+float64(len(a.goatPileSounds))*0.65)
 			var p *audio.Player
 			switch rand.Intn(3) {
 			case 0:
-				p = a.playOneShot(sfx.gameover, 0.42)
+				p = a.playOneShot(sfx.gameover, 0.16*stackScale)
 			case 1:
-				p = a.playOneShot(a.goatWindupSFX, 0.45)
+				p = a.playOneShot(a.goatWindupSFX, 0.17*stackScale)
 			default:
-				p = a.playOneShot(a.goatHopSFX, 0.40)
+				p = a.playOneShot(a.goatHopSFX, 0.15*stackScale)
 			}
 			if p != nil {
 				a.goatPileSounds = append(a.goatPileSounds, p)
@@ -1529,7 +1534,7 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 		case "level_clear":
 			stopPlayer(&a.jumpPlayer)
-			a.playOneShot(a.buzzerSFX, 0.96)
+			a.playOneShot(a.buzzerSFX, 0.72)
 			a.playOneShot(sfx.jump, 0.65)
 			clearClip := lvBank.clear
 			if len(clearClip) == 0 {

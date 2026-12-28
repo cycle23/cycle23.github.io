@@ -218,6 +218,7 @@ type game struct {
 	trophyBeatPos      float64
 	trophyBeatsPerSec  float64
 	trophyParadeOrder  []int
+	trophyParadeOffset float64
 	trophyLastBeatTick int
 	trophyMusicGain    float64
 	trophyVOMuted      bool

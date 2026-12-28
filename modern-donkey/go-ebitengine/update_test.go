@@ -1329,45 +1329,58 @@ func TestTrophyRoomSpeedModesAndReset(t *testing.T) {
 		t.Fatalf("expected initial 1.0 speed, got toggle=%v audio=%v", g.trophyToggleSpeed, g.trophyAudioSpeed)
 	}
 	g.cycleTrophySpeed()
-	if g.trophyToggleSpeed != 5.0 {
-		t.Fatalf("expected 5x toggle, got %v", g.trophyToggleSpeed)
+	if g.trophyToggleSpeed != 2.0 {
+		t.Fatalf("expected 2x toggle, got %v", g.trophyToggleSpeed)
 	}
 	g.updateTrophyRoom(false)
-	if g.trophyTicks != 5 {
-		t.Fatalf("expected trophyTicks=5 at 5x, got %d", g.trophyTicks)
+	if g.trophyTicks != 2 {
+		t.Fatalf("expected trophyTicks=2 at 2x, got %d", g.trophyTicks)
 	}
-	if math.Abs(g.trophyAudioSpeed-trophyAudioRate(5.0)) > 1e-6 {
-		t.Fatalf("expected log audio speed %.4f, got %.4f", trophyAudioRate(5.0), g.trophyAudioSpeed)
+	if math.Abs(g.trophyVoiceSpeed-1.2) > 1e-6 {
+		t.Fatalf("expected 1.2x voice speed at 2x, got %.4f", g.trophyVoiceSpeed)
 	}
-	g.cycleTrophySpeed()
-	if g.trophyToggleSpeed != 10.0 {
-		t.Fatalf("expected 10x toggle, got %v", g.trophyToggleSpeed)
+	if math.Abs(g.trophyAudioSpeed-trophyAudioRate(2.0)) > 1e-6 {
+		t.Fatalf("expected log audio speed %.4f, got %.4f", trophyAudioRate(2.0), g.trophyAudioSpeed)
+	}
+	g.cycleTrophySpeed() // 4x
+	g.cycleTrophySpeed() // 8x
+	if g.trophyToggleSpeed != 8.0 {
+		t.Fatalf("expected 8x toggle, got %v", g.trophyToggleSpeed)
+	}
+	g.updateTrophyRoom(false)
+	if g.trophyTicks != 10 {
+		t.Fatalf("expected trophyTicks=10 after +8x frame, got %d", g.trophyTicks)
+	}
+	if math.Abs(g.trophyVoiceSpeed-1.6) > 1e-6 {
+		t.Fatalf("expected 1.6x voice speed at 8x, got %.4f", g.trophyVoiceSpeed)
+	}
+	g.cycleTrophySpeed() // 16x
+	g.cycleTrophySpeed() // 32x
+	g.cycleTrophySpeed() // 64x
+	if g.trophyToggleSpeed != 64.0 {
+		t.Fatalf("expected 64x toggle, got %v", g.trophyToggleSpeed)
 	}
 	startReplay := g.l8ReplayTick
 	g.updateTrophyRoom(false)
-	if g.trophyTicks != 15 {
-		t.Fatalf("expected trophyTicks=15 after +10x frame, got %d", g.trophyTicks)
-	}
 	if g.l8ReplayTick-startReplay != 2 {
-		t.Fatalf("expected L8 replay to advance +2 ticks at 10x (2.0x audio), got +%d", g.l8ReplayTick-startReplay)
+		t.Fatalf("expected L8 replay to advance +2 ticks at 64x (2.0x audio), got +%d", g.l8ReplayTick-startReplay)
+	}
+	if math.Abs(g.trophyVoiceSpeed-2.5) > 1e-6 {
+		t.Fatalf("expected 2.5x voice rate at 64x zoom, got %v", g.trophyVoiceSpeed)
 	}
 	if math.Abs(g.trophyAudioSpeed-2.0) > 1e-6 {
-		t.Fatalf("expected 2.0x max audio rate at 10x, got %v", g.trophyAudioSpeed)
+		t.Fatalf("expected 2.0x max audio rate at 64x, got %v", g.trophyAudioSpeed)
 	}
-	g.cycleTrophySpeed()
-	if g.trophyToggleSpeed != 25.0 {
-		t.Fatalf("expected 25x toggle, got %v", g.trophyToggleSpeed)
-	}
-	g.cycleTrophySpeed()
-	if g.trophyToggleSpeed != 50.0 {
-		t.Fatalf("expected 50x toggle, got %v", g.trophyToggleSpeed)
+	g.cycleTrophySpeed() // 128x
+	if g.trophyToggleSpeed != 128.0 {
+		t.Fatalf("expected 128x toggle, got %v", g.trophyToggleSpeed)
 	}
 	g.updateTrophyRoom(false)
-	if math.Abs(g.trophyVoiceSpeed-5.0) > 1e-6 {
-		t.Fatalf("expected 5.0x voice rate at 50x zoom, got %v", g.trophyVoiceSpeed)
+	if math.Abs(g.trophyVoiceSpeed-3.0) > 1e-6 {
+		t.Fatalf("expected 3.0x voice rate at 128x zoom, got %v", g.trophyVoiceSpeed)
 	}
 	if math.Abs(g.trophyAudioSpeed-2.0) > 1e-6 {
-		t.Fatalf("expected 2.0x max music rate at 50x zoom, got %v", g.trophyAudioSpeed)
+		t.Fatalf("expected 2.0x max music rate at 128x zoom, got %v", g.trophyAudioSpeed)
 	}
 	g.cycleTrophySpeed()
 	if g.trophyToggleSpeed != 1.0 {
@@ -1381,7 +1394,7 @@ func TestTrophyRoomSpeedModesAndReset(t *testing.T) {
 	}
 	// Reset on completing all trophies.
 	g.enterTrophyRoom()
-	g.trophyToggleSpeed = 10.0
+	g.trophyToggleSpeed = 16.0
 	g.trophyIdx = len(g.trophies) - 1
 	g.trophyTicks = trophyShowTicks - 5
 	g.updateTrophyRoom(false)
@@ -1750,5 +1763,36 @@ func TestTrophyDance13And24Choreography(t *testing.T) {
 	}
 	if e4.liftY != 0 {
 		t.Fatalf("Beat 4 even slot expected grounded, got %+v", e4)
+	}
+}
+
+func TestTrophyParadeSkipsBetweenFades(t *testing.T) {
+	g := newPlayingGame()
+	g.run.signs = []sceneProp{{text: "SIGN A", level: 1}, {text: "SIGN B", level: 2}}
+	g.run.nature = []sceneProp{{spriteName: "grandma"}, {spriteName: "scarecrow"}}
+	g.run.objects = []sceneProp{{spriteName: "l1_fg_01"}, {spriteName: "l2_fg_05"}}
+	g.run.powers = []powerKind{powerShield}
+	g.enterTrophyRoom()
+	if g.trophyParadeOffset != 0 {
+		t.Fatalf("expected initial trophyParadeOffset=0, got %v", g.trophyParadeOffset)
+	}
+	g.trophyTicks = trophyShowTicks - 1
+	g.updateTrophyRoom(false)
+	if g.trophyIdx != 1 {
+		t.Fatalf("expected trophyIdx=1 after fade boundary, got %d", g.trophyIdx)
+	}
+	if g.trophyParadeOffset == 0 {
+		t.Fatalf("expected trophyParadeOffset to jump non-zero at fade boundary")
+	}
+	n := len(g.trophies)
+	if len(g.trophyParadeOrder) != n {
+		t.Fatalf("expected parade order len=%d, got %d", n, len(g.trophyParadeOrder))
+	}
+	seen := make([]bool, n)
+	for _, idx := range g.trophyParadeOrder {
+		if idx < 0 || idx >= n || seen[idx] {
+			t.Fatalf("invalid or duplicate index %d in parade order %v", idx, g.trophyParadeOrder)
+		}
+		seen[idx] = true
 	}
 }

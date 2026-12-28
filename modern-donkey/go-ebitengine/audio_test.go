@@ -325,35 +325,36 @@ func TestTrophyAudioRateLogarithmic(t *testing.T) {
 	}
 }
 
-func TestTrophyVoiceRateAndFiveStageZoom(t *testing.T) {
-	if r := trophyVoiceRate(1.0); r != 1.0 {
-		t.Fatalf("expected trophyVoiceRate(1)=1.0, got %.4f", r)
+func TestTrophyVoiceRateAndPowerOfTwoZoom(t *testing.T) {
+	cases := []struct {
+		speed float64
+		want  float64
+	}{
+		{1.0, 1.0},
+		{2.0, 1.2},
+		{4.0, 1.4},
+		{8.0, 1.6},
+		{16.0, 1.8},
+		{32.0, 2.0},
+		{64.0, 2.5},
+		{128.0, 3.0},
+		{256.0, 3.0},
 	}
-	if r := trophyVoiceRate(5.0); math.Abs(r-(1.0+math.Log10(5.0))) > 1e-6 {
-		t.Fatalf("expected trophyVoiceRate(5)~1.699, got %.4f", r)
-	}
-	if r := trophyVoiceRate(10.0); math.Abs(r-2.0) > 1e-6 {
-		t.Fatalf("expected trophyVoiceRate(10)=2.0, got %.4f", r)
-	}
-	if r := trophyVoiceRate(25.0); r <= 2.0 || r >= 5.0 {
-		t.Fatalf("expected 2.0 < trophyVoiceRate(25) < 5.0, got %.4f", r)
-	}
-	if r := trophyVoiceRate(50.0); math.Abs(r-5.0) > 1e-6 {
-		t.Fatalf("expected trophyVoiceRate(50)=5.0, got %.4f", r)
-	}
-	if r := trophyVoiceRate(100.0); r != 5.0 {
-		t.Fatalf("expected trophyVoiceRate(100)=5.0, got %.4f", r)
+	for _, tc := range cases {
+		if r := trophyVoiceRate(tc.speed); math.Abs(r-tc.want) > 1e-6 {
+			t.Fatalf("trophyVoiceRate(%.0f) = %.4f, want %.4f", tc.speed, r, tc.want)
+		}
 	}
 	pcm := make([]byte, 4000*4)
-	st := newVarSpeedPCMStream(pcm, 5.0, false)
+	st := newVarSpeedPCMStream(pcm, 3.0, false)
 	out := make([]byte, 800*4)
 	n, err := st.Read(out)
 	if err != nil && n == 0 {
-		t.Fatalf("expected 5x varSpeedPCMStream to emit samples, n=%d err=%v", n, err)
+		t.Fatalf("expected 3x varSpeedPCMStream to emit samples, n=%d err=%v", n, err)
 	}
 	g := newGame()
 	g.trophyToggleSpeed = 1.0
-	want := []float64{5, 10, 25, 50, 1}
+	want := []float64{2, 4, 8, 16, 32, 64, 128, 1}
 	for _, w := range want {
 		g.cycleTrophySpeed()
 		if g.trophyToggleSpeed != w {
