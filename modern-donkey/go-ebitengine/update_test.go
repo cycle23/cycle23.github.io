@@ -1662,3 +1662,93 @@ func TestL6CanMissRampAndClearOrFall(t *testing.T) {
 		t.Fatalf("expected ramp-free chasm fall to trigger takeHit, phase=%v lives=%d", g2.phase, g2.lives)
 	}
 }
+
+func TestTrophyParadeMixedCategories(t *testing.T) {
+	g := newPlayingGame()
+	g.run.signs = []sceneProp{
+		{text: "SIGN A", level: 1},
+		{text: "SIGN B", level: 2},
+		{text: "SIGN C", level: 3},
+	}
+	g.run.nature = []sceneProp{
+		{spriteName: "grandma"},
+		{spriteName: "scarecrow"},
+		{spriteName: "l1_dog"},
+	}
+	g.run.objects = []sceneProp{
+		{spriteName: "l1_fg_01"},
+		{spriteName: "l2_fg_05"},
+		{spriteName: "l3_fg_06"},
+	}
+	g.run.golds = []sceneProp{
+		{spriteName: "l2_fg_09"},
+		{spriteName: "l3_fg_08"},
+	}
+	g.run.powers = []powerKind{powerShield, powerLaser}
+
+	g.enterTrophyRoom()
+	n := len(g.trophies)
+	if n != 13 || len(g.trophyParadeOrder) != n {
+		t.Fatalf("expected 13 trophies and matching parade order, got %d / %d", n, len(g.trophyParadeOrder))
+	}
+	seen := make([]bool, n)
+	for _, idx := range g.trophyParadeOrder {
+		if idx < 0 || idx >= n || seen[idx] {
+			t.Fatalf("invalid or duplicate index %d in trophyParadeOrder=%v", idx, g.trophyParadeOrder)
+		}
+		seen[idx] = true
+	}
+	// Anti-clump check: no adjacent same-category pairs when categories are well balanced.
+	for i := 1; i < n; i++ {
+		cPrev := g.trophies[g.trophyParadeOrder[i-1]].category
+		cCur := g.trophies[g.trophyParadeOrder[i]].category
+		if cPrev == cCur {
+			t.Fatalf("found adjacent same-category trophies at %d/%d (cat=%d) in order=%v", i-1, i, cCur, g.trophyParadeOrder)
+		}
+	}
+	if g.trophies[g.trophyParadeOrder[0]].category == g.trophies[g.trophyParadeOrder[n-1]].category {
+		t.Fatalf("expected wrap-around categories to differ in parade order")
+	}
+}
+
+func TestTrophyDance13And24Choreography(t *testing.T) {
+	// Beat 1: even slot (1&3) hops & leans left; odd slot (2&4) stays grounded in plie.
+	e1 := trophyDancePose(0.14, 0, 0, 0, 0)
+	o1 := trophyDancePose(0.14, 1, 0, 0, 0)
+	if e1.liftY <= 15 || e1.rollZ >= 0 || e1.scaleY <= 1.05 {
+		t.Fatalf("Beat 1 even slot expected hop/left-lean/stretch, got %+v", e1)
+	}
+	if o1.liftY != 0 || o1.scaleY >= 1.0 {
+		t.Fatalf("Beat 1 odd slot expected grounded plie, got %+v", o1)
+	}
+
+	// Beat 2: odd slot (2&4) hops & leans right; even slot (1&3) stays grounded.
+	e2 := trophyDancePose(1.14, 0, 0, 0, 0)
+	o2 := trophyDancePose(1.14, 1, 0, 0, 0)
+	if o2.liftY <= 15 || o2.rollZ <= 0 || o2.scaleY <= 1.05 {
+		t.Fatalf("Beat 2 odd slot expected hop/right-lean/stretch, got %+v", o2)
+	}
+	if e2.liftY != 0 {
+		t.Fatalf("Beat 2 even slot expected grounded, got %+v", e2)
+	}
+
+	// Beat 3: even slot (1&3) hops & leans right (opposite Beat 1); odd stays grounded.
+	e3 := trophyDancePose(2.14, 0, 0, 0, 0)
+	o3 := trophyDancePose(2.14, 1, 0, 0, 0)
+	if e3.liftY <= 15 || e3.rollZ <= 0 {
+		t.Fatalf("Beat 3 even slot expected hop/right-lean, got %+v", e3)
+	}
+	if o3.liftY != 0 {
+		t.Fatalf("Beat 3 odd slot expected grounded, got %+v", o3)
+	}
+
+	// Beat 4: odd slot (2&4) hops & leans left (opposite Beat 2); even stays grounded.
+	e4 := trophyDancePose(3.14, 0, 0, 0, 0)
+	o4 := trophyDancePose(3.14, 1, 0, 0, 0)
+	if o4.liftY <= 15 || o4.rollZ >= 0 {
+		t.Fatalf("Beat 4 odd slot expected hop/left-lean, got %+v", o4)
+	}
+	if e4.liftY != 0 {
+		t.Fatalf("Beat 4 even slot expected grounded, got %+v", e4)
+	}
+}

@@ -56,9 +56,10 @@ type trophy struct {
 	caption  string
 	voiceKey string // optional assets/audio/trophyvo/<voiceKey>.ogg
 	count    int
-	level   int // 1..7 level where this item appeared (drives VO, music, and back-layer fade)
-	gold    bool
-	draw    func(g *game) *ebiten.Image // resolved lazily (assets may be nil in tests)
+	category int // 0=sign, 1=nature, 2=object, 3=gold, 4=special
+	level    int // 1..7 level where this item appeared (drives VO, music, and back-layer fade)
+	gold     bool
+	draw     func(g *game) *ebiten.Image // resolved lazily (assets may be nil in tests)
 }
 
 type runStats struct {
@@ -361,7 +362,7 @@ func (g *game) buildTrophies() []trophy {
 		if p.fromL8 {
 			lv = 8
 		}
-		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", voiceKey: signVoiceKey(p.text), level: lv, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
+		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", voiceKey: signVoiceKey(p.text), category: 0, level: lv, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
 	}
 	for _, p := range g.run.nature {
 		p := p
@@ -369,7 +370,7 @@ func (g *game) buildTrophies() []trophy {
 		if p.fromL8 {
 			lv = 8
 		}
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, category: 1, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.objects {
 		p := p
@@ -377,21 +378,21 @@ func (g *game) buildTrophies() []trophy {
 		if p.fromL8 {
 			lv = 8
 		}
-		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, category: 2, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, p := range g.run.golds {
 		p := p
-		add("gold:"+p.spriteName, trophy{caption: "GOLD " + stickerDisplayName(p.spriteName), voiceKey: p.spriteName, level: spriteLevel(p.spriteName, g.level), gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
+		add("gold:"+p.spriteName, trophy{caption: "GOLD " + stickerDisplayName(p.spriteName), voiceKey: p.spriteName, category: 3, level: spriteLevel(p.spriteName, g.level), gold: true, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
 	for _, k := range g.run.powers {
 		k := k
-		add(fmt.Sprintf("power:%d", k), trophy{caption: powerDefs[k].name, voiceKey: fmt.Sprintf("power_%d", k), level: int(k) + 1, draw: func(g *game) *ebiten.Image { return powerOrbImage(g, k) }})
+		add(fmt.Sprintf("power:%d", k), trophy{caption: powerDefs[k].name, voiceKey: fmt.Sprintf("power_%d", k), category: 4, level: int(k) + 1, draw: func(g *game) *ebiten.Image { return powerOrbImage(g, k) }})
 	}
 	for i := 0; i < g.run.hearts; i++ {
-		add("heart", trophy{caption: "EXTRA LIFE", voiceKey: "heart", level: g.level, draw: func(g *game) *ebiten.Image { return heartImage() }})
+		add("heart", trophy{caption: "EXTRA LIFE", voiceKey: "heart", category: 4, level: g.level, draw: func(g *game) *ebiten.Image { return heartImage() }})
 	}
 	for i := 0; i < g.run.roosters; i++ {
-		add("rooster", trophy{caption: "ROOSTERS", voiceKey: "rooster", level: g.level, draw: func(g *game) *ebiten.Image {
+		add("rooster", trophy{caption: "ROOSTERS", voiceKey: "rooster", category: 4, level: g.level, draw: func(g *game) *ebiten.Image {
 			if g.assets != nil && g.assets.coin != nil {
 				return g.assets.coinFrame(g.frames)
 			}
@@ -399,7 +400,7 @@ func (g *game) buildTrophies() []trophy {
 		}})
 	}
 	for i := 0; i < g.run.l8Orbs; i++ {
-		add("l8_orb", trophy{caption: "HARMONIC ORB", voiceKey: "l8_orb", level: 8, draw: func(g *game) *ebiten.Image {
+		add("l8_orb", trophy{caption: "HARMONIC ORB", voiceKey: "l8_orb", category: 4, level: 8, draw: func(g *game) *ebiten.Image {
 			if g.assets != nil {
 				return g.assets.l8Orb
 			}
@@ -407,7 +408,7 @@ func (g *game) buildTrophies() []trophy {
 		}})
 	}
 	if g.run.l8SymphonyWon {
-		add("l8_symphony", trophy{caption: "SYMPHONY MAESTRO", voiceKey: "l8_symphony", level: 8, gold: true, draw: func(g *game) *ebiten.Image {
+		add("l8_symphony", trophy{caption: "SYMPHONY MAESTRO", voiceKey: "l8_symphony", category: 4, level: 8, gold: true, draw: func(g *game) *ebiten.Image {
 			if g.assets != nil {
 				return g.assets.l8Bird
 			}
@@ -415,6 +416,93 @@ func (g *game) buildTrophies() []trophy {
 		}})
 	}
 	return out
+}
+
+// buildMixedTrophyOrder returns a random permutation of 0..len(trophies)-1 with
+// two anti-clump passes so categories stay thoroughly mixed across the parade.
+func buildMixedTrophyOrder(trophies []trophy) []int {
+	n := len(trophies)
+	if n == 0 {
+		return nil
+	}
+	order := rand.Perm(n)
+	if n <= 2 {
+		return order
+	}
+	for pass := 0; pass < 2; pass++ {
+		for i := 1; i < n; i++ {
+			prevCat := trophies[order[i-1]].category
+			if trophies[order[i]].category != prevCat {
+				continue
+			}
+			best := -1
+			start := rand.Intn(n)
+			for off := 0; off < n; off++ {
+				j := (start + off) % n
+				if j <= i {
+					continue
+				}
+				candCat := trophies[order[j]].category
+				if candCat == prevCat {
+					continue
+				}
+				if i+1 < n && candCat != trophies[order[i+1]].category {
+					best = j
+					break
+				}
+				if best < 0 {
+					best = j
+				}
+			}
+			if best >= 0 {
+				order[i], order[best] = order[best], order[i]
+			}
+		}
+		if trophies[order[n-1]].category == trophies[order[0]].category {
+			for j := 1; j < n-1; j++ {
+				c := trophies[order[j]].category
+				if c != trophies[order[0]].category && c != trophies[order[n-2]].category {
+					order[n-1], order[j] = order[j], order[n-1]
+					break
+				}
+			}
+		}
+	}
+	return order
+}
+
+func (g *game) paradeOrder() []int {
+	if len(g.trophyParadeOrder) == len(g.trophies) {
+		return g.trophyParadeOrder
+	}
+	order := make([]int, len(g.trophies))
+	for i := range order {
+		order[i] = i
+	}
+	return order
+}
+
+func levelDanceBPM(lv int) float64 {
+	switch lv {
+	case 1:
+		return 116
+	case 2:
+		return 126
+	case 3:
+		return 132
+	case 4:
+		return 128
+	case 5:
+		return 140
+	case 6:
+		return 136
+	case 7:
+		return 124
+	case 8:
+		return 136
+	default:
+		return 132
+	}
 }
 
 func (g *game) resetTrophySpeed() {
@@ -481,7 +569,8 @@ func (g *game) toggleTrophyVO() {
 func (g *game) enterTrophyRoom() {
 	g.phase = phaseTrophy
 	g.trophies = g.buildTrophies()
-	g.trophyOrder = rand.Perm(len(g.trophies))
+	g.trophyOrder = buildMixedTrophyOrder(g.trophies)
+	g.trophyParadeOrder = buildMixedTrophyOrder(g.trophies)
 	g.trophyIdx = 0
 	g.trophyTicks = 0
 	g.trophyVisualTicks = 0
@@ -511,7 +600,9 @@ func (g *game) enterTrophyRoom() {
 	g.trophyMelodyEnv = 0
 	g.trophyChoirEnv = 0
 	g.trophyDancePhase = 0
-	g.trophyBeatRate = 1.6
+	g.trophyBeatPos = 0
+	g.trophyBeatsPerSec = 2.2
+	g.trophyBeatRate = 2.2
 	g.trophyLastBeatTick = -1
 	g.trophyVOMuted = false
 	g.trophyMusicGain = l8TrophyBaseGain
@@ -654,14 +745,39 @@ func (g *game) updateTrophyRoom(advance bool) {
 					g.trophyBassVel = math.Min(3.2, g.trophyBassVel+2.1*velNorm)
 					if g.trophyLastBeatTick >= 0 {
 						dt := g.l8ReplayTick - g.trophyLastBeatTick
-						if dt >= 12 && dt <= 180 {
-							rate := math.Pi / (float64(dt) * stepSec)
-							if rate < 0.9 {
-								rate = 0.9
-							} else if rate > 3.2 {
-								rate = 3.2
+						if dt >= 16 && dt <= 160 {
+							var beatTicks, targetBeat float64
+							inBar := posMod(g.trophyBeatPos, 4.0)
+							switch {
+							case dt >= 72: // full 4-beat bar
+								beatTicks = float64(dt) / 4.0
+								targetBeat = 0.0
+							case dt >= 36: // half-bar 1&3 pulse
+								beatTicks = float64(dt) / 2.0
+								if math.Abs(inBar-2.0) < math.Abs(posMod(inBar+2.0, 4.0)-2.0) {
+									targetBeat = 2.0
+								} else {
+									targetBeat = 0.0
+								}
+							default: // quarter-note beat
+								beatTicks = float64(dt)
+								targetBeat = math.Mod(math.Round(inBar), 4.0)
 							}
-							g.trophyBeatRate += (rate - g.trophyBeatRate) * 0.25
+							bps := math.Max(1.6, math.Min(3.0, 60.0/beatTicks))
+							g.trophyBeatsPerSec += (bps - g.trophyBeatsPerSec) * 0.28
+							g.trophyBeatRate = g.trophyBeatsPerSec
+							phaseErr := targetBeat - inBar
+							if phaseErr > 2.0 {
+								phaseErr -= 4.0
+							} else if phaseErr < -2.0 {
+								phaseErr += 4.0
+							}
+							if phaseErr > 0.35 {
+								phaseErr = 0.35
+							} else if phaseErr < -0.35 {
+								phaseErr = -0.35
+							}
+							g.trophyBeatPos = math.Max(0, g.trophyBeatPos+phaseErr*0.32)
 						}
 					}
 					g.trophyLastBeatTick = g.l8ReplayTick
@@ -716,12 +832,19 @@ func (g *game) updateTrophyRoom(advance bool) {
 	g.trophyMelodyEnv *= 0.965
 	g.trophyChoirEnv *= 0.975
 	if len(g.l8Composition.Events) == 0 {
-		g.trophyBeatRate += (1.9 - g.trophyBeatRate) * 0.04
+		curLv := g.level
+		if !g.trophiesDone() && g.trophyIdx < len(g.trophyOrder) {
+			curLv = g.trophies[g.trophyOrder[g.trophyIdx]].level
+		}
+		targetBPS := levelDanceBPM(curLv) / 60.0
+		g.trophyBeatsPerSec += (targetBPS - g.trophyBeatsPerSec) * 0.05
+		g.trophyBeatRate = g.trophyBeatsPerSec
 	}
-	if g.trophyBeatRate <= 0 {
-		g.trophyBeatRate = 1.6
+	if g.trophyBeatsPerSec <= 0 {
+		g.trophyBeatsPerSec = 2.2
 	}
-	g.trophyDancePhase += g.trophyBeatRate * stepSec * audioRate
+	g.trophyBeatPos += g.trophyBeatsPerSec * stepSec * audioRate
+	g.trophyDancePhase = g.trophyBeatPos * math.Pi * 0.5
 	g.trophyVisualTicks += audioRate
 	if len(g.l8Composition.Events) > 0 && g.l8Ensemble != nil {
 		g.syncL8PlayerVolume()
@@ -1063,6 +1186,156 @@ func drawImage3D(screen, img *ebiten.Image, cx, cy, targetH, angle float64, alph
 	screen.DrawTriangles(vs, is, img, &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterLinear})
 }
 
+type dancePose struct {
+	liftY  float64
+	stepX  float64
+	rollZ  float64
+	yawY   float64
+	scaleX float64
+	scaleY float64
+}
+
+func smoothstep01(u float64) float64 {
+	if u <= 0 {
+		return 0
+	}
+	if u >= 1 {
+		return 1
+	}
+	return u * u * (3 - 2*u)
+}
+
+// trophyDancePose computes crisp 4-beat choreography:
+// even slots accent beats 1 & 3 (step left on 1, right on 3);
+// odd slots accent beats 2 & 4 (step right on 2, left on 4).
+// Off-beats stay planted in a grounded plie groove for clear beat contrast.
+func trophyDancePose(beatPos float64, slot int, bassPos, melEnv, choirEnv float64) dancePose {
+	beatInBar := posMod(beatPos, 4.0)
+	beatIdx := int(beatInBar) // 0=1, 1=2, 2=3, 3=4
+	f := beatInBar - float64(beatIdx)
+	barNum := int(math.Floor(beatPos / 4.0))
+
+	group := posMod(float64(slot), 2.0) // 0 -> 1&3, 1 -> 2&4
+	isAccentBeat := false
+	accentSide := 1.0
+	isSecondAccent := false
+	if group < 0.5 {
+		if beatIdx == 0 {
+			isAccentBeat = true
+			accentSide = -1.0
+		} else if beatIdx == 2 {
+			isAccentBeat = true
+			accentSide = 1.0
+			isSecondAccent = true
+		} else if beatIdx == 1 {
+			accentSide = -1.0
+		} else {
+			accentSide = 1.0
+		}
+	} else {
+		if beatIdx == 1 {
+			isAccentBeat = true
+			accentSide = 1.0
+		} else if beatIdx == 3 {
+			isAccentBeat = true
+			accentSide = -1.0
+			isSecondAccent = true
+		} else if beatIdx == 2 {
+			accentSide = 1.0
+		} else {
+			accentSide = -1.0
+		}
+	}
+
+	if isAccentBeat {
+		var pop float64
+		if f < 0.14 {
+			pop = math.Sin((f / 0.14) * math.Pi * 0.5)
+		} else if f < 0.68 {
+			pop = math.Cos(((f - 0.14) / 0.54) * math.Pi * 0.5)
+		}
+		var land float64
+		if f >= 0.64 && f < 0.90 {
+			land = math.Sin(((f - 0.64) / 0.26) * math.Pi)
+		}
+		energy := 1.0 + 0.35*math.Max(0, bassPos) + 0.22*melEnv + 0.28*choirEnv
+		baseHop := 24.0
+		if slot%3 == 0 {
+			baseHop = 30.0
+		}
+		yawY := accentSide * 0.28 * pop
+		if isSecondAccent && (barNum+slot/2)%2 == 0 {
+			yawY = accentSide * 2 * math.Pi * smoothstep01(math.Min(1.0, f/0.75))
+		}
+		return dancePose{
+			liftY:  baseHop * energy * pop,
+			stepX:  accentSide * 11.0 * (0.40 + 0.60*pop),
+			rollZ:  accentSide*(0.24*energy)*(0.35+0.65*pop) - accentSide*0.05*land,
+			yawY:   yawY,
+			scaleX: 1.0 - 0.12*pop + 0.14*land,
+			scaleY: 1.0 + 0.16*pop - 0.13*land,
+		}
+	}
+
+	dip := math.Sin(f * math.Pi)
+	return dancePose{
+		liftY:  0,
+		stepX:  -accentSide * 4.0 * dip,
+		rollZ:  -accentSide * 0.09 * dip,
+		yawY:   -accentSide * 0.12 * dip,
+		scaleX: 1.0 + 0.09*dip,
+		scaleY: 1.0 - 0.10*dip,
+	}
+}
+
+// drawImage3DDance renders img with 3D Y-yaw spin, 2D Z-tilt, and squash-stretch
+// anchored at the bottom-center foot point (footX, footY) so hops land cleanly on the floor.
+func drawImage3DDance(screen, img *ebiten.Image, footX, footY, targetH, yawY, rollZ, scaleX, scaleY float64, alpha float32, gold bool) {
+	if img == nil {
+		return
+	}
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	if w <= 0 || h <= 0 {
+		return
+	}
+	s := targetH / h
+	if w*s > trophyMaxW {
+		s = trophyMaxW / w
+	}
+	hw := w * s * 0.5 * scaleX
+	fullH := h * s * scaleY
+	ca, sa := math.Cos(yawY), math.Sin(yawY)
+	cr, sr := math.Cos(rollZ), math.Sin(rollZ)
+	corner := func(sideX, normY float64) (float64, float64) {
+		z := sideX * sa * hw
+		p := trophyPerspF / (trophyPerspF + z)
+		lx := sideX * ca * hw * p
+		ly := normY * fullH * p
+		return footX + lx*cr - ly*sr, footY + lx*sr + ly*cr
+	}
+	lx0, ly0 := corner(-1, -1)
+	rx0, ry0 := corner(1, -1)
+	rx1, ry1 := corner(1, 0)
+	lx1, ly1 := corner(-1, 0)
+	shade := float32(1)
+	if ca < 0 {
+		shade = 0.45
+	}
+	r, gr, bl := shade, shade, shade
+	if gold {
+		r, gr, bl = shade*1.15, shade, shade*0.55
+	}
+	mk := func(x, y float64, sx, sy float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: float32(x), DstY: float32(y), SrcX: sx, SrcY: sy, ColorR: r * alpha, ColorG: gr * alpha, ColorB: bl * alpha, ColorA: alpha}
+	}
+	x0, y0 := float32(b.Min.X), float32(b.Min.Y)
+	x1, y1 := float32(b.Max.X), float32(b.Max.Y)
+	vs := []ebiten.Vertex{mk(lx0, ly0, x0, y0), mk(rx0, ry0, x1, y0), mk(rx1, ry1, x1, y1), mk(lx1, ly1, x0, y1)}
+	is := []uint16{0, 1, 2, 0, 2, 3}
+	screen.DrawTriangles(vs, is, img, &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterLinear})
+}
+
 var grayShader = func() *ebiten.Shader {
 	s, err := ebiten.NewShader([]byte(`//kage:unit pixels
 package main
@@ -1194,15 +1467,16 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 			}
 			drawCenteredText(screen, subFace, msg, worldW/2, 340, creamColor)
 		} else {
+			order := g.paradeOrder()
 			cols, _, cell := packGrid(n, 1180, 520)
 			usedW := float64(cols) * cell
-			gridLift := math.Max(0, g.trophyBassPos)*10.0 + g.trophyChoirEnv*8.0
-			for i, tr := range g.trophies {
-				c, r := i%cols, i/cols
+			for pos, idx := range order {
+				tr := g.trophies[idx]
+				c, r := pos%cols, pos/cols
 				cx := 50 + (1180-usedW)/2 + cell*(float64(c)+0.5)
 				cy := 120 + cell*(float64(r)+0.5)
-				gridAngle := (0.26 + 0.20*g.trophyMelodyEnv) * math.Sin(g.trophyDancePhase+float64(c)*0.4+float64(r)*0.3)
-				drawImage3D(screen, tr.draw(g), cx, cy-gridLift, cell*0.8, gridAngle, 1, tr.gold)
+				pose := trophyDancePose(g.trophyBeatPos, (c+r)%2, g.trophyBassPos, g.trophyMelodyEnv, g.trophyChoirEnv)
+				drawImage3DDance(screen, tr.draw(g), cx+pose.stepX*0.35, cy+cell*0.42-pose.liftY*0.45, cell*0.8, pose.yawY, pose.rollZ*0.65, pose.scaleX, pose.scaleY, 1, tr.gold)
 			}
 		}
 		g.drawTrophyButtons(screen, lblFace)
@@ -1267,33 +1541,34 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	// Pedestal shadow under the trophy.
 	fillEllipse(screen, float32(cx), floorY-4, 120, 12, straightRGBA(0, 0, 0, uint8(120*alpha)))
 
-	// Smooth music-synchronized Trophy Dance parade (locked to bass spring, melody contour & choir swells).
+	// Mixed-category Trophy Dance parade locked to 1&3 / 2&4 beats with foot-anchored hops & shadows.
 	if len(g.trophies) > 1 {
 		danceT := vt
-		paradeY := float64(floorY) - 60
-		bassLift := math.Max(0, g.trophyBassPos) * 26.0
-		melLift := (g.trophyMelodyPitch - 0.4) * 22.0 * (0.35 + 0.65*g.trophyMelodyEnv)
-		choirLift := g.trophyChoirEnv * 18.0
-		for i := range g.trophies {
-			dt := g.trophies[i]
-			px := posMod(float64(i)*190.0-danceT*55.0, float64(len(g.trophies))*190.0+worldW) - 120.0
-			if px < -80 || px > worldW+80 {
+		order := g.paradeOrder()
+		paradeFloorY := float64(floorY) - 8
+		spanW := float64(len(order))*165.0 + worldW
+		for slot, idx := range order {
+			dt := g.trophies[idx]
+			px := posMod(float64(slot)*165.0-danceT*58.0, spanW) - 120.0
+			if px < -90 || px > worldW+90 {
 				continue
 			}
-			wave := 0.78 + 0.22*math.Cos(g.trophyDancePhase-float64(i)*0.45)
-			lift := bassLift*wave + melLift + choirLift
-			sway := (0.14 + 0.14*g.trophyMelodyEnv) * math.Sin(g.trophyDancePhase+float64(i)*0.35)
-			drawImage3D(screen, dt.draw(g), px, paradeY-lift, 82, sway, 0.44*alpha, dt.gold)
+			pose := trophyDancePose(g.trophyBeatPos, slot, g.trophyBassPos, g.trophyMelodyEnv, g.trophyChoirEnv)
+			shadowRX := float32(34.0 / (1.0 + pose.liftY*0.015))
+			shadowA := uint8(float32(105.0/(1.0+pose.liftY*0.02)) * alpha)
+			fillEllipse(screen, float32(px+pose.stepX), float32(paradeFloorY), shadowRX, 7, straightRGBA(0, 0, 0, shadowA))
+			drawImage3DDance(screen, dt.draw(g), px+pose.stepX, paradeFloorY-pose.liftY, 92, pose.yawY, pose.rollZ, pose.scaleX, pose.scaleY, 0.64*alpha, dt.gold)
 		}
 	}
 
 	angle := g.trophyDancePhase*0.42 + float64(g.trophyIdx)*1.3
-	heroLift := math.Max(0, g.trophyBassPos)*16.0 + (g.trophyMelodyPitch-0.45)*26.0*g.trophyMelodyEnv + g.trophyChoirEnv*14.0
-	heroH := trophyTargetH * (1.0 + 0.045*math.Max(0, g.trophyBassPos) + 0.03*g.trophyChoirEnv)
+	heroPose := trophyDancePose(g.trophyBeatPos, g.trophyIdx*2, g.trophyBassPos, g.trophyMelodyEnv, g.trophyChoirEnv)
+	heroFootY := float64(floorY) - 40 - heroPose.liftY*0.38 - (g.trophyMelodyPitch-0.45)*18.0*g.trophyMelodyEnv
+	heroH := trophyTargetH * (1.0 + 0.04*math.Max(0, g.trophyBassPos) + 0.025*g.trophyChoirEnv)
 	if tr.gold {
-		fillEllipse(screen, float32(cx), float32(cy-heroLift), 190, 190, straightRGBA(255, 220, 68, uint8(32*alpha)))
+		fillEllipse(screen, float32(cx), float32(heroFootY-heroH*0.5), 190, 190, straightRGBA(255, 220, 68, uint8(32*alpha)))
 	}
-	drawImage3D(screen, tr.draw(g), cx, cy-heroLift, heroH, angle, alpha, tr.gold)
+	drawImage3DDance(screen, tr.draw(g), cx+heroPose.stepX*0.38, heroFootY, heroH, angle, heroPose.rollZ*0.38, 1+(heroPose.scaleX-1)*0.38, 1+(heroPose.scaleY-1)*0.38, alpha, tr.gold)
 
 	cap := tr.caption
 	if tr.count > 1 {

@@ -215,6 +215,9 @@ type game struct {
 	trophyChoirEnv     float64
 	trophyDancePhase   float64
 	trophyBeatRate     float64
+	trophyBeatPos      float64
+	trophyBeatsPerSec  float64
+	trophyParadeOrder  []int
 	trophyLastBeatTick int
 	trophyMusicGain    float64
 	trophyVOMuted      bool
