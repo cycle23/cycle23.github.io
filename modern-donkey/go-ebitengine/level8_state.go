@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"github.com/hajimehoshi/ebiten/v2"
 	"modern-donkey/chamber"
 )
 
@@ -686,12 +687,16 @@ type level8State struct {
 	lastStabTick          int
 
 	// Donkey soaring conductor physics (animated run / jump / oops)
-	donkeyY       float64
-	donkeyVY      float64
-	donkeyHolding bool
-	donkeyWasHeld bool
-	donkeyTrail   [12]l8TrailDot
-	donkeyTrailI  int
+	donkeyY         float64
+	donkeyVY        float64
+	donkeyHolding   bool
+	donkeyWasHeld   bool
+	touchGuiding    bool
+	touchTargetY    float64
+	touchGuideID    ebiten.TouchID
+	hasTouchGuideID bool
+	donkeyTrail     [12]l8TrailDot
+	donkeyTrailI    int
 
 	// Subtle hover highlight over clickable floating targets
 	hoverX     float64

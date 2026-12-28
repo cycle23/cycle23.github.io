@@ -24,31 +24,31 @@ var (
 func (g *game) Draw(screen *ebiten.Image) {
 	defer logPanicIfAny("Draw")
 	defer func() {
+		g.controls().drawOverlayChrome(g, screen)
 		if g.exitConfirm {
 			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 12, 195}, false)
-			const bw, bh = float32(460), float32(150)
+			const bw, bh = float32(520), float32(192)
 			bx, by := float32(worldW/2)-bw/2, float32(worldH/2)-bh/2
 			vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 30, 28, 250}, false)
-			vector.StrokeRect(screen, bx, by, bw, bh, 3, roosterYellow, false)
-			var titleF, lblF *text.GoTextFace
+			vector.StrokeRect(screen, bx, by, bw, bh, 3.5, roosterYellow, false)
+			var titleF *text.GoTextFace
 			if g.fonts != nil {
-				titleF, lblF = g.fonts.subtitle, g.fonts.label
+				titleF = g.fonts.subtitle
 			}
-			drawCenteredText(screen, titleF, "EXIT GAME?", worldW/2, float64(by)+42, roosterYellow)
-			yx, yy, yw, yh := float32(worldW/2-140), by+80, float32(120), float32(48)
-			nx, ny, nw, nh := float32(worldW/2+20), by+80, float32(120), float32(48)
-			vector.DrawFilledRect(screen, yx, yy, yw, yh, color.RGBA{168, 48, 52, 240}, false)
-			vector.StrokeRect(screen, yx, yy, yw, yh, 2, roosterYellow, false)
-			drawCenteredText(screen, lblF, "YES", float64(yx+yw/2), float64(yy+yh/2), color.White)
-			vector.DrawFilledRect(screen, nx, ny, nw, nh, color.RGBA{46, 62, 82, 240}, false)
-			vector.StrokeRect(screen, nx, ny, nw, nh, 2, creamColor, false)
-			drawCenteredText(screen, lblF, "NO", float64(nx+nw/2), float64(ny+nh/2), color.White)
+			drawCenteredText(screen, titleF, "EXIT GAME?", worldW/2, float64(by)+48, roosterYellow)
+			yx, yy, yw, yh := float32(worldW/2-210), by+98, float32(188), float32(68)
+			nx, ny, nw, nh := float32(worldW/2+22), by+98, float32(188), float32(68)
+			vector.DrawFilledRect(screen, yx, yy, yw, yh, color.RGBA{168, 48, 52, 245}, false)
+			vector.StrokeRect(screen, yx, yy, yw, yh, 2.5, roosterYellow, false)
+			drawCenteredText(screen, titleF, "YES", float64(yx+yw/2), float64(yy+yh/2), color.White)
+			vector.DrawFilledRect(screen, nx, ny, nw, nh, color.RGBA{46, 62, 82, 245}, false)
+			vector.StrokeRect(screen, nx, ny, nw, nh, 2.5, creamColor, false)
+			drawCenteredText(screen, titleF, "NO", float64(nx+nw/2), float64(ny+nh/2), color.White)
 		}
 	}()
 	switch g.phase {
 	case phaseComposer:
 		g.drawLevel8(screen)
-		g.controls().drawOverlayChrome(g, screen)
 		return
 	case phaseFinale:
 		g.drawFinale(screen)
@@ -76,7 +76,6 @@ func (g *game) Draw(screen *ebiten.Image) {
 		g.drawPinkie(g.introBuf, 0, 0)
 		g.drawHud(g.introBuf)
 		g.drawLevel1Intro(screen)
-		g.controls().drawOverlayChrome(g, screen)
 		return
 	}
 	if g.phase == phaseIntro && (g.level == 2 || g.level == 3) {
@@ -88,7 +87,6 @@ func (g *game) Draw(screen *ebiten.Image) {
 		g.drawPinkie(g.introBuf, 0, 0)
 		g.drawHud(g.introBuf)
 		g.drawLevelMiniIntro(screen)
-		g.controls().drawOverlayChrome(g, screen)
 		return
 	}
 	if g.isZenMeditation() {
@@ -106,7 +104,6 @@ func (g *game) Draw(screen *ebiten.Image) {
 		g.drawPowerOrbAndFx(g.introBuf, ox, oy)
 		g.drawHud(g.introBuf)
 		g.drawMeditationZoom(screen)
-		g.controls().drawOverlayChrome(g, screen)
 		return
 	}
 	ox, oy := g.shakeOffset()
@@ -143,7 +140,6 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawLevelThemeFront(screen, ox, oy)
 	g.drawHud(screen)
 	g.drawOverlay(screen)
-	g.controls().drawOverlayChrome(g, screen)
 }
 
 func (g *game) Layout(int, int) (int, int) {
@@ -823,7 +819,7 @@ func (g *game) drawCollectionHud(screen *ebiten.Image, face *text.GoTextFace) {
 	}
 	x0 := 34.0
 	if g.controls().isMobile() {
-		x0 = 76.0
+		x0 = 96.0
 	}
 	count := 4
 	if g.curLv() < 2 {

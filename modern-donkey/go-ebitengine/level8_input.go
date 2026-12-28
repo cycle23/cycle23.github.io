@@ -77,7 +77,16 @@ func (g *game) handleLevel8Input() bool {
 
 	if pressed {
 		fx, fy := float64(px), float64(py)
-		if fy >= 12 && fy <= 56 && fx >= worldW-168 && fx <= worldW-20 {
+		finishX0, finishY1 := float64(worldW-168), 56.0
+		pad := 0.0
+		if g.controls().isMobile() {
+			finishX0, finishY1 = float64(worldW-190), 72.0
+			pad = 18.0
+		}
+		if g.controls().isMobile() && isTopLeftExitArea(px, py) {
+			return false
+		}
+		if fy >= 12 && fy <= finishY1 && fx >= finishX0 && fx <= worldW-20 {
 			g.finishLevel8()
 			return true
 		}
@@ -87,7 +96,7 @@ func (g *game) handleLevel8Input() bool {
 		for i := range s.roosters {
 			r := &s.roosters[i]
 			ry := r.y + math.Sin(r.phase)*28
-			if !r.caught && math.Hypot(fx-r.x, fy-ry) < 56 {
+			if !r.caught && math.Hypot(fx-r.x, fy-ry) < 56+pad {
 				r.caught = true
 				g.advanceMovement(r.x, ry)
 				return false
@@ -99,7 +108,7 @@ func (g *game) handleLevel8Input() bool {
 				continue
 			}
 			oy := o.y + math.Sin(o.phase)*22
-			if !o.caught && math.Hypot(fx-o.x, fy-oy) < 50 {
+			if !o.caught && math.Hypot(fx-o.x, fy-oy) < 50+pad {
 				o.caught = true
 				s.dismissChoiceSiblings(o.choiceID)
 				g.activateMod(o.kind, o.x, oy, true)
@@ -109,7 +118,7 @@ func (g *game) handleLevel8Input() bool {
 		for i := range s.lanterns {
 			l := &s.lanterns[i]
 			ly := l.y + math.Sin(l.phase)*20
-			if !l.caught && math.Hypot(fx-l.x, fy-ly) < 48 {
+			if !l.caught && math.Hypot(fx-l.x, fy-ly) < 48+pad {
 				g.catchLantern(l)
 				return false
 			}
@@ -120,19 +129,58 @@ func (g *game) handleLevel8Input() bool {
 				continue
 			}
 			sy := sg.y + math.Sin(sg.phase)*16
-			if !sg.caught && math.Hypot(fx-sg.x, fy-sy) < 62 {
+			if !sg.caught && math.Hypot(fx-sg.x, fy-sy) < 62+pad {
 				g.catchMusicalSign(sg)
 				return false
 			}
 		}
 	}
 
-	if !s.donkeyHolding {
-		if ids := ebiten.TouchIDs(); len(ids) > 0 {
-			tx, ty := ebiten.TouchPosition(ids[0])
-			if tx < 360 && ty > 120 && ty < 600 {
-				s.donkeyHolding = true
+	if g.controls().isMobile() {
+		ids := ebiten.TouchIDs()
+		chosen := false
+		var chosenID ebiten.TouchID
+		var chosenY int
+		if s.hasTouchGuideID {
+			for _, id := range ids {
+				if id != s.touchGuideID {
+					continue
+				}
+				tx, ty := ebiten.TouchPosition(id)
+				if !isTopLeftExitArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) {
+					chosen = true
+					chosenID = id
+					chosenY = ty
+				}
+				break
 			}
+		}
+		if !chosen {
+			for _, id := range ids {
+				tx, ty := ebiten.TouchPosition(id)
+				if isTopLeftExitArea(tx, ty) || (tx >= worldW-190 && ty <= 72) {
+					continue
+				}
+				chosen = true
+				chosenID = id
+				chosenY = ty
+				break
+			}
+		}
+		if chosen {
+			target := float64(chosenY) - l8DonkeyBaseY
+			if target < l8DonkeyMinY {
+				target = l8DonkeyMinY
+			} else if target > 0 {
+				target = 0
+			}
+			s.touchGuiding = true
+			s.hasTouchGuideID = true
+			s.touchGuideID = chosenID
+			s.touchTargetY = target
+		} else {
+			s.touchGuiding = false
+			s.hasTouchGuideID = false
 		}
 	}
 	return false

@@ -148,7 +148,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 			cardTitle = "1 / 4  ·  SOAR WITH DONKEY"
 			cardBody = "HOLD SPACE TO FLY UP & DOWN"
 			if g.controls().isMobile() {
-				cardBody = "HOLD LEFT SIDE TO FLY UP & DOWN"
+				cardBody = "DRAG UP & DOWN TO GUIDE DONKEY LIKE A SLIDER"
 			}
 		case 1:
 			rx0, ry0, rx1, ry1 = 230, 136, 1190, 504
@@ -687,6 +687,14 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		}
 		drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 40, 20, color.RGBA{46, 34, 22, 226}, color.RGBA{232, 206, 148, 228}, roosterYellow)
 	}
+	birdTarget := 54.0
+	birdRingR := float32(31)
+	birdPillOff := 42.0
+	if s.mobile {
+		birdTarget = 88.0
+		birdRingR = 48
+		birdPillOff = 58.0
+	}
 	leadHighDrawn, leadLowDrawn, leadStdDrawn := false, false, false
 	for i := range s.birds {
 		b := &s.birds[i]
@@ -706,18 +714,18 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			glow = straightRGBA(246, 178, 114, 70)
 		} else if b.forkID > 0 && b.track == 0 {
 			glow = straightRGBA(248, 222, 134, 76)
-			vector.StrokeCircle(screen, float32(b.x), float32(by), 31, 2.0, straightRGBA(248, 222, 134, 165), vecAA())
+			vector.StrokeCircle(screen, float32(b.x), float32(by), birdRingR, 2.0, straightRGBA(248, 222, 134, 165), vecAA())
 		}
-		drawPresetSprite(screen, g.assets, img, b.x, by, 54, glow, 0)
+		drawPresetSprite(screen, g.assets, img, b.x, by, birdTarget, glow, 0)
 		if b.forkID > 0 && b.track == 1 && !leadHighDrawn {
 			leadHighDrawn = true
-			drawRoundedPill(screen, face, "HIGH CHORUS", b.x, by-42, 126, 20, color.RGBA{24, 48, 56, 232}, color.RGBA{124, 224, 210, 240}, color.RGBA{222, 250, 248, 255})
+			drawRoundedPill(screen, face, "HIGH CHORUS", b.x, by-birdPillOff, 126, 20, color.RGBA{24, 48, 56, 232}, color.RGBA{124, 224, 210, 240}, color.RGBA{222, 250, 248, 255})
 		} else if b.isLow && !leadLowDrawn {
 			leadLowDrawn = true
-			drawRoundedPill(screen, face, "LOW CHORUS", b.x, by+42, 122, 20, color.RGBA{58, 34, 26, 232}, color.RGBA{244, 172, 108, 240}, color.RGBA{255, 236, 214, 255})
+			drawRoundedPill(screen, face, "LOW CHORUS", b.x, by+birdPillOff, 122, 20, color.RGBA{58, 34, 26, 232}, color.RGBA{244, 172, 108, 240}, color.RGBA{255, 236, 214, 255})
 		} else if b.forkID == 0 && !b.isLow && !leadStdDrawn {
 			leadStdDrawn = true
-			drawRoundedPill(screen, face, "CHORUS MELODY", b.x, by-42, 134, 20, color.RGBA{32, 42, 64, 228}, color.RGBA{156, 184, 236, 235}, color.White)
+			drawRoundedPill(screen, face, "CHORUS MELODY", b.x, by-birdPillOff, 134, 20, color.RGBA{32, 42, 64, 228}, color.RGBA{156, 184, 236, 235}, color.White)
 		}
 	}
 
@@ -763,13 +771,25 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 	}
 
 	// 5b. Floating Solo Relics (OBJECTS trophies that dynamically switch the Solo Voice!)
+	relicTarget, relicPillOff := 62.0, 46.0
+	signScale, signGlow := 0.92, float32(44)
+	lantTarget, lantPillOff := 60.0, 44.0
+	roostScale, roostGlow, roostPillOff := 1.0, float32(34), 46.0
+	orbTarget, orbHalo, orbRim, orbPillOff := 56.0, float32(36), float32(31), 42.0
+	if s.mobile {
+		relicTarget, relicPillOff = 102.0, 64.0
+		signScale, signGlow = 1.38, 64
+		lantTarget, lantPillOff = 98.0, 62.0
+		roostScale, roostGlow, roostPillOff = 1.42, 48, 60.0
+		orbTarget, orbHalo, orbRim, orbPillOff = 90.0, 54, 48, 58.0
+	}
 	for i := range s.relics {
 		rel := &s.relics[i]
 		ry := rel.y + math.Sin(rel.phase)*18
 		img := g.propImage(rel.spriteName)
 		glow := l8Slots[rel.slot].clr
 		glow.A = 105
-		drawPresetSprite(screen, g.assets, img, rel.x, ry, 62, glow, 0)
+		drawPresetSprite(screen, g.assets, img, rel.x, ry, relicTarget, glow, 0)
 		lbl := "SOLO: BASS"
 		switch rel.slot {
 		case l8SlotCello:
@@ -779,16 +799,16 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		case l8SlotPerc:
 			lbl = "SOLO: PIZZICATO"
 		}
-		drawRoundedPill(screen, face, lbl, rel.x, ry-46, 114, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
+		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 114, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
 	}
 
 	// 5c. Floating Wooden Musical Expression Signs (SIGNS trophies!)
 	for i := range s.signs {
 		sg := &s.signs[i]
 		sy := sg.y + math.Sin(sg.phase)*16
-		drawFillCircleFast(screen, float32(sg.x), float32(sy), 44, straightRGBA(242, 224, 182, 46))
+		drawFillCircleFast(screen, float32(sg.x), float32(sy), signGlow, straightRGBA(242, 224, 182, 46))
 		if g.fonts != nil {
-			g.drawTallySign(screen, sg.prop, sg.x, sy, 0.92)
+			g.drawTallySign(screen, sg.prop, sg.x, sy, signScale)
 		} else {
 			drawRoundedPill(screen, face, sg.prop.text, sg.x, sy, 140, 28, color.RGBA{64, 42, 28, 235}, color.RGBA{232, 206, 148, 235}, color.White)
 		}
@@ -804,26 +824,29 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		if img == nil && g.assets != nil {
 			img = g.assets.l8Lantern
 		}
-		drawPresetSprite(screen, g.assets, img, l.x, ly, 60, straightRGBA(242, 210, 142, 56), 0)
-		drawRoundedPill(screen, face, "RETUNE", l.x, ly-44, 82, 20, color.RGBA{46, 34, 22, 235}, color.RGBA{232, 206, 148, 235}, color.RGBA{250, 238, 204, 255})
+		drawPresetSprite(screen, g.assets, img, l.x, ly, lantTarget, straightRGBA(242, 210, 142, 56), 0)
+		drawRoundedPill(screen, face, "RETUNE", l.x, ly-lantPillOff, 82, 20, color.RGBA{46, 34, 22, 235}, color.RGBA{232, 206, 148, 235}, color.RGBA{250, 238, 204, 255})
 	}
 
 	// 7. Golden Movement Roosters
 	for _, r := range s.roosters {
 		ry := r.y + math.Sin(r.phase)*28
-		drawFillCircleFast(screen, float32(r.x), float32(ry), 34, straightRGBA(244, 216, 142, 48))
+		drawFillCircleFast(screen, float32(r.x), float32(ry), roostGlow, straightRGBA(244, 216, 142, 48))
 		if g.assets != nil && g.assets.coin != nil {
 			if cf := g.assets.coinFrame(g.frames); cf != nil {
 				op := &ebiten.DrawImageOptions{}
 				op.Filter = ebiten.FilterLinear
 				op.GeoM.Translate(-float64(roosterFrmW)/2, -float64(cf.Bounds().Dy())/2)
+				if roostScale != 1.0 {
+					op.GeoM.Scale(roostScale, roostScale)
+				}
 				op.GeoM.Translate(r.x, ry)
 				screen.DrawImage(cf, op)
 			}
 		} else {
-			drawFillCircleFast(screen, float32(r.x), float32(ry), 22, roosterYellow)
+			drawFillCircleFast(screen, float32(r.x), float32(ry), 22*float32(roostScale), roosterYellow)
 		}
-		drawRoundedPill(screen, face, "NEXT PART ->", r.x, ry-46, 118, 22, color.RGBA{46, 32, 20, 238}, color.RGBA{232, 202, 128, 235}, color.RGBA{250, 236, 198, 255})
+		drawRoundedPill(screen, face, "NEXT PART ->", r.x, ry-roostPillOff, 118, 22, color.RGBA{46, 32, 20, 238}, color.RGBA{232, 202, 128, 235}, color.RGBA{250, 236, 198, 255})
 	}
 
 	// 8. Luminous Modifier Orbs (premultiplied soft halo + crisp 3D rim)
@@ -849,54 +872,58 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		}
 		oc := withAlpha(base, 64)
 		bd := withAlpha(base, 235)
-		drawFillCircleFast(screen, float32(o.x), float32(oy), 36, oc)
-		vector.StrokeCircle(screen, float32(o.x), float32(oy), 31, 1.8, withAlpha(base, 145), vecAA())
+		drawFillCircleFast(screen, float32(o.x), float32(oy), orbHalo, oc)
+		vector.StrokeCircle(screen, float32(o.x), float32(oy), orbRim, 1.8, withAlpha(base, 145), vecAA())
 		if g.assets != nil && g.assets.l8Orb != nil {
-			drawScaledSprite(screen, g.assets.l8Orb, o.x, oy, 56)
+			drawScaledSprite(screen, g.assets.l8Orb, o.x, oy, orbTarget)
 		} else {
-			drawFillCircleFast(screen, float32(o.x), float32(oy), 19, bd)
+			drawFillCircleFast(screen, float32(o.x), float32(oy), float32(orbTarget*0.34), bd)
 		}
 		pw := float32(126)
 		if len(lbl) > 13 {
 			pw = float32(len(lbl)*8 + 30)
 		}
-		drawRoundedPill(screen, face, lbl, o.x, oy-42, pw, 22, color.RGBA{26, 28, 40, 236}, base, color.White)
+		drawRoundedPill(screen, face, lbl, o.x, oy-orbPillOff, pw, 22, color.RGBA{26, 28, 40, 236}, base, color.White)
 	}
 
 	// 8a. Sculpted 3D Interactive Sky Spectacle Props (visual background fireworks/aurora/starfall/lanterns)
+	skyScale, skyPillOff := float32(1.0), 34.0
+	if s.mobile {
+		skyScale, skyPillOff = 1.35, 46.0
+	}
 	for _, st := range s.skyTriggers {
 		sy := st.y + math.Sin(st.phase)*18
 		cx, cy := float32(st.x), float32(sy)
-		pulse := float32(1.0 + 0.08*math.Sin(t*4.5+st.phase))
+		pulse := float32(1.0+0.08*math.Sin(t*4.5+st.phase)) * skyScale
 		switch st.kind {
 		case l8SkyFirework:
 			// 3D crimson-lacquered rocket cylinder + brass bands + conical cap + glowing fuse
 			clr := color.RGBA{238, 186, 104, 235}
 			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(198, 72, 68, 42))
-			fillEllipse(screen, cx, cy+16, 12, 4, straightRGBA(12, 8, 6, 80))
+			fillEllipse(screen, cx, cy+16*skyScale, 12*skyScale, 4*skyScale, straightRGBA(12, 8, 6, 80))
 			// Barrel left lit half / right shaded half
-			vector.DrawFilledRect(screen, cx-7, cy-8, 7, 22, straightRGBA(212, 64, 68, 245), false)
-			vector.DrawFilledRect(screen, cx, cy-8, 7, 22, straightRGBA(142, 32, 36, 245), false)
+			vector.DrawFilledRect(screen, cx-7*skyScale, cy-8*skyScale, 7*skyScale, 22*skyScale, straightRGBA(212, 64, 68, 245), false)
+			vector.DrawFilledRect(screen, cx, cy-8*skyScale, 7*skyScale, 22*skyScale, straightRGBA(142, 32, 36, 245), false)
 			// Gold bands
-			vector.DrawFilledRect(screen, cx-7.5, cy-4, 15, 2.5, straightRGBA(246, 212, 118, 245), false)
-			vector.DrawFilledRect(screen, cx-7.5, cy+7, 15, 2.5, straightRGBA(246, 212, 118, 245), false)
+			vector.DrawFilledRect(screen, cx-7.5*skyScale, cy-4*skyScale, 15*skyScale, 2.5*skyScale, straightRGBA(246, 212, 118, 245), false)
+			vector.DrawFilledRect(screen, cx-7.5*skyScale, cy+7*skyScale, 15*skyScale, 2.5*skyScale, straightRGBA(246, 212, 118, 245), false)
 			// Conical brass nosecap
 			var capPath vector.Path
-			capPath.MoveTo(cx, cy-21)
-			capPath.LineTo(cx+9, cy-8)
-			capPath.LineTo(cx-9, cy-8)
+			capPath.MoveTo(cx, cy-21*skyScale)
+			capPath.LineTo(cx+9*skyScale, cy-8*skyScale)
+			capPath.LineTo(cx-9*skyScale, cy-8*skyScale)
 			capPath.Close()
 			fillPath(screen, &capPath, straightRGBA(236, 194, 98, 248))
 			var capShade vector.Path
-			capShade.MoveTo(cx, cy-21)
-			capShade.LineTo(cx+9, cy-8)
-			capShade.LineTo(cx, cy-8)
+			capShade.MoveTo(cx, cy-21*skyScale)
+			capShade.LineTo(cx+9*skyScale, cy-8*skyScale)
+			capShade.LineTo(cx, cy-8*skyScale)
 			capShade.Close()
 			fillPath(screen, &capShade, straightRGBA(168, 122, 46, 210))
 			// Fuse ember
-			vector.StrokeLine(screen, cx, cy+14, cx+3, cy+19, 1.5, straightRGBA(186, 156, 112, 235), vecAA())
-			drawFillCircleFast(screen, cx+3, cy+19, 2.8*pulse, straightRGBA(255, 228, 134, 240))
-			drawRoundedPill(screen, face, "FIREWORKS", st.x, sy-34, 98, 20, color.RGBA{46, 24, 28, 232}, clr, color.RGBA{255, 242, 206, 255})
+			vector.StrokeLine(screen, cx, cy+14*skyScale, cx+3*skyScale, cy+19*skyScale, 1.5*skyScale, straightRGBA(186, 156, 112, 235), vecAA())
+			drawFillCircleFast(screen, cx+3*skyScale, cy+19*skyScale, 2.8*pulse, straightRGBA(255, 228, 134, 240))
+			drawRoundedPill(screen, face, "FIREWORKS", st.x, sy-skyPillOff, 98, 20, color.RGBA{46, 24, 28, 232}, clr, color.RGBA{255, 242, 206, 255})
 		case l8SkyAurora:
 			// 3D 4-facet beveled crystal prism (distinct lit & shaded triangular facets)
 			clr := color.RGBA{96, 218, 192, 235}
@@ -923,14 +950,14 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			fillPath(screen, &f2, straightRGBA(72, 188, 178, 242))
 			fillPath(screen, &f3, straightRGBA(126, 118, 222, 242))
 			fillPath(screen, &f4, straightRGBA(72, 66, 152, 242))
-			vector.StrokeLine(screen, cx, cy-r, cx, cy+r, 1.4, straightRGBA(248, 252, 255, 190), vecAA())
-			drawRoundedPill(screen, face, "AURORA", st.x, sy-34, 86, 20, color.RGBA{22, 34, 48, 232}, clr, color.RGBA{228, 252, 246, 255})
+			vector.StrokeLine(screen, cx, cy-r, cx, cy+r, 1.4*skyScale, straightRGBA(248, 252, 255, 190), vecAA())
+			drawRoundedPill(screen, face, "AURORA", st.x, sy-skyPillOff, 86, 20, color.RGBA{22, 34, 48, 232}, clr, color.RGBA{228, 252, 246, 255})
 		case l8SkyMeteor:
 			// 3D tilted brushed-brass astrolabe ring + faceted star core
 			clr := color.RGBA{148, 214, 242, 235}
 			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(92, 168, 224, 42))
 			// Rear shaded arc
-			vector.StrokeCircle(screen, cx, cy, 16*pulse, 2.8, straightRGBA(92, 118, 148, 210), vecAA())
+			vector.StrokeCircle(screen, cx, cy, 16*pulse, 2.8*skyScale, straightRGBA(92, 118, 148, 210), vecAA())
 			// Faceted core star
 			var star vector.Path
 			for i := 0; i < 8; i++ {
@@ -957,35 +984,35 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				y0 := cy + float32(math.Sin(a0)*8*float64(pulse))
 				x1 := cx + float32(math.Cos(a1)*20*float64(pulse))
 				y1 := cy + float32(math.Sin(a1)*8*float64(pulse))
-				vector.StrokeLine(screen, x0, y0, x1, y1, 2.4, straightRGBA(236, 206, 134, 240), vecAA())
+				vector.StrokeLine(screen, x0, y0, x1, y1, 2.4*skyScale, straightRGBA(236, 206, 134, 240), vecAA())
 			}
-			drawRoundedPill(screen, face, "STARFALL", st.x, sy-34, 90, 20, color.RGBA{22, 32, 48, 232}, clr, color.RGBA{232, 248, 255, 255})
+			drawRoundedPill(screen, face, "STARFALL", st.x, sy-skyPillOff, 90, 20, color.RGBA{22, 32, 48, 232}, clr, color.RGBA{232, 248, 255, 255})
 		case l8SkyLanterns:
 			// 3D festival paper lantern (carved wooden collars, curved ribbed amber barrel, warm candle core)
 			clr := color.RGBA{242, 192, 114, 235}
 			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(228, 152, 58, 42))
-			fillEllipse(screen, cx, cy, 12.5, 13.5, straightRGBA(218, 138, 52, 245))
-			fillEllipse(screen, cx-2.5, cy-1, 8.5, 12, straightRGBA(248, 196, 108, 240))
-			fillEllipse(screen, cx-3, cy+1, 4.5, 6.5, straightRGBA(255, 242, 186, 210))
-			vector.StrokeLine(screen, cx-5, cy-11, cx-5, cy+11, 1.0, straightRGBA(136, 76, 28, 145), vecAA())
-			vector.StrokeLine(screen, cx+4, cy-11, cx+4, cy+11, 1.0, straightRGBA(112, 60, 22, 165), vecAA())
-			vector.DrawFilledRect(screen, cx-8, cy-14.5, 16, 4, straightRGBA(66, 42, 22, 250), false)
-			vector.DrawFilledRect(screen, cx-6, cy+10.5, 12, 3.5, straightRGBA(52, 32, 16, 250), false)
-			drawRoundedPill(screen, face, "LANTERNS", st.x, sy-34, 92, 20, color.RGBA{46, 30, 18, 232}, clr, color.RGBA{255, 242, 212, 255})
+			fillEllipse(screen, cx, cy, 12.5*skyScale, 13.5*skyScale, straightRGBA(218, 138, 52, 245))
+			fillEllipse(screen, cx-2.5*skyScale, cy-1*skyScale, 8.5*skyScale, 12*skyScale, straightRGBA(248, 196, 108, 240))
+			fillEllipse(screen, cx-3*skyScale, cy+1*skyScale, 4.5*skyScale, 6.5*skyScale, straightRGBA(255, 242, 186, 210))
+			vector.StrokeLine(screen, cx-5*skyScale, cy-11*skyScale, cx-5*skyScale, cy+11*skyScale, 1.0*skyScale, straightRGBA(136, 76, 28, 145), vecAA())
+			vector.StrokeLine(screen, cx+4*skyScale, cy-11*skyScale, cx+4*skyScale, cy+11*skyScale, 1.0*skyScale, straightRGBA(112, 60, 22, 165), vecAA())
+			vector.DrawFilledRect(screen, cx-8*skyScale, cy-14.5*skyScale, 16*skyScale, 4*skyScale, straightRGBA(66, 42, 22, 250), false)
+			vector.DrawFilledRect(screen, cx-6*skyScale, cy+10.5*skyScale, 12*skyScale, 3.5*skyScale, straightRGBA(52, 32, 16, 250), false)
+			drawRoundedPill(screen, face, "LANTERNS", st.x, sy-skyPillOff, 92, 20, color.RGBA{46, 30, 18, 232}, clr, color.RGBA{255, 242, 212, 255})
 		default:
 			// 3D botanical emerald-gold sprouting bud & twin leaves (Wild Bloom on midground hills)
 			clr := color.RGBA{128, 226, 168, 235}
 			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(62, 178, 118, 44))
-			vector.StrokeLine(screen, cx, cy+15, cx, cy-4, 2.8, straightRGBA(62, 148, 86, 245), vecAA())
+			vector.StrokeLine(screen, cx, cy+15*skyScale, cx, cy-4*skyScale, 2.8*skyScale, straightRGBA(62, 148, 86, 245), vecAA())
 			// Twin sculpted leaves
 			var lLeft, lRight vector.Path
-			lLeft.MoveTo(cx, cy+6)
-			lLeft.LineTo(cx-15*pulse, cy-2)
-			lLeft.LineTo(cx-2, cy-4)
+			lLeft.MoveTo(cx, cy+6*skyScale)
+			lLeft.LineTo(cx-15*pulse, cy-2*skyScale)
+			lLeft.LineTo(cx-2*skyScale, cy-4*skyScale)
 			lLeft.Close()
-			lRight.MoveTo(cx, cy+4)
-			lRight.LineTo(cx+15*pulse, cy-4)
-			lRight.LineTo(cx+2, cy-6)
+			lRight.MoveTo(cx, cy+4*skyScale)
+			lRight.LineTo(cx+15*pulse, cy-4*skyScale)
+			lRight.LineTo(cx+2*skyScale, cy-6*skyScale)
 			lRight.Close()
 			fillPath(screen, &lLeft, straightRGBA(72, 182, 108, 245))
 			fillPath(screen, &lRight, straightRGBA(52, 148, 88, 245))
@@ -993,15 +1020,19 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			for p := 0; p < 5; p++ {
 				ang := -math.Pi/2 + float64(p)*2*math.Pi/5.0
 				px := cx + float32(math.Cos(ang))*7*pulse
-				py := (cy - 10) + float32(math.Sin(ang))*7*pulse
-				drawFillCircleFast(screen, px, py, 4.5, straightRGBA(244, 178, 192, 245))
+				py := (cy - 10*skyScale) + float32(math.Sin(ang))*7*pulse
+				drawFillCircleFast(screen, px, py, 4.5*skyScale, straightRGBA(244, 178, 192, 245))
 			}
-			drawFillCircleFast(screen, cx, cy-10, 3.8, straightRGBA(252, 218, 104, 250))
-			drawRoundedPill(screen, face, "WILD BLOOM", st.x, sy-34, 104, 20, color.RGBA{22, 42, 30, 232}, clr, color.RGBA{226, 252, 236, 255})
+			drawFillCircleFast(screen, cx, cy-10*skyScale, 3.8*skyScale, straightRGBA(252, 218, 104, 250))
+			drawRoundedPill(screen, face, "WILD BLOOM", st.x, sy-skyPillOff, 104, 20, color.RGBA{22, 42, 30, 232}, clr, color.RGBA{226, 252, 236, 255})
 		}
 	}
 
 	// 8b. Zippy Golden Finale Bonus Roosters (unlock Finale Send-Off Intensity Lv 1..3)
+	encScale, encGlow, encRim, encPillOff := 1.08, float32(34), float32(30), 44.0
+	if s.mobile {
+		encScale, encGlow, encRim, encPillOff = 1.42, 46, 42, 58.0
+	}
 	for _, e := range s.encores {
 		ey := e.y
 		if ey <= 0 {
@@ -1037,14 +1068,14 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			rimClr = straightRGBA(158, 236, 224, 248)
 		}
 		cx, cy := float32(e.x), float32(ey)
-		drawFillCircleFast(screen, cx, cy, 34*pulse, glowClr)
-		vector.StrokeCircle(screen, cx, cy, 30*pulse, 2.2, rimClr, vecAA())
+		drawFillCircleFast(screen, cx, cy, encGlow*pulse, glowClr)
+		vector.StrokeCircle(screen, cx, cy, encRim*pulse, 2.2, rimClr, vecAA())
 		if e.tierNum >= 2 {
 			orbits := e.tierNum
 			for i := 0; i < orbits; i++ {
 				oa := t*(4.8+float64(e.tierNum)*0.8) + float64(i)*2.0*math.Pi/float64(orbits)
-				sx := cx + float32(math.Cos(oa))*34*pulse
-				sy := cy + float32(math.Sin(oa))*34*pulse
+				sx := cx + float32(math.Cos(oa))*(encRim+4)*pulse
+				sy := cy + float32(math.Sin(oa))*(encRim+4)*pulse
 				drawFillCircleFast(screen, sx, sy, 3.2, straightRGBA(255, 248, 218, 240))
 			}
 		}
@@ -1060,13 +1091,13 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				op := &ebiten.DrawImageOptions{}
 				op.Filter = ebiten.FilterLinear
 				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
-				op.GeoM.Scale(1.08, 1.08)
+				op.GeoM.Scale(encScale, encScale)
 				op.GeoM.Rotate(tilt)
 				op.GeoM.Translate(e.x, ey)
 				screen.DrawImage(cf, op)
 			}
 		} else {
-			drawFillCircleFast(screen, cx, cy, 18, roosterYellow)
+			drawFillCircleFast(screen, cx, cy, float32(18*encScale/1.08), roosterYellow)
 		}
 		roman := "ROOSTER I"
 		if e.tierNum == 2 {
@@ -1074,7 +1105,7 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		} else if e.tierNum >= 3 {
 			roman = "ROOSTER III"
 		}
-		drawRoundedPill(screen, face, roman, e.x, ey-44, 108, 20, color.RGBA{56, 38, 18, 240}, rimClr, color.RGBA{255, 244, 208, 255})
+		drawRoundedPill(screen, face, roman, e.x, ey-encPillOff, 108, 20, color.RGBA{56, 38, 18, 240}, rimClr, color.RGBA{255, 244, 208, 255})
 	}
 
 	// 9. Aggressive Full-Y Charging Multi-Goats (Windup telegraph aim line + frantic Charge speed lines!)
@@ -1239,9 +1270,9 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 	}
 	if donkeyFrame := g.pickLevel8DonkeyFrame(); donkeyFrame != nil {
 		b := donkeyFrame.Bounds()
-		sc := 1.0
+		sc := g.controls().spriteScale()
 		if s.celebrateTicks > 0 {
-			sc = 1.0 + 0.14*math.Abs(math.Sin(float64(s.celebrateTicks)*0.22))
+			sc *= 1.0 + 0.14*math.Abs(math.Sin(float64(s.celebrateTicks)*0.22))
 		}
 		op := &ebiten.DrawImageOptions{}
 		op.Filter = ebiten.FilterLinear
@@ -1328,6 +1359,17 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 		vector.DrawFilledRect(screen, worldW-bt, 0, bt, worldH, fc, false)
 	}
 
+	if s.mobile && s.ending == l8EndNone {
+		railX := float32(162)
+		vector.DrawFilledRect(screen, railX-2, 116, 4, 452, straightRGBA(240, 224, 184, 72), false)
+		thumbClr := straightRGBA(236, 208, 140, 150)
+		thumbR := float32(9)
+		if s.touchGuiding {
+			thumbClr = straightRGBA(255, 232, 110, 235)
+			thumbR = 12
+		}
+		drawFillCircleFast(screen, railX, float32(dy), thumbR, thumbClr)
+	}
 	if s.hoverValid && s.ending == l8EndNone && !g.controls().isMobile() {
 		vector.StrokeCircle(screen, float32(s.hoverX), float32(s.hoverY), 24, 2.0, straightRGBA(242, 232, 206, 175), vecAA())
 	}
@@ -1385,8 +1427,13 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	}
 	spec := s.currentMovement()
 	hdr := fmt.Sprintf("LV 8/8 · %d:%02d · %s · %s", remSecs/60, remSecs%60, spec.Roman, spec.Name)
-	drawRoundedPill(screen, face, hdr, 168, 32, 312, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
-	drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 404, 32, 132, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
+	if s.mobile {
+		drawRoundedPill(screen, face, hdr, 204, 32, 264, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
+		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 408, 32, 128, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
+	} else {
+		drawRoundedPill(screen, face, hdr, 168, 32, 312, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
+		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 404, 32, 132, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
+	}
 
 	romans := [5]string{"I", "II", "III", "IV", "V"}
 	pipStart := 544.0

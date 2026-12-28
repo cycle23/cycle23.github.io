@@ -16,6 +16,25 @@ func (g *game) Update() error {
 	g.jumpHeld = isJumpHeld()
 	g.events = g.events[:0]
 
+	// Check global exit modal / single-tap top-left [X] first so taps never leak to gameplay.
+	if inpututil.IsKeyJustPressed(ebiten.KeyF4) || inpututil.IsKeyJustPressed(ebiten.KeyF10) {
+		g.exitConfirm = !g.exitConfirm
+		return nil
+	}
+	if g.exitConfirm {
+		if inpututil.IsKeyJustPressed(ebiten.KeyY) || exitConfirmButtonHit() == "yes" {
+			return exitGame()
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) || exitConfirmButtonHit() == "no" {
+			g.exitConfirm = false
+		}
+		return nil
+	}
+	if g.controls().isMobile() && isTopLeftExitTapped() {
+		g.exitConfirm = true
+		return nil
+	}
+
 	// Numeric control keys: 0=mute, -=volume down, ==volume up, 1=skip to next level.
 	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		g.sound.toggleMute()
@@ -73,27 +92,6 @@ func (g *game) Update() error {
 	// During active play, delegate target/jump input to the active controlScheme (desktop vs. mobile).
 	if g.phase == phasePlaying {
 		g.controls().handlePlayingInput(g, &jumpPressed)
-	}
-
-	if g.controls().isMobile() && isTopLeftExitHeld() {
-		g.exitHoldTicks++
-		if g.exitHoldTicks == 24 {
-			g.exitConfirm = true
-		}
-	} else {
-		g.exitHoldTicks = 0
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyF4) || inpututil.IsKeyJustPressed(ebiten.KeyF10) {
-		g.exitConfirm = !g.exitConfirm
-	}
-	if g.exitConfirm {
-		if inpututil.IsKeyJustPressed(ebiten.KeyY) || exitConfirmButtonHit() == "yes" {
-			return exitGame()
-		}
-		if inpututil.IsKeyJustPressed(ebiten.KeyN) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) || exitConfirmButtonHit() == "no" {
-			g.exitConfirm = false
-		}
-		return nil
 	}
 
 	if g.phase != phaseTitle && g.titleMusicActive {

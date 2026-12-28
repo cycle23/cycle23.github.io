@@ -383,6 +383,9 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	} else if v.downBow {
 		startExp, peakExp, rate = 84.0, 119.0, 0.42
 	}
+	if v.info.ID == InstChoir {
+		startExp, peakExp, rate = 104.0, 124.0, 0.56
+	}
 
 	v.expr[newSlot] = startExp
 	v.targetExp[newSlot] = peakExp

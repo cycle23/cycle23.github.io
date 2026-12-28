@@ -781,7 +781,7 @@ func (g *game) ensureL8Ensemble() {
 	if g.sound != nil && g.sound.ctx != nil {
 		if p, err := g.sound.ctx.NewPlayer(g.l8Ensemble); err == nil {
 			if g.controls().isMobile() {
-				p.SetBufferSize(220 * time.Millisecond)
+				p.SetBufferSize(120 * time.Millisecond)
 			} else {
 				p.SetBufferSize(140 * time.Millisecond)
 			}

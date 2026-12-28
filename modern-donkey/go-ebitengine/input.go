@@ -68,10 +68,11 @@ func (mobileControls) titlePrompt() (string, string) {
 }
 
 func (mobileControls) drawOverlayChrome(_ *game, screen *ebiten.Image) {
-	// Always-available top-left [X] hold target to trigger exit confirmation.
-	vector.DrawFilledRect(screen, 10, 10, 34, 34, color.RGBA{20, 20, 28, 170}, false)
-	vector.StrokeLine(screen, 18, 18, 36, 36, 2.5, color.RGBA{230, 230, 230, 210}, false)
-	vector.StrokeLine(screen, 36, 18, 18, 36, 2.5, color.RGBA{230, 230, 230, 210}, false)
+	// Always-available, generous top-left [X] single-tap button to open exit confirmation.
+	vector.DrawFilledRect(screen, 8, 8, 56, 56, color.RGBA{24, 30, 34, 212}, false)
+	vector.StrokeRect(screen, 8, 8, 56, 56, 2.2, color.RGBA{236, 206, 124, 232}, false)
+	vector.StrokeLine(screen, 18, 18, 54, 54, 3.5, color.RGBA{248, 244, 232, 240}, false)
+	vector.StrokeLine(screen, 54, 18, 18, 54, 3.5, color.RGBA{248, 244, 232, 240}, false)
 }
 
 func (mobileControls) drawHudChrome(g *game, screen *ebiten.Image, _ *text.GoTextFace) {
@@ -167,14 +168,14 @@ func mobileVolumeButtonHit() string {
 }
 
 func exitConfirmButtonHit() string {
-	by := float32(worldH/2) - 75
+	by := float32(worldH/2) - 96
 	check := func(x, y int) string {
 		fx, fy := float32(x), float32(y)
-		if fy >= by+80 && fy <= by+128 {
-			if fx >= worldW/2-140 && fx <= worldW/2-20 {
+		if fy >= by+98 && fy <= by+166 {
+			if fx >= worldW/2-210 && fx <= worldW/2-22 {
 				return "yes"
 			}
-			if fx >= worldW/2+20 && fx <= worldW/2+140 {
+			if fx >= worldW/2+22 && fx <= worldW/2+210 {
 				return "no"
 			}
 		}
@@ -191,15 +192,20 @@ func exitConfirmButtonHit() string {
 	return ""
 }
 
-func isTopLeftExitHeld() bool {
-	inBox := func(x, y int) bool {
-		return x >= 6 && x <= 50 && y >= 6 && y <= 50
+func isTopLeftExitArea(x, y int) bool {
+	return x >= 0 && x <= 78 && y >= 0 && y <= 78
+}
+
+func isTopLeftExitTapped() bool {
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if isTopLeftExitArea(ebiten.TouchPosition(id)) {
+			return true
+		}
 	}
-	if ids := ebiten.TouchIDs(); len(ids) > 0 {
-		return inBox(ebiten.TouchPosition(ids[0]))
-	}
-	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
-		return inBox(ebiten.CursorPosition())
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if isTopLeftExitArea(ebiten.CursorPosition()) {
+			return true
+		}
 	}
 	return false
 }

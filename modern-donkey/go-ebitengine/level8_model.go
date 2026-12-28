@@ -610,12 +610,12 @@ func (g *game) catchSongbird(b *l8Songbird) {
 	if dur < 48 {
 		dur = 58
 	}
-	// Beat-snap early hitbox contact cleanly onto the exact playhead beat.
+	// Immediate vocal onset on mobile; tight beat-snap (max 4 ticks) on desktop.
 	delay := 0
-	if b.x > l8PlayheadX+4 && b.x <= l8PlayheadX+68 && s.scrollVX < -20 {
+	if !s.mobile && b.x > l8PlayheadX+4 && b.x <= l8PlayheadX+68 && s.scrollVX < -20 {
 		delay = int(math.Round((b.x - l8PlayheadX) / (-s.scrollVX) * 60.0))
-		if delay > 14 {
-			delay = 14
+		if delay > 4 {
+			delay = 4
 		}
 	}
 	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, l8PlayheadX, cm, dur, vel, true, true, false)
@@ -1214,46 +1214,69 @@ func (g *game) updateL8FlourishAndFlight(s *level8State) {
 	}
 	s.flourish = remFl
 
-	// Soaring Donkey flight physics + disciplined-jump musicality
+	// Soaring Donkey flight physics (desktop) or direct 1:1 vertical touch slider (mobile).
 	nearby := s.hasTargetNearby()
-	if s.donkeyHolding {
-		if !s.donkeyWasHeld && s.donkeyY >= -2 {
-			s.donkeyVY = -560
-			if nearby && s.jumpStrain < 0.30 {
-				chd := s.currentChord()
-				h := pitchInRange(chd.Tones[2]+s.keyShift, 62, 76)
-				s.queueFlourish(0, chamber.InstPizzicato, h, 88, 24, false, l8SlotViolin)
-			} else if !nearby {
-				s.jumpStrain = math.Min(1.0, s.jumpStrain+0.24)
-			}
+	if s.mobile {
+		if s.touchGuiding {
+			err := s.touchTargetY - s.donkeyY
+			s.donkeyY += err * 0.38
+			s.donkeyVY = math.Max(-480, math.Min(480, err*16.0))
 		} else {
-			s.donkeyVY -= 1580 * stepSec
-			if s.donkeyVY < -460 {
-				s.donkeyVY = -460
-			}
+			s.donkeyY += s.donkeyVY * stepSec * 0.20
+			s.donkeyVY *= 0.72
 		}
-	} else {
-		s.donkeyVY += 920 * stepSec
-		if s.donkeyVY > 420 {
-			s.donkeyVY = 420
-		}
-	}
-	s.donkeyWasHeld = s.donkeyHolding
-	s.donkeyY += s.donkeyVY * stepSec
-	if s.donkeyY > 0 {
-		s.donkeyY = 0
-		s.donkeyVY = 0
-	}
-	if s.donkeyY < l8DonkeyMinY {
-		s.donkeyY = l8DonkeyMinY
-		if s.donkeyVY < 0 {
+		if s.donkeyY > 0 {
+			s.donkeyY = 0
 			s.donkeyVY = 0
 		}
-	}
-	if s.donkeyY < -8 && !nearby {
-		s.jumpStrain = math.Min(1.0, s.jumpStrain+0.008)
-	} else if s.donkeyY >= -2 {
-		s.jumpStrain = math.Max(0, s.jumpStrain-0.022)
+		if s.donkeyY < l8DonkeyMinY {
+			s.donkeyY = l8DonkeyMinY
+			if s.donkeyVY < 0 {
+				s.donkeyVY = 0
+			}
+		}
+		s.jumpStrain = 0
+		s.donkeyWasHeld = s.touchGuiding
+	} else {
+		if s.donkeyHolding {
+			if !s.donkeyWasHeld && s.donkeyY >= -2 {
+				s.donkeyVY = -560
+				if nearby && s.jumpStrain < 0.30 {
+					chd := s.currentChord()
+					h := pitchInRange(chd.Tones[2]+s.keyShift, 62, 76)
+					s.queueFlourish(0, chamber.InstPizzicato, h, 88, 24, false, l8SlotViolin)
+				} else if !nearby {
+					s.jumpStrain = math.Min(1.0, s.jumpStrain+0.24)
+				}
+			} else {
+				s.donkeyVY -= 1580 * stepSec
+				if s.donkeyVY < -460 {
+					s.donkeyVY = -460
+				}
+			}
+		} else {
+			s.donkeyVY += 920 * stepSec
+			if s.donkeyVY > 420 {
+				s.donkeyVY = 420
+			}
+		}
+		s.donkeyWasHeld = s.donkeyHolding
+		s.donkeyY += s.donkeyVY * stepSec
+		if s.donkeyY > 0 {
+			s.donkeyY = 0
+			s.donkeyVY = 0
+		}
+		if s.donkeyY < l8DonkeyMinY {
+			s.donkeyY = l8DonkeyMinY
+			if s.donkeyVY < 0 {
+				s.donkeyVY = 0
+			}
+		}
+		if s.donkeyY < -8 && !nearby {
+			s.jumpStrain = math.Min(1.0, s.jumpStrain+0.008)
+		} else if s.donkeyY >= -2 {
+			s.jumpStrain = math.Max(0, s.jumpStrain-0.022)
+		}
 	}
 
 	// Persistent asymmetric per-instrument detune (survives Trigger!) + Time Drag / Time Warp pitch sag.
@@ -1749,6 +1772,10 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 }
 
 func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
+	pickPad := 0.0
+	if s.mobile {
+		pickPad = 12.0
+	}
 	// Two-pass songbird update so rival-branch fork dismissals never trigger false misses.
 	for i := range s.birds {
 		b := &s.birds[i]
@@ -1758,11 +1785,11 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 			continue
 		}
 		by := b.y + math.Sin(b.phase)*5
-		yLim := 88.0
+		yLim := 88.0 + pickPad
 		if b.forkID > 0 && b.track != 0 {
-			yLim = 76.0
+			yLim = 76.0 + pickPad
 		}
-		if math.Abs(b.x-l8PlayheadX) < 62 && math.Abs(by-donkeyScreenY) < yLim {
+		if math.Abs(b.x-l8PlayheadX) < 62+pickPad && math.Abs(by-donkeyScreenY) < yLim {
 			g.catchSongbird(b)
 		}
 	}
@@ -1785,11 +1812,11 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		rel.phase += 0.07
 		rel.x += rel.vx * stepSec
 		ry := rel.y + math.Sin(rel.phase)*18
-		yLim := 92.0
+		yLim := 92.0 + pickPad
 		if rel.choiceID > 0 {
-			yLim = 68.0
+			yLim = 68.0 + pickPad
 		}
-		if !rel.caught && math.Abs(rel.x-l8PlayheadX) < 70 && math.Abs(ry-donkeyScreenY) < yLim {
+		if !rel.caught && math.Abs(rel.x-l8PlayheadX) < 70+pickPad && math.Abs(ry-donkeyScreenY) < yLim {
 			g.catchSoloRelic(rel)
 		}
 		if !rel.caught && rel.x > -90 {
@@ -1804,11 +1831,11 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		sg.phase += 0.055
 		sg.x += sg.vx * stepSec
 		sy := sg.y + math.Sin(sg.phase)*16
-		yLim := 92.0
+		yLim := 92.0 + pickPad
 		if sg.choiceID > 0 {
-			yLim = 68.0
+			yLim = 68.0 + pickPad
 		}
-		if !sg.caught && math.Abs(sg.x-l8PlayheadX) < 76 && math.Abs(sy-donkeyScreenY) < yLim {
+		if !sg.caught && math.Abs(sg.x-l8PlayheadX) < 76+pickPad && math.Abs(sy-donkeyScreenY) < yLim {
 			g.catchMusicalSign(sg)
 		}
 		if !sg.caught && sg.x > -110 {
@@ -1823,7 +1850,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		l.phase += 0.065
 		l.x += l.vx * stepSec
 		ly := l.y + math.Sin(l.phase)*20
-		if !l.caught && math.Abs(l.x-l8PlayheadX) < 70 && math.Abs(ly-donkeyScreenY) < 92 {
+		if !l.caught && math.Abs(l.x-l8PlayheadX) < 70+pickPad && math.Abs(ly-donkeyScreenY) < 92+pickPad {
 			g.catchLantern(l)
 		}
 		if !l.caught && l.x > -80 {
@@ -1852,7 +1879,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 			r.phase *= 0.82
 			ry = r.y
 		}
-		if !r.caught && math.Abs(r.x-l8PlayheadX) < 72 && math.Abs(ry-donkeyScreenY) < 98 {
+		if !r.caught && math.Abs(r.x-l8PlayheadX) < 72+pickPad && math.Abs(ry-donkeyScreenY) < 98+pickPad {
 			r.caught = true
 			g.advanceMovement(r.x, ry)
 		}
@@ -1868,7 +1895,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		o.phase += 0.07
 		o.x += o.vx * stepSec
 		oy := o.y + math.Sin(o.phase)*22
-		if !o.caught && math.Abs(o.x-l8PlayheadX) < 72 && math.Abs(oy-donkeyScreenY) < 98 {
+		if !o.caught && math.Abs(o.x-l8PlayheadX) < 72+pickPad && math.Abs(oy-donkeyScreenY) < 98+pickPad {
 			o.caught = true
 			s.dismissChoiceSiblings(o.choiceID)
 			g.activateMod(o.kind, o.x, oy, true)
@@ -1890,7 +1917,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 			st.phase *= 0.82
 			sy = st.y
 		}
-		if !st.caught && math.Abs(st.x-l8PlayheadX) < 56 && math.Abs(sy-donkeyScreenY) < 62 {
+		if !st.caught && math.Abs(st.x-l8PlayheadX) < 56+pickPad && math.Abs(sy-donkeyScreenY) < 62+pickPad {
 			g.catchSkyTrigger(st)
 		}
 		if !st.caught && st.x > -80 {
@@ -1980,8 +2007,8 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		e.trailX[0] = e.x
 		e.trailY[0] = e.y
 
-		hitX := 48.0 - float64(e.tierNum)*3.5
-		hitY := 50.0 - float64(e.tierNum)*3.5
+		hitX := 48.0 - float64(e.tierNum)*3.5 + pickPad
+		hitY := 50.0 - float64(e.tierNum)*3.5 + pickPad
 		if !e.caught && math.Abs(e.x-l8PlayheadX) < hitX && math.Abs(e.y-donkeyScreenY) < hitY {
 			g.catchEncore(e)
 		}

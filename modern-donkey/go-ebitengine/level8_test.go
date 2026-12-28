@@ -2230,3 +2230,41 @@ func TestLevel8NoHardcodedAntiAliasTrue(t *testing.T) {
 		}
 	}
 }
+
+func TestLevel8MobileDirectSliderAndZeroDelayChorus(t *testing.T) {
+	g := newGame()
+	g.mobileMode = true
+	g.level = 8
+	g.l8 = newLevel8State(true)
+	s := g.l8
+
+	// Direct touch slider tracks finger target smoothly with zero jumpStrain.
+	s.touchGuiding = true
+	s.touchTargetY = -300
+	for i := 0; i < 15; i++ {
+		g.updateL8FlourishAndFlight(s)
+	}
+	if math.Abs(s.donkeyY-(-300)) > 5.0 {
+		t.Fatalf("expected mobile slider donkeyY near -300 after 15 ticks, got %.2f", s.donkeyY)
+	}
+	if s.jumpStrain != 0 {
+		t.Fatalf("expected jumpStrain=0 on mobile slider mode, got %.3f", s.jumpStrain)
+	}
+
+	// Releasing touch holds position cleanly instead of dropping to ground.
+	s.touchGuiding = false
+	heldY := s.donkeyY
+	for i := 0; i < 20; i++ {
+		g.updateL8FlourishAndFlight(s)
+	}
+	if math.Abs(s.donkeyY-heldY) > 15.0 {
+		t.Fatalf("expected mobile slider to hold altitude near %.2f after release, got %.2f", heldY, s.donkeyY)
+	}
+
+	// Early Chorus contact ahead of playhead triggers immediately (delay == 0) on mobile.
+	early := &l8Songbird{x: l8PlayheadX + 35, y: 260, flockID: 77, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}
+	g.catchSongbird(early)
+	if len(s.flourish) != 1 || s.flourish[0].delay != 0 {
+		t.Fatalf("expected zero-delay Chorus trigger on mobile, got %+v", s.flourish)
+	}
+}
