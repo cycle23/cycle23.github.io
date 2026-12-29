@@ -289,6 +289,9 @@ func (v *voice) setVolume(vol int32) {
 	} else if vol > 127 {
 		vol = 127
 	}
+	if v.vol == vol {
+		return
+	}
 	v.vol = vol
 	for _, c := range v.ch {
 		v.synth.ProcessMidiMessage(c, 0xB0, 7, vol)
@@ -349,7 +352,9 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	if v.midi[oldSlot] > 0 {
 		v.dying[oldSlot] = true
 		v.targetExp[oldSlot] = 0
-		if slurred {
+		if v.info.ID == InstChoir && slurred {
+			v.fadeRate[oldSlot] = 0.20
+		} else if slurred {
 			v.fadeRate[oldSlot] = 0.28
 		} else {
 			v.fadeRate[oldSlot] = 0.44
@@ -384,7 +389,7 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 		startExp, peakExp, rate = 84.0, 119.0, 0.42
 	}
 	if v.info.ID == InstChoir {
-		startExp, peakExp, rate = 104.0, 124.0, 0.56
+		startExp, peakExp, rate = 86.0, 118.0, 0.38
 	}
 
 	v.expr[newSlot] = startExp
@@ -862,7 +867,7 @@ func (e *Ensemble) Read(p []byte) (int, error) {
 			} else {
 				env += (det - env) * relCoeff
 			}
-			if i&31 == 0 {
+			if i&3 == 0 {
 				compGain = makeup
 				if env > threshold {
 					compGain *= math.Pow(env/threshold, invRatio-1.0)

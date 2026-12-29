@@ -89,7 +89,14 @@ func (s *level8State) spawnSkyLanterns(count int) {
 }
 
 func (s *level8State) spawnMidPlants(count int) {
+	maxPlants := 12
+	if s.mobile {
+		maxPlants = 4
+	}
 	for i := 0; i < count; i++ {
+		if len(s.midPlants) >= maxPlants {
+			break
+		}
 		screenX := 220.0 + rand.Float64()*960.0
 		life := 540 + rand.Intn(180)
 		s.midPlants = append(s.midPlants, l8MidPlant{

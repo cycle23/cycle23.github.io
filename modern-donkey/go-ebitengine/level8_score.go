@@ -440,7 +440,7 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 					x: bx + l8BarPx*st.beat, y: jy, vx: s.scrollVX,
 					phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
 					forkID: fkID, track: 0, isLow: false, stepIdx: i,
-					toneIdx: st.toneIdx, octShift: st.octShift, midi: jm, durTicks: st.durTicks + 18,
+					toneIdx: st.toneIdx, octShift: st.octShift, midi: jm, durTicks: st.durTicks + 6,
 					spriteName: sprite, isObject: isObj,
 				})
 				continue
@@ -457,7 +457,7 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 				x: bx + l8BarPx*st.beat, y: hy, vx: s.scrollVX,
 				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
 				forkID: fkID, track: 1, isLow: false, stepIdx: i,
-				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 6,
 				spriteName: sprite, isObject: isObj,
 			})
 			// Track 2: Low Chorus
@@ -465,7 +465,7 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 				x: bx + l8BarPx*st.beat, y: ly, vx: s.scrollVX,
 				phase: float64(i)*0.75 + 1.1, flockID: fid, flockSize: len(steps),
 				forkID: fkID, track: 2, isLow: true, stepIdx: i,
-				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 6,
 				spriteName: sprite, isObject: isObj,
 			})
 		}
@@ -487,7 +487,7 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 				x: bx + l8BarPx*st.beat, y: lowChorusVisualY(lm, 0), vx: s.scrollVX,
 				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
 				forkID: 0, track: 0, isLow: true, stepIdx: i,
-				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 18,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: lm, durTicks: st.durTicks + 6,
 				spriteName: sprite, isObject: isObj,
 			})
 		} else {
@@ -496,7 +496,7 @@ func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barI
 				x: bx + l8BarPx*st.beat, y: midiToStaffY(hm), vx: s.scrollVX,
 				phase: float64(i) * 0.75, flockID: fid, flockSize: len(steps),
 				forkID: 0, track: 0, isLow: false, stepIdx: i,
-				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 18,
+				toneIdx: st.toneIdx, octShift: st.octShift, midi: hm, durTicks: st.durTicks + 6,
 				spriteName: sprite, isObject: isObj,
 			})
 		}
@@ -781,7 +781,7 @@ func (g *game) ensureL8Ensemble() {
 	if g.sound != nil && g.sound.ctx != nil {
 		if p, err := g.sound.ctx.NewPlayer(g.l8Ensemble); err == nil {
 			if g.controls().isMobile() {
-				p.SetBufferSize(120 * time.Millisecond)
+				p.SetBufferSize(220 * time.Millisecond)
 			} else {
 				p.SetBufferSize(140 * time.Millisecond)
 			}

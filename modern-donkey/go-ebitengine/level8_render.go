@@ -618,13 +618,13 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 
 func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoTextFace, ox, oy, t float64) {
 	// 5. Gilded Songbird Flock / Dual High+Low Chorus Fork ribbons, connectors & sprites
-	type forkKey struct{ flockID, track int }
-	lastByTrack := map[forkKey]struct{ x, y float64 }{}
-	forkLeadHigh := map[int]struct{ x, y float64 }{}
-	forkLeadLow := map[int]struct{ x, y float64 }{}
-	forkLastHigh := map[int]struct{ x, y float64 }{}
-	forkLastLow := map[int]struct{ x, y float64 }{}
-	forkRejoin := map[int]struct{ x, y float64 }{}
+	type trackPrev struct {
+		flockID, track int
+		x, y           float64
+	}
+	var trackPrevs [8]trackPrev
+	nTrackPrevs := 0
+	hasFork := false
 	for i := range s.birds {
 		b := &s.birds[i]
 		if b.caught || b.dismissed {
@@ -632,6 +632,40 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		}
 		by := b.y + math.Sin(b.phase)*5
 		if b.forkID > 0 {
+			hasFork = true
+		}
+		found := -1
+		for k := 0; k < nTrackPrevs; k++ {
+			if trackPrevs[k].flockID == b.flockID && trackPrevs[k].track == b.track {
+				found = k
+				break
+			}
+		}
+		if found >= 0 {
+			ribClr := straightRGBA(116, 224, 208, 138)
+			if b.isLow {
+				ribClr = straightRGBA(244, 168, 102, 138)
+			}
+			vector.StrokeLine(screen, float32(trackPrevs[found].x), float32(trackPrevs[found].y), float32(b.x), float32(by), 2.6, ribClr, vecAA())
+			trackPrevs[found].x, trackPrevs[found].y = b.x, by
+		} else if nTrackPrevs < len(trackPrevs) {
+			trackPrevs[nTrackPrevs] = trackPrev{b.flockID, b.track, b.x, by}
+			nTrackPrevs++
+		}
+	}
+	// Draw subtle dashed split "OR" divider & converging rejoin guide curves only when a Dual Fork is active.
+	if hasFork {
+		forkLeadHigh := map[int]struct{ x, y float64 }{}
+		forkLeadLow := map[int]struct{ x, y float64 }{}
+		forkLastHigh := map[int]struct{ x, y float64 }{}
+		forkLastLow := map[int]struct{ x, y float64 }{}
+		forkRejoin := map[int]struct{ x, y float64 }{}
+		for i := range s.birds {
+			b := &s.birds[i]
+			if b.caught || b.dismissed || b.forkID <= 0 {
+				continue
+			}
+			by := b.y + math.Sin(b.phase)*5
 			switch b.track {
 			case 1:
 				if _, ok := forkLeadHigh[b.forkID]; !ok {
@@ -647,54 +681,44 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 				forkRejoin[b.forkID] = struct{ x, y float64 }{b.x, by}
 			}
 		}
-		fk := forkKey{b.flockID, b.track}
-		if prev, ok := lastByTrack[fk]; ok {
-			ribClr := straightRGBA(116, 224, 208, 138)
-			if b.isLow {
-				ribClr = straightRGBA(244, 168, 102, 138)
+		for fkID, rj := range forkRejoin {
+			if lh, ok := forkLastHigh[fkID]; ok {
+				steps := 6
+				for k := 0; k < steps; k += 2 {
+					u0 := float64(k) / float64(steps)
+					u1 := math.Min(1.0, float64(k+1)/float64(steps))
+					x0, y0 := lh.x+(rj.x-lh.x)*u0, lh.y+(rj.y-lh.y)*u0
+					x1, y1 := lh.x+(rj.x-lh.x)*u1, lh.y+(rj.y-lh.y)*u1
+					vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(116, 224, 208, 128), vecAA())
+				}
 			}
-			vector.StrokeLine(screen, float32(prev.x), float32(prev.y), float32(b.x), float32(by), 2.6, ribClr, vecAA())
-		}
-		lastByTrack[fk] = struct{ x, y float64 }{b.x, by}
-	}
-	// Draw subtle dashed split "OR" divider & converging rejoin guide curves for active Dual Forks.
-	for fkID, rj := range forkRejoin {
-		if lh, ok := forkLastHigh[fkID]; ok {
-			steps := 6
-			for k := 0; k < steps; k += 2 {
-				u0 := float64(k) / float64(steps)
-				u1 := math.Min(1.0, float64(k+1)/float64(steps))
-				x0, y0 := lh.x+(rj.x-lh.x)*u0, lh.y+(rj.y-lh.y)*u0
-				x1, y1 := lh.x+(rj.x-lh.x)*u1, lh.y+(rj.y-lh.y)*u1
-				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(116, 224, 208, 128), vecAA())
-			}
-		}
-		if ll, ok := forkLastLow[fkID]; ok {
-			steps := 6
-			for k := 0; k < steps; k += 2 {
-				u0 := float64(k) / float64(steps)
-				u1 := math.Min(1.0, float64(k+1)/float64(steps))
-				x0, y0 := ll.x+(rj.x-ll.x)*u0, ll.y+(rj.y-ll.y)*u0
-				x1, y1 := ll.x+(rj.x-ll.x)*u1, ll.y+(rj.y-ll.y)*u1
-				vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(244, 168, 102, 128), vecAA())
+			if ll, ok := forkLastLow[fkID]; ok {
+				steps := 6
+				for k := 0; k < steps; k += 2 {
+					u0 := float64(k) / float64(steps)
+					u1 := math.Min(1.0, float64(k+1)/float64(steps))
+					x0, y0 := ll.x+(rj.x-ll.x)*u0, ll.y+(rj.y-ll.y)*u0
+					x1, y1 := ll.x+(rj.x-ll.x)*u1, ll.y+(rj.y-ll.y)*u1
+					vector.StrokeLine(screen, float32(x0), float32(y0), float32(x1), float32(y1), 2.0, straightRGBA(244, 168, 102, 128), vecAA())
+				}
 			}
 		}
-	}
-	for fkID, hi := range forkLeadHigh {
-		lo, ok := forkLeadLow[fkID]
-		if !ok {
-			continue
+		for fkID, hi := range forkLeadHigh {
+			lo, ok := forkLeadLow[fkID]
+			if !ok {
+				continue
+			}
+			yMin, yMax := hi.y, lo.y
+			if yMin > yMax {
+				yMin, yMax = yMax, yMin
+			}
+			mx := (hi.x + lo.x) * 0.5
+			for ly := yMin + 36; ly < yMax-36; ly += 16 {
+				yEnd := math.Min(ly+8, yMax-36)
+				vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.0, straightRGBA(236, 212, 146, 155), vecAA())
+			}
+			drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 40, 20, color.RGBA{46, 34, 22, 226}, color.RGBA{232, 206, 148, 228}, roosterYellow)
 		}
-		yMin, yMax := hi.y, lo.y
-		if yMin > yMax {
-			yMin, yMax = yMax, yMin
-		}
-		mx := (hi.x + lo.x) * 0.5
-		for ly := yMin + 36; ly < yMax-36; ly += 16 {
-			yEnd := math.Min(ly+8, yMax-36)
-			vector.StrokeLine(screen, float32(mx), float32(ly), float32(mx), float32(yEnd), 2.0, straightRGBA(236, 212, 146, 155), vecAA())
-		}
-		drawRoundedPill(screen, face, "OR", mx, (yMin+yMax)*0.5, 40, 20, color.RGBA{46, 34, 22, 226}, color.RGBA{232, 206, 148, 228}, roosterYellow)
 	}
 	birdTarget := 54.0
 	birdRingR := float32(31)
@@ -1817,7 +1841,10 @@ func drawLevel8MidSpectacles(screen *ebiten.Image, s *level8State, t float64) {
 		leafShd := straightRGBA(44, 122, 74, uint8(fade*235))
 
 		// Curved organic S-bend stem
-		const segs = 10
+		segs := 10
+		if s.mobile {
+			segs = 5
+		}
 		var prevX, prevY float32
 		var tipX, tipY float32
 		for i := 0; i <= segs; i++ {
@@ -1829,7 +1856,7 @@ func drawLevel8MidSpectacles(screen *ebiten.Image, s *level8State, t float64) {
 				vector.StrokeLine(screen, prevX, prevY, px, py, w, stemClr, vecAA())
 			}
 			// Paired unfurling botanical leaves at 35% and 65% up the stem
-			if (i == 3 || i == 6) && p.growProg > u*0.85 {
+			if !s.mobile && (i == 3 || i == 6) && p.growProg > u*0.85 {
 				lScale := float32(math.Min(1.0, (p.growProg-u*0.85)*2.8)) * (14.0 - float32(i)*0.7)
 				dir := float32(1.0)
 				if i == 6 {
@@ -1863,7 +1890,7 @@ func drawLevel8MidSpectacles(screen *ebiten.Image, s *level8State, t float64) {
 			}
 			drawFillCircleFast(screen, tipX, tipY, pr*0.48, straightRGBA(250, 212, 92, uint8(fade*245)))
 			// Subtle drifting pollen speck above bloom
-			if p.growProg > 0.85 {
+			if !s.mobile && p.growProg > 0.85 {
 				polY := tipY - 8 - float32(math.Mod(t*14+p.swayPh*3, 18))
 				drawFillCircleFast(screen, tipX+float32(math.Sin(t*2+p.swayPh)*6), polY, 1.8, straightRGBA(255, 244, 198, uint8(fade*155)))
 			}

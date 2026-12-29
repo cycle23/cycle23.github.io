@@ -567,8 +567,11 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		}
 	}
 	s.jumpStrain = 0
+	wasSurging := s.choirSurgeTicks > 0
 	s.choirSurgeTicks = 72
-	s.applyLiveMix(g.l8Ensemble)
+	if !wasSurging {
+		s.applyLiveMix(g.l8Ensemble)
+	}
 	if b.spriteName != "" && b.stepIdx%2 == 0 {
 		if b.isObject {
 			g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: b.spriteName, fromL8: true})
@@ -607,8 +610,23 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		cm = chamber.QuantizeChordTone(chamber.InstChoir, normY, s.currentChord(), s.keyShift, 0)
 	}
 	dur := b.durTicks
-	if dur < 48 {
-		dur = 58
+	if dur < 26 {
+		dur = 26
+	} else if dur > 52 {
+		dur = 52
+	}
+	// Release cleanly before the next chord change so Chorus harmony never bleeds across barlines.
+	if s.scrollVX < -20 {
+		stepPx := -s.scrollVX * stepSec
+		for _, bl := range s.barLines {
+			if bl.x > b.x+8 {
+				remTicks := int(math.Floor((bl.x - b.x) / stepPx))
+				if remTicks >= 20 && dur > remTicks-4 {
+					dur = remTicks - 4
+				}
+				break
+			}
+		}
 	}
 	// Exact beat-lock to orchestra playhead (nt.x <= l8PlayheadX+4).
 	// With updateL8Actors catching at b.x <= l8PlayheadX+8, live catches have delay 0..2 ticks (0..33ms):
@@ -1825,9 +1843,9 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 			yLim = 76.0 + pickPad
 		}
 		const leadWin = 8.0 // catches right as prop enters playhead beam (0..1 tick before nt.x <= 204)
-		trailWin := 48.0    // generous late forgiveness inside the same beat & chord
+		trailWin := 24.0    // tight late forgiveness inside the same beat & chord
 		if s.mobile {
-			trailWin = 58.0
+			trailWin = 30.0
 		}
 		if b.x <= l8PlayheadX+leadWin && b.x >= l8PlayheadX-trailWin && math.Abs(by-donkeyScreenY) < yLim {
 			g.catchSongbird(b)
