@@ -694,6 +694,8 @@ type level8State struct {
 	donkeyWasHeld   bool
 	touchGuiding    bool
 	touchTargetY    float64
+	touchLastY      float64
+	touchDriftY     float64
 	touchGuideID    ebiten.TouchID
 	hasTouchGuideID bool
 	donkeyTrail     [12]l8TrailDot

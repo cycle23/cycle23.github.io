@@ -1173,6 +1173,7 @@ func (g *game) skipL8Intro(s *level8State) {
 	s.donkeyWasHeld = false
 	s.touchGuiding = false
 	s.hasTouchGuideID = false
+	s.touchDriftY = 0
 	s.slotPulse = [l8NumSlots]float64{}
 	s.applyLiveMix(g.l8Ensemble)
 	s.setBanner("PURE STRINGS — Feel the rhythm & practice soaring!")
@@ -1271,14 +1272,50 @@ func (g *game) updateL8Flight(s *level8State) {
 	nearby := s.hasTargetNearby()
 	if s.mobile {
 		const (
-			mobileDriftAccel = 320.0 // px/s^2 gentle gravity when not actively touching
-			mobileDriftMaxVY = 140.0 // px/s slow downward drift (~3.2s from top to ground)
+			mobileHoldDriftVY = 78.0  // px/s gentle downward drift even while holding touch stationary
+			mobileDriftAccel  = 320.0 // px/s^2 gentle gravity when touch is released
+			mobileDriftMaxVY  = 140.0 // px/s slow downward drift on release (~3.2s top to ground)
 		)
 		if s.touchGuiding {
-			err := s.touchTargetY - s.donkeyY
+			if !s.donkeyWasHeld {
+				// Fresh touch resets accumulated drift and tracks straight to finger.
+				s.touchDriftY = 0
+				s.touchLastY = s.touchTargetY
+			} else {
+				dy := s.touchTargetY - s.touchLastY
+				s.touchLastY = s.touchTargetY
+				if dy < -2.0 {
+					// Deliberate upward readjustment cancels drift so boosting up stays crisp near top edge.
+					s.touchDriftY += dy * 1.8
+					if s.touchDriftY < 0 {
+						s.touchDriftY = 0
+					}
+				} else {
+					if dy > 2.0 {
+						// Downward drag sheds stale drift instead of overshooting below finger.
+						s.touchDriftY = math.Max(0, s.touchDriftY-dy*0.6)
+					}
+					s.touchDriftY += mobileHoldDriftVY * stepSec
+				}
+			}
+			maxDrift := -s.touchTargetY
+			if maxDrift < 0 {
+				maxDrift = 0
+			}
+			if s.touchDriftY > maxDrift {
+				s.touchDriftY = maxDrift
+			}
+			effTarget := s.touchTargetY + s.touchDriftY
+			if effTarget > 0 {
+				effTarget = 0
+			} else if effTarget < l8DonkeyMinY {
+				effTarget = l8DonkeyMinY
+			}
+			err := effTarget - s.donkeyY
 			s.donkeyY += err * 0.38
 			s.donkeyVY = math.Max(-480, math.Min(480, err*16.0))
 		} else {
+			s.touchDriftY = 0
 			if s.donkeyVY < mobileDriftMaxVY {
 				s.donkeyVY += mobileDriftAccel * stepSec
 				if s.donkeyVY > mobileDriftMaxVY {

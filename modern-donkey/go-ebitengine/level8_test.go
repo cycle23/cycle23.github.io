@@ -2238,28 +2238,49 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 	g.l8 = newLevel8State(true)
 	s := g.l8
 
-	// Direct touch slider tracks finger target smoothly with zero jumpStrain.
+	// Initial touch boosts smoothly toward finger with zero jumpStrain.
 	s.touchGuiding = true
 	s.touchTargetY = -300
 	for i := 0; i < 15; i++ {
 		g.updateL8Flight(s)
 	}
-	if math.Abs(s.donkeyY-(-300)) > 5.0 {
-		t.Fatalf("expected mobile slider donkeyY near -300 after 15 ticks, got %.2f", s.donkeyY)
+	if s.donkeyY > -260 || s.donkeyY < -310 {
+		t.Fatalf("expected mobile slider donkeyY boosted near -285 after 15 ticks, got %.2f", s.donkeyY)
 	}
 	if s.jumpStrain != 0 {
 		t.Fatalf("expected jumpStrain=0 on mobile slider mode, got %.3f", s.jumpStrain)
 	}
 
-	// Releasing touch lets Donkey drift slowly downward so the player tracks and boosts him up.
+	// Keeping finger completely stationary STILL lets Donkey slowly drift downward.
+	holdStartY := s.donkeyY
+	for i := 0; i < 60; i++ {
+		g.updateL8Flight(s)
+	}
+	holdDrift := s.donkeyY - holdStartY
+	if holdDrift < 50.0 || holdDrift > 105.0 {
+		t.Fatalf("expected steady downward drift (50..105px/s) while holding touch stationary, got %.2f (from %.2f to %.2f)", holdDrift, holdStartY, s.donkeyY)
+	}
+
+	// Readjusting finger upward cancels drift and boosts Donkey back up cleanly.
+	driftedY := s.donkeyY
+	for i := 0; i < 6; i++ {
+		s.touchTargetY -= 8.0
+		g.updateL8Flight(s)
+	}
+	if s.donkeyY >= driftedY-45.0 {
+		t.Fatalf("expected upward readjustment to boost Donkey back up from %.2f, got %.2f (drift=%.2f)", driftedY, s.donkeyY, s.touchDriftY)
+	}
+
+	// Releasing touch lets Donkey drift smoothly downward toward ground.
 	s.touchGuiding = false
+	s.donkeyVY = 0
 	heldY := s.donkeyY
 	for i := 0; i < 20; i++ {
 		g.updateL8Flight(s)
 	}
 	drift20 := s.donkeyY - heldY
 	if drift20 < 5.0 || drift20 > 60.0 {
-		t.Fatalf("expected gentle downward drift (5..60px) after 20 ticks, got %.2f (from %.2f to %.2f)", drift20, heldY, s.donkeyY)
+		t.Fatalf("expected gentle downward drift (5..60px) after 20 ticks of release, got %.2f (from %.2f to %.2f)", drift20, heldY, s.donkeyY)
 	}
 	for i := 0; i < 100; i++ {
 		g.updateL8Flight(s)

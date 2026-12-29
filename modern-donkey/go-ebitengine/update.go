@@ -36,6 +36,7 @@ func (g *game) setPaused(on bool) {
 	if g.l8 != nil {
 		g.l8.touchGuiding = false
 		g.l8.hasTouchGuideID = false
+		g.l8.touchDriftY = 0
 	}
 }
 
