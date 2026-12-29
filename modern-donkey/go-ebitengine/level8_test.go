@@ -2238,33 +2238,45 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 	g.l8 = newLevel8State(true)
 	s := g.l8
 
-	// Initial touch boosts smoothly toward finger with zero jumpStrain.
+	// Initial touch accelerates smoothly (not instantaneously) toward target with zero jumpStrain.
 	s.touchGuiding = true
 	s.touchTargetY = -300
-	for i := 0; i < 15; i++ {
+	for i := 0; i < 10; i++ {
 		g.updateL8Flight(s)
 	}
-	if s.donkeyY > -260 || s.donkeyY < -310 {
-		t.Fatalf("expected mobile slider donkeyY boosted near -285 after 15 ticks, got %.2f", s.donkeyY)
+	if s.donkeyY >= -20 || s.donkeyY <= -120 {
+		t.Fatalf("expected non-instant upward acceleration (-120..-20) after 10 ticks, got %.2f", s.donkeyY)
+	}
+	for i := 0; i < 35; i++ {
+		g.updateL8Flight(s)
+	}
+	if s.donkeyY > -240 || s.donkeyY < -310 {
+		t.Fatalf("expected mobile slider donkeyY settled near -300 after 45 ticks, got %.2f", s.donkeyY)
 	}
 	if s.jumpStrain != 0 {
 		t.Fatalf("expected jumpStrain=0 on mobile slider mode, got %.3f", s.jumpStrain)
 	}
 
 	// Keeping finger completely stationary STILL lets Donkey slowly drift downward.
+	for i := 0; i < 15; i++ {
+		g.updateL8Flight(s)
+	}
 	holdStartY := s.donkeyY
 	for i := 0; i < 60; i++ {
 		g.updateL8Flight(s)
 	}
 	holdDrift := s.donkeyY - holdStartY
-	if holdDrift < 50.0 || holdDrift > 105.0 {
-		t.Fatalf("expected steady downward drift (50..105px/s) while holding touch stationary, got %.2f (from %.2f to %.2f)", holdDrift, holdStartY, s.donkeyY)
+	if holdDrift < 60.0 || holdDrift > 96.0 {
+		t.Fatalf("expected steady downward drift (60..96px/s) while holding touch stationary, got %.2f (from %.2f to %.2f)", holdDrift, holdStartY, s.donkeyY)
 	}
 
-	// Readjusting finger upward cancels drift and boosts Donkey back up cleanly.
+	// Readjusting finger upward cancels drift and smoothly accelerates Donkey back up.
 	driftedY := s.donkeyY
 	for i := 0; i < 6; i++ {
 		s.touchTargetY -= 8.0
+		g.updateL8Flight(s)
+	}
+	for i := 0; i < 18; i++ {
 		g.updateL8Flight(s)
 	}
 	if s.donkeyY >= driftedY-45.0 {

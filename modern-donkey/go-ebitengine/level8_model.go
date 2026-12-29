@@ -1272,9 +1272,12 @@ func (g *game) updateL8Flight(s *level8State) {
 	nearby := s.hasTargetNearby()
 	if s.mobile {
 		const (
-			mobileHoldDriftVY = 78.0  // px/s gentle downward drift even while holding touch stationary
-			mobileDriftAccel  = 320.0 // px/s^2 gentle gravity when touch is released
-			mobileDriftMaxVY  = 140.0 // px/s slow downward drift on release (~3.2s top to ground)
+			mobileHoldDriftVY = 78.0   // px/s gentle downward drift even while holding touch stationary
+			mobileSteerAccel  = 2200.0 // px/s^2 smooth vertical steering acceleration (non-instant)
+			mobileMaxUpVY     = -560.0 // px/s max active upward climb speed (faster than default float)
+			mobileMaxDownVY   = 460.0  // px/s max active downward dive speed
+			mobileDriftAccel  = 320.0  // px/s^2 gentle gravity when touch is released
+			mobileDriftMaxVY  = 140.0  // px/s slow downward drift on release (~3.2s top to ground)
 		)
 		if s.touchGuiding {
 			if !s.donkeyWasHeld {
@@ -1295,7 +1298,9 @@ func (g *game) updateL8Flight(s *level8State) {
 						// Downward drag sheds stale drift instead of overshooting below finger.
 						s.touchDriftY = math.Max(0, s.touchDriftY-dy*0.6)
 					}
-					s.touchDriftY += mobileHoldDriftVY * stepSec
+					if s.donkeyY <= s.touchTargetY+s.touchDriftY+36 {
+						s.touchDriftY += mobileHoldDriftVY * stepSec
+					}
 				}
 			}
 			maxDrift := -s.touchTargetY
@@ -1312,8 +1317,21 @@ func (g *game) updateL8Flight(s *level8State) {
 				effTarget = l8DonkeyMinY
 			}
 			err := effTarget - s.donkeyY
-			s.donkeyY += err * 0.38
-			s.donkeyVY = math.Max(-480, math.Min(480, err*16.0))
+			desVY := err * 5.2
+			if desVY < mobileMaxUpVY {
+				desVY = mobileMaxUpVY
+			} else if desVY > mobileMaxDownVY {
+				desVY = mobileMaxDownVY
+			}
+			maxDv := mobileSteerAccel * stepSec
+			dv := desVY - s.donkeyVY
+			if dv > maxDv {
+				dv = maxDv
+			} else if dv < -maxDv {
+				dv = -maxDv
+			}
+			s.donkeyVY += dv
+			s.donkeyY += s.donkeyVY * stepSec
 		} else {
 			s.touchDriftY = 0
 			if s.donkeyVY < mobileDriftMaxVY {
