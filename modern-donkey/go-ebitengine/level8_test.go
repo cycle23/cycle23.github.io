@@ -2251,14 +2251,21 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 		t.Fatalf("expected jumpStrain=0 on mobile slider mode, got %.3f", s.jumpStrain)
 	}
 
-	// Releasing touch holds position cleanly instead of dropping to ground.
+	// Releasing touch lets Donkey drift slowly downward so the player tracks and boosts him up.
 	s.touchGuiding = false
 	heldY := s.donkeyY
 	for i := 0; i < 20; i++ {
 		g.updateL8Flight(s)
 	}
-	if math.Abs(s.donkeyY-heldY) > 15.0 {
-		t.Fatalf("expected mobile slider to hold altitude near %.2f after release, got %.2f", heldY, s.donkeyY)
+	drift20 := s.donkeyY - heldY
+	if drift20 < 5.0 || drift20 > 60.0 {
+		t.Fatalf("expected gentle downward drift (5..60px) after 20 ticks, got %.2f (from %.2f to %.2f)", drift20, heldY, s.donkeyY)
+	}
+	for i := 0; i < 100; i++ {
+		g.updateL8Flight(s)
+	}
+	if s.donkeyY <= heldY+120.0 || s.donkeyY > 0 {
+		t.Fatalf("expected continued gentle descent toward ground (heldY=%.2f), got %.2f", heldY, s.donkeyY)
 	}
 
 	// Chorus prop well ahead of playhead (l8PlayheadX + 35) must NOT be caught prematurely.

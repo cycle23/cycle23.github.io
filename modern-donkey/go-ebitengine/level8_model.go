@@ -1270,13 +1270,27 @@ func (g *game) updateL8Flight(s *level8State) {
 	// Soaring Donkey flight physics (desktop) or direct 1:1 vertical touch slider (mobile).
 	nearby := s.hasTargetNearby()
 	if s.mobile {
+		const (
+			mobileDriftAccel = 320.0 // px/s^2 gentle gravity when not actively touching
+			mobileDriftMaxVY = 140.0 // px/s slow downward drift (~3.2s from top to ground)
+		)
 		if s.touchGuiding {
 			err := s.touchTargetY - s.donkeyY
 			s.donkeyY += err * 0.38
 			s.donkeyVY = math.Max(-480, math.Min(480, err*16.0))
 		} else {
-			s.donkeyY += s.donkeyVY * stepSec * 0.20
-			s.donkeyVY *= 0.72
+			if s.donkeyVY < mobileDriftMaxVY {
+				s.donkeyVY += mobileDriftAccel * stepSec
+				if s.donkeyVY > mobileDriftMaxVY {
+					s.donkeyVY = mobileDriftMaxVY
+				}
+			} else {
+				s.donkeyVY *= 0.88
+				if s.donkeyVY < mobileDriftMaxVY {
+					s.donkeyVY = mobileDriftMaxVY
+				}
+			}
+			s.donkeyY += s.donkeyVY * stepSec
 		}
 		if s.donkeyY > 0 {
 			s.donkeyY = 0
