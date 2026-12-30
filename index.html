@@ -99,21 +99,6 @@
     .ansi-col {
       min-width: 0;
     }
-    @media (max-width: 820px) {
-      .shell {
-        padding: 10px 10px 24px;
-      }
-      .grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .ansi-col {
-        justify-self: stretch;
-        align-items: center;
-        width: 100%;
-        overflow-x: auto;
-        max-width: 100%;
-      }
-    }
 
     .intro {
       color: #c0c0c0;
@@ -259,133 +244,117 @@
       font-variant-ligatures: none;
     }
 
-    /* Mobile Portrait (vertical): larger readable UI + compact 53-col banner + full-width crisp ANSI art */
-    @media (orientation: portrait) and (max-width: 700px) {
-      body { font-size: 17px; line-height: 1.42; }
-      .shell { padding: 8px 6px 26px; }
-      .bar-blue, .bar-cyan { font-size: 14px; padding: 5px 8px; }
+    /* Orientation-first layout: ALL portrait viewports stack ANSI art below the menu */
+    :root {
+      --ui-scale: 1;
+    }
+    @media (orientation: portrait) {
+      body { font-size: calc(17px * var(--ui-scale)); line-height: 1.42; }
+      .shell { max-width: 100%; padding: calc(8px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(26px * var(--ui-scale)); }
+      .bar-blue, .bar-cyan { font-size: calc(14px * var(--ui-scale)); padding: calc(5px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
       .banner-full { display: none; }
       .banner-compact { display: block; }
-      .intro { font-size: 16px; margin-bottom: 12px; }
-      .door-head { font-size: 15px; padding: 6px 10px; }
+      .intro { font-size: calc(16px * var(--ui-scale)); margin-bottom: calc(12px * var(--ui-scale)); }
+      .door-head { font-size: calc(15px * var(--ui-scale)); padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale)); }
       .door {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
-        column-gap: 10px;
-        row-gap: 3px;
-        padding: 10px 10px;
+        column-gap: calc(10px * var(--ui-scale));
+        row-gap: calc(3px * var(--ui-scale));
+        padding: calc(10px * var(--ui-scale));
       }
-      .door .key, .door .title { font-size: 17px; }
-      .door .desc { font-size: 15px; }
+      .door .key, .door .title { font-size: calc(17px * var(--ui-scale)); }
+      .door .desc { font-size: calc(15px * var(--ui-scale)); }
       .door .meta {
         grid-column: 2;
         margin-left: 0;
         text-align: left;
         white-space: normal;
-        font-size: 14px;
+        font-size: calc(14px * var(--ui-scale));
       }
-      .notes-box { font-size: 15px; padding: 10px; }
-      .prompt { font-size: 15.5px; }
-      .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+      .notes-box { font-size: calc(15px * var(--ui-scale)); padding: calc(10px * var(--ui-scale)); }
+      .prompt { font-size: calc(15.5px * var(--ui-scale)); }
+      .grid { grid-template-columns: minmax(0, 1fr); gap: calc(18px * var(--ui-scale)); }
       .ansi-col {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 14px;
+        gap: calc(14px * var(--ui-scale));
         width: 100%;
         overflow-x: hidden;
       }
     }
-    html[data-layout="mobile-portrait"] body { font-size: 17px; line-height: 1.42; }
-    html[data-layout="mobile-portrait"] .shell { padding: 8px 6px 26px; }
-    html[data-layout="mobile-portrait"] .bar-blue,
-    html[data-layout="mobile-portrait"] .bar-cyan { font-size: 14px; padding: 5px 8px; }
-    html[data-layout="mobile-portrait"] .banner-full { display: none; }
-    html[data-layout="mobile-portrait"] .banner-compact { display: block; }
-    html[data-layout="mobile-portrait"] .intro { font-size: 16px; margin-bottom: 12px; }
-    html[data-layout="mobile-portrait"] .door-head { font-size: 15px; padding: 6px 10px; }
-    html[data-layout="mobile-portrait"] .door {
+    @media (orientation: portrait) and (min-width: 720px) {
+      html:not(.phone-desktop-zoom) .shell { max-width: 740px; }
+    }
+    html[data-layout="portrait"] body { font-size: calc(17px * var(--ui-scale)); line-height: 1.42; }
+    html[data-layout="portrait"] .shell { max-width: 100%; padding: calc(8px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(26px * var(--ui-scale)); }
+    html[data-layout="portrait"] .bar-blue,
+    html[data-layout="portrait"] .bar-cyan { font-size: calc(14px * var(--ui-scale)); padding: calc(5px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] .banner-full { display: none; }
+    html[data-layout="portrait"] .banner-compact { display: block; }
+    html[data-layout="portrait"] .intro { font-size: calc(16px * var(--ui-scale)); margin-bottom: calc(12px * var(--ui-scale)); }
+    html[data-layout="portrait"] .door-head { font-size: calc(15px * var(--ui-scale)); padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale)); }
+    html[data-layout="portrait"] .door {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      column-gap: 10px;
-      row-gap: 3px;
-      padding: 10px 10px;
+      column-gap: calc(10px * var(--ui-scale));
+      row-gap: calc(3px * var(--ui-scale));
+      padding: calc(10px * var(--ui-scale));
     }
-    html[data-layout="mobile-portrait"] .door .key,
-    html[data-layout="mobile-portrait"] .door .title { font-size: 17px; }
-    html[data-layout="mobile-portrait"] .door .desc { font-size: 15px; }
-    html[data-layout="mobile-portrait"] .door .meta {
+    html[data-layout="portrait"] .door .key,
+    html[data-layout="portrait"] .door .title { font-size: calc(17px * var(--ui-scale)); }
+    html[data-layout="portrait"] .door .desc { font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="portrait"] .door .meta {
       grid-column: 2;
       margin-left: 0;
       text-align: left;
       white-space: normal;
-      font-size: 14px;
+      font-size: calc(14px * var(--ui-scale));
     }
-    html[data-layout="mobile-portrait"] .notes-box { font-size: 15px; padding: 10px; }
-    html[data-layout="mobile-portrait"] .prompt { font-size: 15.5px; }
-    html[data-layout="mobile-portrait"] .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-    html[data-layout="mobile-portrait"] .ansi-col {
+    html[data-layout="portrait"] .notes-box { font-size: calc(15px * var(--ui-scale)); padding: calc(10px * var(--ui-scale)); }
+    html[data-layout="portrait"] .prompt { font-size: calc(15.5px * var(--ui-scale)); }
+    html[data-layout="portrait"] .grid { grid-template-columns: minmax(0, 1fr); gap: calc(18px * var(--ui-scale)); }
+    html[data-layout="portrait"] .ansi-col {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: calc(14px * var(--ui-scale));
       width: 100%;
       overflow-x: hidden;
     }
 
-    /* Mobile Landscape (horizontal): full-width menu on top, ANSI panels pushed below in 2-col grid */
-    @media (orientation: landscape) and (max-height: 540px) {
-      body { font-size: 16px; line-height: 1.4; }
-      .shell { max-width: 100%; padding: 8px 12px 24px; }
-      .bar-blue, .bar-cyan { font-size: 14.5px; padding: 4px 10px; }
-      .banner-full { display: block; }
-      .banner-compact { display: none; }
-      .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-      .door { display: flex; align-items: baseline; padding: 8px 10px; }
-      .door .key, .door .title { font-size: 16.5px; }
-      .door .desc { font-size: 14.5px; }
-      .door .meta { font-size: 13.5px; margin-left: auto; text-align: right; white-space: nowrap; }
-      .notes-box { font-size: 14.5px; }
+    /* Narrow landscape fallback (< 760px wide only); >= 760px stays 2-column side-by-side */
+    @media (orientation: landscape) and (max-width: 759px) {
+      .shell { max-width: 100%; padding: 8px 10px 24px; }
+      .grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
       .ansi-col {
         display: grid;
         grid-template-columns: repeat(2, auto);
         justify-content: center;
         align-items: start;
-        gap: 14px 20px;
+        gap: 14px 18px;
         width: 100%;
-        margin-top: 6px;
         overflow-x: hidden;
       }
     }
-    @media (orientation: landscape) and (max-height: 540px) and (max-width: 619px) {
+    @media (orientation: landscape) and (max-width: 619px) {
       .ansi-col {
         grid-template-columns: minmax(0, auto);
       }
     }
-    html[data-layout="mobile-landscape"] body { font-size: 16px; line-height: 1.4; }
-    html[data-layout="mobile-landscape"] .shell { max-width: 100%; padding: 8px 12px 24px; }
-    html[data-layout="mobile-landscape"] .bar-blue,
-    html[data-layout="mobile-landscape"] .bar-cyan { font-size: 14.5px; padding: 4px 10px; }
-    html[data-layout="mobile-landscape"] .banner-full { display: block; }
-    html[data-layout="mobile-landscape"] .banner-compact { display: none; }
-    html[data-layout="mobile-landscape"] .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-    html[data-layout="mobile-landscape"] .door { display: flex; align-items: baseline; padding: 8px 10px; }
-    html[data-layout="mobile-landscape"] .door .key,
-    html[data-layout="mobile-landscape"] .door .title { font-size: 16.5px; }
-    html[data-layout="mobile-landscape"] .door .desc { font-size: 14.5px; }
-    html[data-layout="mobile-landscape"] .door .meta { font-size: 13.5px; margin-left: auto; text-align: right; white-space: nowrap; }
-    html[data-layout="mobile-landscape"] .notes-box { font-size: 14.5px; }
-    html[data-layout="mobile-landscape"] .ansi-col {
+    html[data-layout="landscape-narrow"] .shell { max-width: 100%; padding: 8px 10px 24px; }
+    html[data-layout="landscape-narrow"] .grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    html[data-layout="landscape-narrow"] .ansi-col {
       display: grid;
       grid-template-columns: repeat(2, auto);
       justify-content: center;
       align-items: start;
-      gap: 14px 20px;
+      gap: 14px 18px;
       width: 100%;
-      margin-top: 6px;
       overflow-x: hidden;
     }
-    html[data-layout="mobile-landscape"].ansi-1col .ansi-col {
+    html[data-layout="landscape-narrow"].ansi-1col .ansi-col {
       grid-template-columns: minmax(0, auto);
     }
   </style>
@@ -623,45 +592,55 @@
       function updateLayoutMode() {
         var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
         var vh = window.innerHeight || document.documentElement.clientHeight || 768;
-        var mode = 'desktop';
-        if (vw <= 700 && vh > vw) {
-          mode = 'mobile-portrait';
-        } else if (vh <= 540 && vw > vh) {
-          mode = 'mobile-landscape';
+        var isPortrait = vh > vw || (vh === vw && window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
+        var sw = (window.screen && window.screen.width) || vw;
+        var sh = (window.screen && window.screen.height) || vh;
+        var minScreen = Math.min(sw, sh);
+        var isPhoneDesktopZoom = isPortrait && minScreen > 0 && minScreen <= 540 && vw > minScreen * 1.25;
+        var uiScale = isPhoneDesktopZoom ? Math.min(2.6, vw / Math.max(360, minScreen)) : 1;
+        document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(3));
+        document.documentElement.classList.toggle('phone-desktop-zoom', isPhoneDesktopZoom);
+        var mode = 'landscape';
+        if (isPortrait) {
+          mode = 'portrait';
+        } else if (vw < 760) {
+          mode = 'landscape-narrow';
         }
         document.documentElement.setAttribute('data-layout', mode);
-        document.documentElement.classList.toggle('ansi-1col', mode === 'mobile-landscape' && vw < 620);
-        return { mode: mode, vw: vw, vh: vh };
+        document.documentElement.classList.toggle('ansi-1col', mode === 'landscape-narrow' && vw < 620);
+        return { mode: mode, vw: vw, vh: vh, uiScale: uiScale };
       }
 
       function fitAnsiArt() {
         var info = updateLayoutMode();
         var chRatio = measureChRatio();
-        if (bannerWrap) {
-          var availBanner = Math.max(240, bannerWrap.clientWidth - 2);
-          if (info.mode === 'mobile-portrait' && bannerCompact) {
-            var pFs = Math.floor(Math.min(18, availBanner / (53 * chRatio)) * 10) / 10;
-            bannerCompact.style.fontSize = pFs + 'px';
-            if (bannerFull) bannerFull.style.fontSize = '';
-          } else if (bannerFull) {
-            var maxCap = (info.mode === 'mobile-landscape') ? 18.5 : 14;
-            var fFs = Math.floor(Math.min(maxCap, availBanner / (64 * chRatio)) * 10) / 10;
-            bannerFull.style.fontSize = fFs + 'px';
-            if (bannerCompact) bannerCompact.style.fontSize = '';
-          }
-        }
+        // Size the ANSI column first in 2-col landscape so bannerWrap measures remaining width accurately.
         if (ansiCol) {
-          if (info.mode === 'desktop') {
-            ansiPanels.forEach(function (p) { p.style.fontSize = ''; });
-          } else if (info.mode === 'mobile-portrait') {
+          if (info.mode === 'portrait') {
             var availCol = Math.max(240, ansiCol.clientWidth - 2);
-            var apFs = Math.floor(Math.min(19, availCol / (36 * chRatio)) * 10) / 10;
+            var apFs = Math.floor(Math.min(20 * info.uiScale, availCol / (36 * chRatio)) * 10) / 10;
             ansiPanels.forEach(function (p) { p.style.fontSize = apFs + 'px'; });
+          } else if (info.mode === 'landscape') {
+            var lFs = info.vw >= 900 ? '13px' : '11.5px';
+            ansiPanels.forEach(function (p) { p.style.fontSize = lFs; });
           } else {
             var twoCol = info.vw >= 620;
             var availPanel = twoCol ? Math.max(200, (ansiCol.clientWidth - 24) / 2) : Math.max(240, ansiCol.clientWidth - 2);
-            var alFs = Math.floor(Math.min(16.5, availPanel / (36 * chRatio)) * 10) / 10;
+            var alFs = Math.floor(Math.min(15.5, availPanel / (36 * chRatio)) * 10) / 10;
             ansiPanels.forEach(function (p) { p.style.fontSize = alFs + 'px'; });
+          }
+        }
+        if (bannerWrap) {
+          var availBanner = Math.max(240, bannerWrap.clientWidth - 2);
+          if (info.mode === 'portrait' && bannerCompact) {
+            var pFs = Math.floor(Math.min(20 * info.uiScale, availBanner / (53 * chRatio)) * 10) / 10;
+            bannerCompact.style.fontSize = pFs + 'px';
+            if (bannerFull) bannerFull.style.fontSize = '';
+          } else if (bannerFull) {
+            var maxCap = (info.mode === 'landscape-narrow') ? 16 : 14;
+            var fFs = Math.floor(Math.min(maxCap, availBanner / (64 * chRatio)) * 10) / 10;
+            bannerFull.style.fontSize = fFs + 'px';
+            if (bannerCompact) bannerCompact.style.fontSize = '';
           }
         }
       }
@@ -670,6 +649,7 @@
       window.addEventListener('resize', fitAnsiArt);
       window.addEventListener('orientationchange', function () {
         setTimeout(fitAnsiArt, 60);
+        setTimeout(fitAnsiArt, 200);
       });
       if (window.matchMedia) {
         var mqPort = window.matchMedia('(orientation: portrait)');
