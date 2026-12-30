@@ -70,7 +70,7 @@
       gap: 6px 16px;
     }
     .banner-wrap {
-      overflow-x: auto;
+      overflow-x: hidden;
       overflow-y: hidden;
       margin: 0 0 10px;
       max-width: 100%;
@@ -83,6 +83,9 @@
       font-size: clamp(7.2px, 2.4vw, 14px);
       font-family: inherit;
       font-variant-ligatures: none;
+    }
+    .banner-compact {
+      display: none;
     }
 
     .grid {
@@ -255,6 +258,136 @@
       font-family: inherit;
       font-variant-ligatures: none;
     }
+
+    /* Mobile Portrait (vertical): larger readable UI + compact 53-col banner + full-width crisp ANSI art */
+    @media (orientation: portrait) and (max-width: 700px) {
+      body { font-size: 17px; line-height: 1.42; }
+      .shell { padding: 8px 6px 26px; }
+      .bar-blue, .bar-cyan { font-size: 14px; padding: 5px 8px; }
+      .banner-full { display: none; }
+      .banner-compact { display: block; }
+      .intro { font-size: 16px; margin-bottom: 12px; }
+      .door-head { font-size: 15px; padding: 6px 10px; }
+      .door {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 10px;
+        row-gap: 3px;
+        padding: 10px 10px;
+      }
+      .door .key, .door .title { font-size: 17px; }
+      .door .desc { font-size: 15px; }
+      .door .meta {
+        grid-column: 2;
+        margin-left: 0;
+        text-align: left;
+        white-space: normal;
+        font-size: 14px;
+      }
+      .notes-box { font-size: 15px; padding: 10px; }
+      .prompt { font-size: 15.5px; }
+      .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+      .ansi-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        width: 100%;
+        overflow-x: hidden;
+      }
+    }
+    html[data-layout="mobile-portrait"] body { font-size: 17px; line-height: 1.42; }
+    html[data-layout="mobile-portrait"] .shell { padding: 8px 6px 26px; }
+    html[data-layout="mobile-portrait"] .bar-blue,
+    html[data-layout="mobile-portrait"] .bar-cyan { font-size: 14px; padding: 5px 8px; }
+    html[data-layout="mobile-portrait"] .banner-full { display: none; }
+    html[data-layout="mobile-portrait"] .banner-compact { display: block; }
+    html[data-layout="mobile-portrait"] .intro { font-size: 16px; margin-bottom: 12px; }
+    html[data-layout="mobile-portrait"] .door-head { font-size: 15px; padding: 6px 10px; }
+    html[data-layout="mobile-portrait"] .door {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 10px;
+      row-gap: 3px;
+      padding: 10px 10px;
+    }
+    html[data-layout="mobile-portrait"] .door .key,
+    html[data-layout="mobile-portrait"] .door .title { font-size: 17px; }
+    html[data-layout="mobile-portrait"] .door .desc { font-size: 15px; }
+    html[data-layout="mobile-portrait"] .door .meta {
+      grid-column: 2;
+      margin-left: 0;
+      text-align: left;
+      white-space: normal;
+      font-size: 14px;
+    }
+    html[data-layout="mobile-portrait"] .notes-box { font-size: 15px; padding: 10px; }
+    html[data-layout="mobile-portrait"] .prompt { font-size: 15.5px; }
+    html[data-layout="mobile-portrait"] .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    html[data-layout="mobile-portrait"] .ansi-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    /* Mobile Landscape (horizontal): full-width menu on top, ANSI panels pushed below in 2-col grid */
+    @media (orientation: landscape) and (max-height: 540px) {
+      body { font-size: 16px; line-height: 1.4; }
+      .shell { max-width: 100%; padding: 8px 12px 24px; }
+      .bar-blue, .bar-cyan { font-size: 14.5px; padding: 4px 10px; }
+      .banner-full { display: block; }
+      .banner-compact { display: none; }
+      .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+      .door { display: flex; align-items: baseline; padding: 8px 10px; }
+      .door .key, .door .title { font-size: 16.5px; }
+      .door .desc { font-size: 14.5px; }
+      .door .meta { font-size: 13.5px; margin-left: auto; text-align: right; white-space: nowrap; }
+      .notes-box { font-size: 14.5px; }
+      .ansi-col {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        justify-content: center;
+        align-items: start;
+        gap: 14px 20px;
+        width: 100%;
+        margin-top: 6px;
+        overflow-x: hidden;
+      }
+    }
+    @media (orientation: landscape) and (max-height: 540px) and (max-width: 619px) {
+      .ansi-col {
+        grid-template-columns: minmax(0, auto);
+      }
+    }
+    html[data-layout="mobile-landscape"] body { font-size: 16px; line-height: 1.4; }
+    html[data-layout="mobile-landscape"] .shell { max-width: 100%; padding: 8px 12px 24px; }
+    html[data-layout="mobile-landscape"] .bar-blue,
+    html[data-layout="mobile-landscape"] .bar-cyan { font-size: 14.5px; padding: 4px 10px; }
+    html[data-layout="mobile-landscape"] .banner-full { display: block; }
+    html[data-layout="mobile-landscape"] .banner-compact { display: none; }
+    html[data-layout="mobile-landscape"] .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    html[data-layout="mobile-landscape"] .door { display: flex; align-items: baseline; padding: 8px 10px; }
+    html[data-layout="mobile-landscape"] .door .key,
+    html[data-layout="mobile-landscape"] .door .title { font-size: 16.5px; }
+    html[data-layout="mobile-landscape"] .door .desc { font-size: 14.5px; }
+    html[data-layout="mobile-landscape"] .door .meta { font-size: 13.5px; margin-left: auto; text-align: right; white-space: nowrap; }
+    html[data-layout="mobile-landscape"] .notes-box { font-size: 14.5px; }
+    html[data-layout="mobile-landscape"] .ansi-col {
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      justify-content: center;
+      align-items: start;
+      gap: 14px 20px;
+      width: 100%;
+      margin-top: 6px;
+      overflow-x: hidden;
+    }
+    html[data-layout="mobile-landscape"].ansi-1col .ansi-col {
+      grid-template-columns: minmax(0, auto);
+    }
   </style>
 </head>
 <body>
@@ -267,7 +400,7 @@
     <div class="grid">
       <main>
         <div class="banner-wrap">
-<pre class="banner" aria-label="cycle 23"><span class="c-cd">╔══════════════════════════════════════════════════════════════╗</span>
+<pre class="banner banner-full" aria-label="cycle 23"><span class="c-cd">╔══════════════════════════════════════════════════════════════╗</span>
 <span class="c-cd">║</span>                                                              <span class="c-cd">║</span>
 <span class="c-cd">║</span>    <span class="c-c">                      █             </span><span class="c-y">▄▀▀▀▄   ▄▀▀▀▄</span>         <span class="c-cd">║</span>
 <span class="c-cd">║</span>    <span class="c-c"> ▄▄▄▄   █   █   ▄▄▄▄  █  ▄▀▀▀▄      </span><span class="c-y">  ▄▄▀    ▄▄▄▀</span>         <span class="c-cd">║</span>
@@ -276,6 +409,15 @@
 <span class="c-cd">║</span>                                                              <span class="c-cd">║</span>
 <span class="c-cd">║</span>    <span class="c-w">c y c l e   2 3</span>  <span class="c-k">//</span>  <span class="c-g">g i t h u b . i o</span>  <span class="c-k">//</span>  <span class="c-gr">est. 1994</span>     <span class="c-cd">║</span>
 <span class="c-cd">╚══════════════════════════════════════════════════════════════╝</span></pre>
+<pre class="banner banner-compact" aria-hidden="true"><span class="c-cd">╔═══════════════════════════════════════════════════╗</span>
+<span class="c-cd">║</span>                                                   <span class="c-cd">║</span>
+<span class="c-cd">║</span> <span class="c-c">                      █             </span><span class="c-y">▄▀▀▀▄   ▄▀▀▀▄</span> <span class="c-cd">║</span>
+<span class="c-cd">║</span> <span class="c-c"> ▄▄▄▄   █   █   ▄▄▄▄  █  ▄▀▀▀▄      </span><span class="c-y">  ▄▄▀    ▄▄▄▀</span> <span class="c-cd">║</span>
+<span class="c-cd">║</span> <span class="c-c">█        ▀▀▀█  █      █  █▀▀▀       </span><span class="c-y">▄▀      ▄   █</span> <span class="c-cd">║</span>
+<span class="c-cd">║</span> <span class="c-c"> ▀▀▀▀   ▀▀▀▀    ▀▀▀▀  ▀   ▀▀▀▀      </span><span class="c-y">▀▀▀▀▀    ▀▀▀ </span> <span class="c-cd">║</span>
+<span class="c-cd">║</span>                                                   <span class="c-cd">║</span>
+<span class="c-cd">║</span>     <span class="c-w">c y c l e  2 3</span> <span class="c-k">//</span> <span class="c-g">github.io</span> <span class="c-k">//</span> <span class="c-gr">est. 1994</span>      <span class="c-cd">║</span>
+<span class="c-cd">╚═══════════════════════════════════════════════════╝</span></pre>
         </div>
 
         <p class="intro">
@@ -460,6 +602,83 @@
           tn.parentNode.replaceChild(frag, tn);
         });
       });
+
+      // Exact vertical vs. horizontal mobile detection + crisp vector ASCII sizing
+      var bannerWrap = document.querySelector('.banner-wrap');
+      var bannerFull = document.querySelector('.banner-full');
+      var bannerCompact = document.querySelector('.banner-compact');
+      var ansiCol = document.querySelector('.ansi-col');
+      var ansiPanels = Array.prototype.slice.call(document.querySelectorAll('.ansi-panel'));
+
+      function measureChRatio() {
+        var probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;white-space:pre;font-family:inherit;font-size:20px;line-height:1;font-variant-ligatures:none;';
+        probe.textContent = new Array(101).join('M');
+        document.body.appendChild(probe);
+        var w = probe.getBoundingClientRect().width;
+        document.body.removeChild(probe);
+        return (w > 0) ? (w / 2000) : 0.6;
+      }
+
+      function updateLayoutMode() {
+        var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+        var vh = window.innerHeight || document.documentElement.clientHeight || 768;
+        var mode = 'desktop';
+        if (vw <= 700 && vh > vw) {
+          mode = 'mobile-portrait';
+        } else if (vh <= 540 && vw > vh) {
+          mode = 'mobile-landscape';
+        }
+        document.documentElement.setAttribute('data-layout', mode);
+        document.documentElement.classList.toggle('ansi-1col', mode === 'mobile-landscape' && vw < 620);
+        return { mode: mode, vw: vw, vh: vh };
+      }
+
+      function fitAnsiArt() {
+        var info = updateLayoutMode();
+        var chRatio = measureChRatio();
+        if (bannerWrap) {
+          var availBanner = Math.max(240, bannerWrap.clientWidth - 2);
+          if (info.mode === 'mobile-portrait' && bannerCompact) {
+            var pFs = Math.floor(Math.min(18, availBanner / (53 * chRatio)) * 10) / 10;
+            bannerCompact.style.fontSize = pFs + 'px';
+            if (bannerFull) bannerFull.style.fontSize = '';
+          } else if (bannerFull) {
+            var maxCap = (info.mode === 'mobile-landscape') ? 18.5 : 14;
+            var fFs = Math.floor(Math.min(maxCap, availBanner / (64 * chRatio)) * 10) / 10;
+            bannerFull.style.fontSize = fFs + 'px';
+            if (bannerCompact) bannerCompact.style.fontSize = '';
+          }
+        }
+        if (ansiCol) {
+          if (info.mode === 'desktop') {
+            ansiPanels.forEach(function (p) { p.style.fontSize = ''; });
+          } else if (info.mode === 'mobile-portrait') {
+            var availCol = Math.max(240, ansiCol.clientWidth - 2);
+            var apFs = Math.floor(Math.min(19, availCol / (36 * chRatio)) * 10) / 10;
+            ansiPanels.forEach(function (p) { p.style.fontSize = apFs + 'px'; });
+          } else {
+            var twoCol = info.vw >= 620;
+            var availPanel = twoCol ? Math.max(200, (ansiCol.clientWidth - 24) / 2) : Math.max(240, ansiCol.clientWidth - 2);
+            var alFs = Math.floor(Math.min(16.5, availPanel / (36 * chRatio)) * 10) / 10;
+            ansiPanels.forEach(function (p) { p.style.fontSize = alFs + 'px'; });
+          }
+        }
+      }
+
+      fitAnsiArt();
+      window.addEventListener('resize', fitAnsiArt);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(fitAnsiArt, 60);
+      });
+      if (window.matchMedia) {
+        var mqPort = window.matchMedia('(orientation: portrait)');
+        if (mqPort && typeof mqPort.addEventListener === 'function') {
+          mqPort.addEventListener('change', fitAnsiArt);
+        } else if (mqPort && typeof mqPort.addListener === 'function') {
+          mqPort.addListener(fitAnsiArt);
+        }
+      }
 
       var doors = Array.prototype.slice.call(document.querySelectorAll('#door-list .door'));
       var status = document.getElementById('cmd-status');
