@@ -317,14 +317,18 @@
       outline: none;
     }
     .player-bar {
-      margin-top: 10px;
+      margin: 0 8px 14px;
       border: 1px solid #1c1c1c;
       background: #0f0f0f;
       color: #f4f3ef;
-      padding: 10px 12px;
+      padding: 8px 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
+    }
+    .accordion-btn[aria-expanded="true"] + .player-bar {
+      margin-top: 10px;
+      margin-bottom: 4px;
     }
     .player-bar-top {
       display: flex;
@@ -336,7 +340,7 @@
     }
     .player-bar audio {
       width: 100%;
-      height: 36px;
+      height: 34px;
       display: block;
     }
     .social-grid {
@@ -438,6 +442,13 @@
               <span class="mono drawer-toggle">[+]</span>
             </span>
           </button>
+          <div id="tk-player-bar" class="player-bar">
+            <div class="player-bar-top mono">
+              <span id="tk-player-label">TK-04 &mdash; Scroll No. 2 (Club Sinister)</span>
+              <span style="opacity:0.75;">MP3 STREAM</span>
+            </div>
+            <audio id="tk-audio" controls preload="metadata" src="../media/texarcana/10b-scroll-no-2-club-sinister.mp3"></audio>
+          </div>
           <div id="drawer-texarcana-kosmautomaton" class="drawer" hidden>
             <div class="track-list">
               <div class="track-row" data-tk-row="TK-01">
@@ -537,14 +548,6 @@
                   <a class="tag" href="../media/texarcana/03-solaris-drift-space-rock-symphony.mp3" download>[MP3]</a>
                 </div>
               </div>
-            </div>
-
-            <div id="tk-player-bar" class="player-bar" hidden>
-              <div class="player-bar-top mono">
-                <span id="tk-player-label">READY</span>
-                <span style="opacity:0.75;">MP3 STREAM</span>
-              </div>
-              <audio id="tk-audio" controls preload="metadata"></audio>
             </div>
           </div>
         </section>
@@ -864,7 +867,7 @@
       var bar = document.getElementById('tk-player-bar');
       var label = document.getElementById('tk-player-label');
       var playBtns = Array.prototype.slice.call(document.querySelectorAll('.tk-play-btn'));
-      var activeBtn = null;
+      var activeBtn = document.querySelector('.tk-play-btn[data-tk-id="TK-04"]') || null;
 
       function syncRowState() {
         playBtns.forEach(function (btn) {
@@ -875,6 +878,7 @@
           btn.innerHTML = isPlaying ? '&#9632; PAUSE' : '&#9654; PLAY';
         });
       }
+      syncRowState();
 
       playBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
