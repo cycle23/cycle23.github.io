@@ -143,7 +143,7 @@
       cursor: pointer;
     }
     .doors li:last-child .door { border-bottom: 0; }
-    .door > span:last-child {
+    .door .door-main {
       min-width: 0;
       flex: 1 1 auto;
     }
@@ -179,10 +179,37 @@
     .door.is-active .title {
       color: #ffff55;
     }
+    .door .meta {
+      flex: 0 0 auto;
+      margin-left: auto;
+      color: #00aaaa;
+      font-size: 12px;
+      white-space: nowrap;
+      text-align: right;
+    }
     .door:hover .desc,
     .door:focus-visible .desc,
     .door.is-active .desc {
       color: #e0e0e0;
+    }
+    .door:hover .meta,
+    .door:focus-visible .meta,
+    .door.is-active .meta {
+      color: #55ffff;
+    }
+    @media (max-width: 560px) {
+      .door {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 10px;
+        row-gap: 2px;
+      }
+      .door .meta {
+        grid-column: 2;
+        margin-left: 0;
+        text-align: left;
+        white-space: normal;
+      }
     }
 
     .notes-box {
@@ -263,64 +290,71 @@
           <li>
             <a class="door is-active" href="play/index.html" data-key="1" data-status="play/index.html :: Go + Ebitengine WASM (8 levels)">
               <span class="key">[1]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">DONKEY GET GOAT GOT</span>
                 <span class="desc">Go + Ebitengine WebAssembly edition (8 levels)</span>
               </span>
+              <span class="meta">[2026: agent-assisted]</span>
             </a>
           </li>
           <li>
-            <a class="door" href="reactive-donkey/index.html" data-key="2" data-status="reactive-donkey/index.html :: 2015 Rx skin (Bodil Stokke)">
+            <a class="door" href="reactive-donkey/index.html" data-key="2" data-status="reactive-donkey/index.html :: 2014 reactJs + RxJS skin (Bodil Stokke)">
               <span class="key">[2]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">REACTIVE DONKEY</span>
                 <span class="desc">Skinned over original work by Bodil Stokke</span>
               </span>
+              <span class="meta">[2014: reactJs + RxJS]</span>
             </a>
           </li>
           <li>
             <a class="door" href="refactor-donkey/index.html" data-key="3" data-status="refactor-donkey/index.html :: scoring experiments">
               <span class="key">[3]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">REFACTOR DONKEY</span>
                 <span class="desc">Modified scoring branch based on Reactive Donkey</span>
               </span>
+              <span class="meta">[2015: RxJS + Howler]</span>
             </a>
           </li>
           <li>
             <a class="door" href="https://github.com/cycle23" data-key="4" data-status="https://github.com/cycle23 :: source repositories">
               <span class="key">[4]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">GITHUB REPOS</span>
                 <span class="desc">github.com/cycle23</span>
               </span>
+              <span class="meta">[2014-16: JS / R / Scala]</span>
             </a>
           </li>
           <li>
             <a class="door" href="https://github.com/cycle23/cycle23.github.io/wiki" data-key="5" data-status="https://github.com/cycle23/cycle23.github.io/wiki :: notes">
               <span class="key">[5]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">WIKI</span>
                 <span class="desc">github.com/cycle23/cycle23.github.io/wiki</span>
               </span>
+              <span class="meta">[2014-16: RxJS + dev notes]</span>
             </a>
           </li>
           <li>
             <a class="door" href="medias/index.html" data-key="6" data-status="medias/index.html :: Coca Lola / sketches / Texarcana Kosmautomaton / IG">
               <span class="key">[6]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">MEDIAS</span>
                 <span class="desc">Coca Lola / sketches / Texarcana Kosmautomaton / IG</span>
               </span>
+              <span class="meta">[2025-26: video + MP3]</span>
             </a>
           </li>
           <li>
             <a class="door" href="https://unobservable.actor/" data-key="0" data-status="https://unobservable.actor/ :: words / gate">
               <span class="key">[0]</span>
-              <span>
+              <span class="door-main">
                 <span class="title">LOGOFF</span>
                 <span class="desc">Return to unobservable.actor</span>
               </span>
+              <span class="meta">[2026: white-noise gate]</span>
             </a>
           </li>
         </ul>
