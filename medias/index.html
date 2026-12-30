@@ -7,6 +7,7 @@
   <style>
     [hidden] { display: none !important; }
     * { box-sizing: border-box; }
+    :root { --ui-scale: 1; }
     html, body {
       margin: 0;
       padding: 0;
@@ -395,6 +396,9 @@
       letter-spacing: -0.02em;
       margin: 4px 0;
     }
+    .social-kicker, .social-sub {
+      font-size: 12px;
+    }
     .footer {
       border-top: 1px solid #1c1c1c;
       margin-top: 24px;
@@ -411,6 +415,162 @@
     }
     .footer-links a {
       text-decoration: underline;
+    }
+
+    /* Mobile landscape: keep 2-col cards & >= 14px readable floor */
+    @media (orientation: landscape) and (max-height: 520px) {
+      body { font-size: calc(15px * var(--ui-scale)); line-height: 1.45; }
+      .wrap { padding: calc(12px * var(--ui-scale)) calc(10px * var(--ui-scale)) calc(28px * var(--ui-scale)); }
+      .sheet { padding: calc(18px * var(--ui-scale)) calc(16px * var(--ui-scale)); }
+      h1 { font-size: clamp(34px, 5.5vw, 54px); line-height: 0.98; }
+      .kicker, .stats, .caps, .acc-num, .acc-sub, .tag, .drawer-toggle, .card-desc, .unlisted-box, .tk-play-btn, .track-id, .track-desc, .track-right, .player-bar-top, .social-kicker, .social-sub, .footer { font-size: calc(15px * var(--ui-scale)); }
+      .play-badge, .dur-badge { font-size: calc(14px * var(--ui-scale)); padding: calc(2px * var(--ui-scale)) calc(7px * var(--ui-scale)); }
+      .thumb-overlay text, .media-thumb-img text { font-size: 14px; }
+      .caps-title, .card-title, .track-title { font-size: calc(17px * var(--ui-scale)); line-height: 1.25; }
+      .acc-title, .social-handle { font-size: calc(22px * var(--ui-scale)); }
+      .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14px * var(--ui-scale)); }
+      .caps { gap: calc(14px * var(--ui-scale)); }
+      .player-bar audio { height: calc(40px * var(--ui-scale)); }
+      .tk-play-btn { padding: calc(7px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+    }
+    @media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
+      .caps { grid-template-columns: minmax(0, 1fr); }
+    }
+    html[data-layout="landscape-mobile"] body { font-size: calc(15px * var(--ui-scale)); line-height: 1.45; }
+    html[data-layout="landscape-mobile"] .wrap { padding: calc(12px * var(--ui-scale)) calc(10px * var(--ui-scale)) calc(28px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .sheet { padding: calc(18px * var(--ui-scale)) calc(16px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] h1 { font-size: clamp(34px, 5.5vw, 54px); line-height: 0.98; }
+    html[data-layout="landscape-mobile"] .kicker,
+    html[data-layout="landscape-mobile"] .stats,
+    html[data-layout="landscape-mobile"] .caps,
+    html[data-layout="landscape-mobile"] .acc-num,
+    html[data-layout="landscape-mobile"] .acc-sub,
+    html[data-layout="landscape-mobile"] .tag,
+    html[data-layout="landscape-mobile"] .drawer-toggle,
+    html[data-layout="landscape-mobile"] .card-desc,
+    html[data-layout="landscape-mobile"] .unlisted-box,
+    html[data-layout="landscape-mobile"] .tk-play-btn,
+    html[data-layout="landscape-mobile"] .track-id,
+    html[data-layout="landscape-mobile"] .track-desc,
+    html[data-layout="landscape-mobile"] .track-right,
+    html[data-layout="landscape-mobile"] .player-bar-top,
+    html[data-layout="landscape-mobile"] .social-kicker,
+    html[data-layout="landscape-mobile"] .social-sub,
+    html[data-layout="landscape-mobile"] .footer { font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .play-badge,
+    html[data-layout="landscape-mobile"] .dur-badge { font-size: calc(14px * var(--ui-scale)); padding: calc(2px * var(--ui-scale)) calc(7px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .thumb-overlay text,
+    html[data-layout="landscape-mobile"] .media-thumb-img text { font-size: 14px; }
+    html[data-layout="landscape-mobile"] .caps-title,
+    html[data-layout="landscape-mobile"] .card-title,
+    html[data-layout="landscape-mobile"] .track-title { font-size: calc(17px * var(--ui-scale)); line-height: 1.25; }
+    html[data-layout="landscape-mobile"] .acc-title,
+    html[data-layout="landscape-mobile"] .social-handle { font-size: calc(22px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .caps { gap: calc(14px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .player-bar audio { height: calc(40px * var(--ui-scale)); }
+    html[data-layout="landscape-mobile"] .tk-play-btn { padding: calc(7px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+    @media (max-width: 720px) {
+      html[data-layout="landscape-mobile"] .caps { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    /* Mobile portrait vertical overhaul */
+    @media (orientation: portrait) {
+      body { font-size: calc(16px * var(--ui-scale)); line-height: 1.45; }
+      .wrap { max-width: 100%; padding: calc(8px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(28px * var(--ui-scale)); }
+      .sheet { padding: calc(16px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+      .masthead { flex-direction: column; gap: calc(12px * var(--ui-scale)); padding-bottom: calc(16px * var(--ui-scale)); }
+      .kicker { font-size: calc(14.5px * var(--ui-scale)); line-height: 1.35; margin-bottom: calc(8px * var(--ui-scale)); }
+      h1 { font-size: calc(34px * var(--ui-scale)); line-height: 1.0; letter-spacing: -0.035em; }
+      .stats { width: 100%; text-align: left; border-top: 1px dashed rgba(28,28,28,0.35); padding-top: calc(10px * var(--ui-scale)); font-size: calc(15px * var(--ui-scale)); line-height: 1.55; }
+      .caps { grid-template-columns: minmax(0, 1fr); gap: 0; padding: calc(6px * var(--ui-scale)) 0; font-size: calc(15px * var(--ui-scale)); }
+      .caps > div { padding: calc(10px * var(--ui-scale)) 0; }
+      .caps > div + div { border-top: 1px solid rgba(28,28,28,0.18); }
+      .caps-title { font-size: calc(17.5px * var(--ui-scale)); margin: calc(3px * var(--ui-scale)) 0 calc(2px * var(--ui-scale)); }
+      .accordion-btn { flex-direction: column; align-items: stretch; gap: calc(10px * var(--ui-scale)); padding: calc(16px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
+      .acc-left { width: 100%; gap: calc(12px * var(--ui-scale)); }
+      .acc-num { font-size: calc(15px * var(--ui-scale)); }
+      .acc-title { font-size: calc(22px * var(--ui-scale)); line-height: 1.15; }
+      .acc-sub { font-size: calc(15.5px * var(--ui-scale)); margin-top: calc(4px * var(--ui-scale)); }
+      .acc-right { width: 100%; justify-content: space-between; padding-left: calc(30px * var(--ui-scale)); }
+      .tag { font-size: calc(14.5px * var(--ui-scale)); padding: calc(3px * var(--ui-scale)) calc(9px * var(--ui-scale)); }
+      .drawer-toggle { font-size: calc(16px * var(--ui-scale)); }
+      .player-bar { margin: 0 0 calc(14px * var(--ui-scale)); padding: calc(12px * var(--ui-scale)); gap: calc(8px * var(--ui-scale)); }
+      .player-bar-top { font-size: calc(15px * var(--ui-scale)); line-height: 1.35; }
+      .player-bar audio { height: calc(46px * var(--ui-scale)); }
+      .drawer { padding: calc(14px * var(--ui-scale)) 0 calc(20px * var(--ui-scale)); }
+      .card-grid { grid-template-columns: minmax(0, 1fr); gap: calc(18px * var(--ui-scale)); }
+      .play-badge, .dur-badge { font-size: calc(14.5px * var(--ui-scale)); padding: calc(3px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
+      .thumb-overlay text, .media-thumb-img text { font-size: 14px; }
+      .card-body { padding: calc(14px * var(--ui-scale)) calc(14px * var(--ui-scale)) calc(16px * var(--ui-scale)); }
+      .card-title { font-size: calc(18px * var(--ui-scale)); line-height: 1.25; margin-bottom: calc(5px * var(--ui-scale)); }
+      .card-desc { font-size: calc(15.5px * var(--ui-scale)); line-height: 1.4; }
+      .track-row { flex-direction: column; align-items: stretch; gap: calc(10px * var(--ui-scale)); padding: calc(14px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+      .track-left { align-items: flex-start; gap: calc(12px * var(--ui-scale)); }
+      .tk-play-btn { font-size: calc(15px * var(--ui-scale)); padding: calc(9px * var(--ui-scale)) calc(12px * var(--ui-scale)); min-height: calc(42px * var(--ui-scale)); }
+      .track-title { font-size: calc(17.5px * var(--ui-scale)); line-height: 1.28; }
+      .track-id { font-size: calc(15px * var(--ui-scale)); }
+      .track-desc { font-size: calc(15.5px * var(--ui-scale)); margin-top: calc(4px * var(--ui-scale)); }
+      .track-right { width: 100%; justify-content: space-between; font-size: calc(15px * var(--ui-scale)); border-top: 1px dashed rgba(28,28,28,0.22); padding-top: calc(8px * var(--ui-scale)); }
+      .unlisted-box { font-size: calc(15px * var(--ui-scale)); padding: calc(14px * var(--ui-scale)); }
+      .social-grid { grid-template-columns: minmax(0, 1fr); gap: calc(12px * var(--ui-scale)); margin-top: calc(20px * var(--ui-scale)); }
+      .social-card { padding: calc(16px * var(--ui-scale)); }
+      .social-kicker, .social-sub { font-size: calc(15px * var(--ui-scale)); }
+      .social-handle { font-size: calc(22px * var(--ui-scale)); margin: calc(6px * var(--ui-scale)) 0; }
+      .footer { flex-direction: column; align-items: flex-start; gap: calc(10px * var(--ui-scale)); font-size: calc(15px * var(--ui-scale)); padding-top: calc(16px * var(--ui-scale)); }
+      .footer-links { gap: calc(20px * var(--ui-scale)); font-size: calc(16px * var(--ui-scale)); }
+    }
+    @media (orientation: portrait) and (min-width: 720px) {
+      html:not(.phone-desktop-zoom) .wrap { max-width: 740px; }
+    }
+    html[data-layout="portrait"] body { font-size: calc(16px * var(--ui-scale)); line-height: 1.45; }
+    html[data-layout="portrait"] .wrap { max-width: 100%; padding: calc(8px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(28px * var(--ui-scale)); }
+    html[data-layout="portrait"] .sheet { padding: calc(16px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+    html[data-layout="portrait"] .masthead { flex-direction: column; gap: calc(12px * var(--ui-scale)); padding-bottom: calc(16px * var(--ui-scale)); }
+    html[data-layout="portrait"] .kicker { font-size: calc(14.5px * var(--ui-scale)); line-height: 1.35; margin-bottom: calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] h1 { font-size: calc(34px * var(--ui-scale)); line-height: 1.0; letter-spacing: -0.035em; }
+    html[data-layout="portrait"] .stats { width: 100%; text-align: left; border-top: 1px dashed rgba(28,28,28,0.35); padding-top: calc(10px * var(--ui-scale)); font-size: calc(15px * var(--ui-scale)); line-height: 1.55; }
+    html[data-layout="portrait"] .caps { grid-template-columns: minmax(0, 1fr); gap: 0; padding: calc(6px * var(--ui-scale)) 0; font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="portrait"] .caps > div { padding: calc(10px * var(--ui-scale)) 0; }
+    html[data-layout="portrait"] .caps > div + div { border-top: 1px solid rgba(28,28,28,0.18); }
+    html[data-layout="portrait"] .caps-title { font-size: calc(17.5px * var(--ui-scale)); margin: calc(3px * var(--ui-scale)) 0 calc(2px * var(--ui-scale)); }
+    html[data-layout="portrait"] .accordion-btn { flex-direction: column; align-items: stretch; gap: calc(10px * var(--ui-scale)); padding: calc(16px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] .acc-left { width: 100%; gap: calc(12px * var(--ui-scale)); }
+    html[data-layout="portrait"] .acc-num { font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="portrait"] .acc-title { font-size: calc(22px * var(--ui-scale)); line-height: 1.15; }
+    html[data-layout="portrait"] .acc-sub { font-size: calc(15.5px * var(--ui-scale)); margin-top: calc(4px * var(--ui-scale)); }
+    html[data-layout="portrait"] .acc-right { width: 100%; justify-content: space-between; padding-left: calc(30px * var(--ui-scale)); }
+    html[data-layout="portrait"] .tag { font-size: calc(14.5px * var(--ui-scale)); padding: calc(3px * var(--ui-scale)) calc(9px * var(--ui-scale)); }
+    html[data-layout="portrait"] .drawer-toggle { font-size: calc(16px * var(--ui-scale)); }
+    html[data-layout="portrait"] .player-bar { margin: 0 0 calc(14px * var(--ui-scale)); padding: calc(12px * var(--ui-scale)); gap: calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] .player-bar-top { font-size: calc(15px * var(--ui-scale)); line-height: 1.35; }
+    html[data-layout="portrait"] .player-bar audio { height: calc(46px * var(--ui-scale)); }
+    html[data-layout="portrait"] .drawer { padding: calc(14px * var(--ui-scale)) 0 calc(20px * var(--ui-scale)); }
+    html[data-layout="portrait"] .card-grid { grid-template-columns: minmax(0, 1fr); gap: calc(18px * var(--ui-scale)); }
+    html[data-layout="portrait"] .play-badge,
+    html[data-layout="portrait"] .dur-badge { font-size: calc(14.5px * var(--ui-scale)); padding: calc(3px * var(--ui-scale)) calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] .thumb-overlay text,
+    html[data-layout="portrait"] .media-thumb-img text { font-size: 14px; }
+    html[data-layout="portrait"] .card-body { padding: calc(14px * var(--ui-scale)) calc(14px * var(--ui-scale)) calc(16px * var(--ui-scale)); }
+    html[data-layout="portrait"] .card-title { font-size: calc(18px * var(--ui-scale)); line-height: 1.25; margin-bottom: calc(5px * var(--ui-scale)); }
+    html[data-layout="portrait"] .card-desc { font-size: calc(15.5px * var(--ui-scale)); line-height: 1.4; }
+    html[data-layout="portrait"] .track-row { flex-direction: column; align-items: stretch; gap: calc(10px * var(--ui-scale)); padding: calc(14px * var(--ui-scale)) calc(12px * var(--ui-scale)); }
+    html[data-layout="portrait"] .track-left { align-items: flex-start; gap: calc(12px * var(--ui-scale)); }
+    html[data-layout="portrait"] .tk-play-btn { font-size: calc(15px * var(--ui-scale)); padding: calc(9px * var(--ui-scale)) calc(12px * var(--ui-scale)); min-height: calc(42px * var(--ui-scale)); }
+    html[data-layout="portrait"] .track-title { font-size: calc(17.5px * var(--ui-scale)); line-height: 1.28; }
+    html[data-layout="portrait"] .track-id { font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="portrait"] .track-desc { font-size: calc(15.5px * var(--ui-scale)); margin-top: calc(4px * var(--ui-scale)); }
+    html[data-layout="portrait"] .track-right { width: 100%; justify-content: space-between; font-size: calc(15px * var(--ui-scale)); border-top: 1px dashed rgba(28,28,28,0.22); padding-top: calc(8px * var(--ui-scale)); }
+    html[data-layout="portrait"] .unlisted-box { font-size: calc(15px * var(--ui-scale)); padding: calc(14px * var(--ui-scale)); }
+    html[data-layout="portrait"] .social-grid { grid-template-columns: minmax(0, 1fr); gap: calc(12px * var(--ui-scale)); margin-top: calc(20px * var(--ui-scale)); }
+    html[data-layout="portrait"] .social-card { padding: calc(16px * var(--ui-scale)); }
+    html[data-layout="portrait"] .social-kicker,
+    html[data-layout="portrait"] .social-sub { font-size: calc(15px * var(--ui-scale)); }
+    html[data-layout="portrait"] .social-handle { font-size: calc(22px * var(--ui-scale)); margin: calc(6px * var(--ui-scale)) 0; }
+    html[data-layout="portrait"] .footer { flex-direction: column; align-items: flex-start; gap: calc(10px * var(--ui-scale)); font-size: calc(15px * var(--ui-scale)); padding-top: calc(16px * var(--ui-scale)); }
+    html[data-layout="portrait"] .footer-links { gap: calc(20px * var(--ui-scale)); font-size: calc(16px * var(--ui-scale)); }
+    @media (min-width: 720px) {
+      html[data-layout="portrait"]:not(.phone-desktop-zoom) .wrap { max-width: 740px; }
     }
   </style>
 </head>
@@ -935,14 +1095,14 @@
 
       <section class="social-grid" aria-label="Instagram channels">
         <a class="social-card" href="https://www.instagram.com/neuralquanta/" target="_blank" rel="noopener noreferrer">
-          <div class="mono muted" style="font-size:12px;">FEED A // INSTAGRAM</div>
+          <div class="mono muted social-kicker">FEED A // INSTAGRAM</div>
           <div class="social-handle">@neuralquanta</div>
-          <div class="muted" style="font-size:12px;">Ongoing visual &amp; signal output &rarr;</div>
+          <div class="muted social-sub">Ongoing visual &amp; signal output &rarr;</div>
         </a>
         <a class="social-card" href="https://www.instagram.com/cocalola_cocalola/" target="_blank" rel="noopener noreferrer">
-          <div class="mono muted" style="font-size:12px;">FEED B // INSTAGRAM</div>
+          <div class="mono muted social-kicker">FEED B // INSTAGRAM</div>
           <div class="social-handle">@cocalola_cocalola</div>
-          <div class="muted" style="font-size:12px;">Coca Lola visual practice &rarr;</div>
+          <div class="muted social-sub">Coca Lola visual practice &rarr;</div>
         </a>
       </section>
 
@@ -958,6 +1118,44 @@
 
   <script>
     (function () {
+      function updateMediaLayout() {
+        var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+        var vh = window.innerHeight || document.documentElement.clientHeight || 768;
+        var isPortrait = vh > vw || (vh === vw && window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
+        var sw = (window.screen && window.screen.width) || vw;
+        var sh = (window.screen && window.screen.height) || vh;
+        var minScreen = Math.min(sw, sh);
+        var isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        var isPhoneDesktopZoom = isPortrait && minScreen > 0 && minScreen <= 540 && vw > minScreen * 1.25;
+        var isLandscapePhoneZoom = !isPortrait && minScreen > 0 && minScreen <= 540 && vh > minScreen * 1.15;
+        var uiScale = 1;
+        if (isPhoneDesktopZoom) {
+          uiScale = Math.min(2.6, vw / Math.max(360, minScreen));
+        } else if (isLandscapePhoneZoom) {
+          uiScale = Math.min(2.0, vh / Math.max(360, minScreen));
+        }
+        document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(3));
+        document.documentElement.classList.toggle('phone-desktop-zoom', isPhoneDesktopZoom || isLandscapePhoneZoom);
+        var isMobileLandscape = !isPortrait && (vh <= 520 || (minScreen > 0 && minScreen <= 540) || (isCoarse && vw < 1024));
+        var mode = isPortrait ? 'portrait' : (isMobileLandscape ? 'landscape-mobile' : 'desktop');
+        document.documentElement.setAttribute('data-layout', mode);
+      }
+
+      updateMediaLayout();
+      window.addEventListener('resize', updateMediaLayout);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(updateMediaLayout, 60);
+        setTimeout(updateMediaLayout, 200);
+      });
+      if (window.matchMedia) {
+        var mqPort = window.matchMedia('(orientation: portrait)');
+        if (mqPort && typeof mqPort.addEventListener === 'function') {
+          mqPort.addEventListener('change', updateMediaLayout);
+        } else if (mqPort && typeof mqPort.addListener === 'function') {
+          mqPort.addListener(updateMediaLayout);
+        }
+      }
+
       var sections = Array.prototype.slice.call(document.querySelectorAll('[data-media-section]'));
       function setDrawerOpen(sectionEl, open) {
         var btn = sectionEl.querySelector('.accordion-btn');
