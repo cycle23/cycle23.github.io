@@ -861,6 +861,189 @@ func drawLevel8TrophyBackdrop(screen *ebiten.Image, assets *gameAssets, t float6
 	}
 }
 
+type trophySignLayout struct {
+	dancers   []int       // non-sign trophy indices in order's mixed sequence
+	heldSign  map[int]int // sticker dancer trophyIdx -> sign trophyIdx held aloft
+	wallSigns []int       // leftover sign trophy indices when len(signs) > sticker holders
+}
+
+// buildTrophySignLayout removes solo signs from the dancing floor, pairs them
+// evenly with sticker holders (nature/objects/gold), and puts any surplus signs
+// on the back gallery wall.
+func buildTrophySignLayout(trophies []trophy, order []int) trophySignLayout {
+	layout := trophySignLayout{heldSign: make(map[int]int)}
+	var signs []int
+	var stickerDancers []int
+	for _, idx := range order {
+		if idx < 0 || idx >= len(trophies) {
+			continue
+		}
+		cat := trophies[idx].category
+		if cat == 0 {
+			signs = append(signs, idx)
+			continue
+		}
+		layout.dancers = append(layout.dancers, idx)
+		if cat >= 1 && cat <= 3 {
+			stickerDancers = append(stickerDancers, idx)
+		}
+	}
+	if len(signs) == 0 {
+		return layout
+	}
+	if len(stickerDancers) == 0 {
+		layout.wallSigns = append(layout.wallSigns, signs...)
+		return layout
+	}
+	if len(signs) <= len(stickerDancers) {
+		for k, sIdx := range signs {
+			carrier := stickerDancers[(k*len(stickerDancers))/len(signs)]
+			layout.heldSign[carrier] = sIdx
+		}
+		return layout
+	}
+	for k, cIdx := range stickerDancers {
+		layout.heldSign[cIdx] = signs[k]
+	}
+	layout.wallSigns = append(layout.wallSigns, signs[len(stickerDancers):]...)
+	return layout
+}
+
+// drawHeldSignPole draws a wooden picket stick rising behind the dancing sticker
+// and returns the anchor point (topX, topY) where the miniature sign mounts.
+func drawHeldSignPole(screen *ebiten.Image, footX, footY, dancerH, rollZ, scaleY float64, alpha float32) (topX, topY float64) {
+	ux, uy := math.Sin(rollZ), -math.Cos(rollZ)
+	r0 := dancerH * 0.62 * scaleY
+	r1 := dancerH * 1.14 * scaleY
+	x0, y0 := float32(footX+ux*r0), float32(footY+uy*r0)
+	x1, y1 := float32(footX+ux*r1), float32(footY+uy*r1)
+	vector.StrokeLine(screen, x0, y0, x1, y1, 5.4, straightRGBA(44, 30, 18, uint8(230*alpha)), true)
+	vector.StrokeLine(screen, x0, y0, x1, y1, 2.8, straightRGBA(186, 146, 94, uint8(245*alpha)), true)
+	return float64(x1), float64(y1)
+}
+
+// drawHeldMiniSign renders a compact sign board anchored at its bottom center on
+// top of a sticker's picket stick, keeping yaw damped so text stays legible.
+func drawHeldMiniSign(screen, signImg *ebiten.Image, anchorX, anchorY, maxW, maxH, rollZ, yawY float64, alpha float32) {
+	if signImg == nil {
+		return
+	}
+	b := signImg.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	if w <= 0 || h <= 0 {
+		return
+	}
+	s := math.Min(maxW/w, maxH/h)
+	hw := w * s * 0.5
+	fullH := h * s
+	dYaw := yawY * 0.30
+	if dYaw > 0.45 {
+		dYaw = 0.45
+	} else if dYaw < -0.45 {
+		dYaw = -0.45
+	}
+	sway := rollZ * 1.12
+	ca, sa := math.Cos(dYaw), math.Sin(dYaw)
+	cr, sr := math.Cos(sway), math.Sin(sway)
+	corner := func(sideX, normY float64) (float64, float64) {
+		z := sideX * sa * hw
+		p := trophyPerspF / (trophyPerspF + z)
+		lx := sideX * ca * hw * p
+		ly := normY * fullH * p
+		return anchorX + lx*cr - ly*sr, anchorY + lx*sr + ly*cr
+	}
+	lx0, ly0 := corner(-1, -1)
+	rx0, ry0 := corner(1, -1)
+	rx1, ry1 := corner(1, 0)
+	lx1, ly1 := corner(-1, 0)
+	mk := func(x, y float64, sx, sy float32) ebiten.Vertex {
+		return ebiten.Vertex{DstX: float32(x), DstY: float32(y), SrcX: sx, SrcY: sy, ColorR: alpha, ColorG: alpha, ColorB: alpha, ColorA: alpha}
+	}
+	x0, y0 := float32(b.Min.X), float32(b.Min.Y)
+	x1, y1 := float32(b.Max.X), float32(b.Max.Y)
+	vs := []ebiten.Vertex{mk(lx0, ly0, x0, y0), mk(rx0, ry0, x1, y0), mk(rx1, ry1, x1, y1), mk(lx1, ly1, x0, y1)}
+	is := []uint16{0, 1, 2, 0, 2, 3}
+	screen.DrawTriangles(vs, is, signImg, &ebiten.DrawTrianglesOptions{Filter: ebiten.FilterLinear})
+}
+
+// drawWallMountedSigns mounts overflow signs neatly onto a back gallery wall
+// panel behind the dancing trophy crowd.
+func drawWallMountedSigns(screen *ebiten.Image, g *game, wallSigns []int, x0, y0, w, h float64, alpha float32) {
+	if len(wallSigns) == 0 || w <= 0 || h <= 0 {
+		return
+	}
+	wx, wy, ww, wh := float32(x0), float32(y0), float32(w), float32(h)
+	// Subtle dark wood-paneled gallery wall + top picture rail & lower molding rail.
+	vector.DrawFilledRect(screen, wx, wy, ww, wh, straightRGBA(24, 22, 26, uint8(198*alpha)), false)
+	vector.DrawFilledRect(screen, wx, wy, ww, 5, straightRGBA(92, 72, 46, uint8(230*alpha)), false)
+	vector.DrawFilledRect(screen, wx, wy+5, ww, 2, straightRGBA(186, 152, 92, uint8(180*alpha)), false)
+	vector.DrawFilledRect(screen, wx, wy+wh-6, ww, 6, straightRGBA(66, 52, 34, uint8(230*alpha)), false)
+	vector.DrawFilledRect(screen, wx, wy+wh-7, ww, 1.5, straightRGBA(158, 128, 76, uint8(170*alpha)), false)
+
+	n := len(wallSigns)
+	padX, padY := 18.0, 14.0
+	innerW, innerH := w-padX*2, h-padY*2
+	if innerW <= 0 || innerH <= 0 {
+		return
+	}
+	// Choose row count that keeps wide sign boards readable across the wall.
+	bestRows := 1
+	bestArea := -1.0
+	for rows := 1; rows <= n; rows++ {
+		cols := (n + rows - 1) / rows
+		cw := innerW / float64(cols)
+		ch := innerH / float64(rows)
+		scale := math.Min(cw*0.92/180.0, ch*0.88/72.0)
+		if scale > bestArea {
+			bestArea = scale
+			bestRows = rows
+		}
+	}
+	cols := (n + bestRows - 1) / bestRows
+	cellW := innerW / float64(cols)
+	cellH := innerH / float64(bestRows)
+	for k, sIdx := range wallSigns {
+		if sIdx < 0 || sIdx >= len(g.trophies) {
+			continue
+		}
+		img := g.trophies[sIdx].draw(g)
+		if img == nil {
+			continue
+		}
+		b := img.Bounds()
+		iw, ih := float64(b.Dx()), float64(b.Dy())
+		if iw <= 0 || ih <= 0 {
+			continue
+		}
+		r, c := k/cols, k%cols
+		rowStart := r * cols
+		rowCount := cols
+		if rowStart+rowCount > n {
+			rowCount = n - rowStart
+		}
+		rowOffsetX := (innerW - float64(rowCount)*cellW) * 0.5
+		cx := x0 + padX + rowOffsetX + cellW*(float64(c)+0.5)
+		cy := y0 + padY + cellH*(float64(r)+0.5)
+		sc := math.Min((cellW*0.88)/iw, (cellH*0.80)/ih)
+		tilt := math.Sin(float64(sIdx*17+k*31)) * 0.045
+		// Drop shadow on the gallery wall behind the mounted sign.
+		sw, sh := float32(iw*sc), float32(ih*sc)
+		vector.DrawFilledRect(screen, float32(cx)-sw*0.5+3, float32(cy)-sh*0.5+4, sw, sh, straightRGBA(0, 0, 0, uint8(96*alpha)), false)
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		op.GeoM.Translate(-iw*0.5, -ih*0.5)
+		op.GeoM.Scale(sc, sc)
+		op.GeoM.Rotate(tilt)
+		op.GeoM.Translate(cx, cy)
+		op.ColorScale.ScaleAlpha(0.88 * alpha)
+		screen.DrawImage(img, op)
+		// Tiny antique brass nail/pin dot at top-center.
+		nailY := float32(cy - ih*sc*0.44)
+		vector.DrawFilledCircle(screen, float32(cx)+1, nailY+1, 2.2, straightRGBA(24, 18, 12, uint8(200*alpha)), true)
+		vector.DrawFilledCircle(screen, float32(cx), nailY, 1.9, straightRGBA(232, 198, 112, uint8(235*alpha)), true)
+	}
+}
+
 func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{8, 10, 12, 255})
 	var titleFace, subFace, lblFace *text.GoTextFace
@@ -877,7 +1060,7 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		if g.level == 8 || len(g.l8Composition.Events) > 0 {
 			drawLevel8TrophyBackdrop(screen, g.assets, t, 0.85)
 		}
-		drawCenteredText(screen, titleFace, "TROPHY ROOM", worldW/2, 60, roosterYellow)
+		drawCenteredText(screen, titleFace, "TROPHY ROOM", worldW/2, 54, roosterYellow)
 		n := len(g.trophies)
 		if n == 0 {
 			msg := "No trophies this time... the goats send their regards."
@@ -887,15 +1070,40 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 			drawCenteredText(screen, subFace, msg, worldW/2, 340, creamColor)
 		} else {
 			order := g.paradeOrder()
-			cols, _, cell := packGrid(n, 1180, 520)
-			usedW := float64(cols) * cell
-			for pos, idx := range order {
-				tr := g.trophies[idx]
-				c, r := pos%cols, pos/cols
-				cx := 50 + (1180-usedW)/2 + cell*(float64(c)+0.5)
-				cy := 120 + cell*(float64(r)+0.5)
-				pose := trophyDancePose(g.trophyBeatPos, (c+r)%2, g.trophyBassPos, g.trophyMelodyEnv, g.trophyChoirEnv)
-				drawImage3DDance(screen, tr.draw(g), cx+pose.stepX*0.35, cy+cell*0.42-pose.liftY*0.45, cell*0.8, pose.yawY, pose.rollZ*0.65, pose.scaleX, pose.scaleY, 1, tr.gold)
+			layout := buildTrophySignLayout(g.trophies, order)
+			stageY0, stageH := 104.0, 480.0
+			if len(layout.wallSigns) > 0 {
+				if len(layout.dancers) == 0 {
+					drawWallMountedSigns(screen, g, layout.wallSigns, 46, 104, 1188, 460, 1)
+				} else {
+					drawWallMountedSigns(screen, g, layout.wallSigns, 46, 92, 1188, 156, 1)
+					stageY0, stageH = 258.0, 326.0
+				}
+			}
+			if len(layout.dancers) > 0 {
+				cols, _, cell := packGrid(len(layout.dancers), 1180, stageH)
+				usedW := float64(cols) * cell
+				for pos, idx := range layout.dancers {
+					tr := g.trophies[idx]
+					c, r := pos%cols, pos/cols
+					cx := 50 + (1180-usedW)/2 + cell*(float64(c)+0.5)
+					cellTop := stageY0 + cell*float64(r)
+					pose := trophyDancePose(g.trophyBeatPos, (c+r)%2, g.trophyBassPos, g.trophyMelodyEnv, g.trophyChoirEnv)
+					if signIdx, ok := layout.heldSign[idx]; ok {
+						dancerH := cell * 0.56
+						footX := cx + pose.stepX*0.32
+						footY := cellTop + cell*0.92 - pose.liftY*0.36
+						topX, topY := drawHeldSignPole(screen, footX, footY, dancerH, pose.rollZ*0.65, pose.scaleY, 1)
+						drawImage3DDance(screen, tr.draw(g), footX, footY, dancerH, pose.yawY, pose.rollZ*0.65, pose.scaleX, pose.scaleY, 1, tr.gold)
+						maxSignW := math.Min(132, cell*0.88)
+						maxSignH := cell * 0.30
+						sway := pose.rollZ*0.65 + 0.03*math.Sin(t*5.0+float64(pos)*1.4)
+						drawHeldMiniSign(screen, g.trophies[signIdx].draw(g), topX, topY, maxSignW, maxSignH, sway, pose.yawY, 1)
+					} else {
+						footY := cellTop + cell*0.90 - pose.liftY*0.42
+						drawImage3DDance(screen, tr.draw(g), cx+pose.stepX*0.35, footY, cell*0.78, pose.yawY, pose.rollZ*0.65, pose.scaleX, pose.scaleY, 1, tr.gold)
+					}
+				}
 			}
 		}
 		g.drawTrophyButtons(screen, lblFace)
@@ -961,12 +1169,20 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	fillEllipse(screen, float32(cx), floorY-4, 120, 12, straightRGBA(0, 0, 0, uint8(120*alpha)))
 
 	// Mixed-category Trophy Dance parade locked to 1&3 / 2&4 beats with foot-anchored hops & shadows.
+	// Signs are carried aloft on picket sticks by dancing stickers instead of marching solo.
 	if len(g.trophies) > 1 {
 		danceT := vt
 		order := g.paradeOrder()
+		layout := buildTrophySignLayout(g.trophies, order)
+		paradeList := layout.dancers
+		paradeH := 92.0
+		if len(paradeList) == 0 {
+			paradeList = layout.wallSigns
+			paradeH = 60.0
+		}
 		paradeFloorY := float64(floorY) - 8
-		spanW := float64(len(order))*165.0 + worldW
-		for slot, idx := range order {
+		spanW := float64(len(paradeList))*165.0 + worldW
+		for slot, idx := range paradeList {
 			dt := g.trophies[idx]
 			px := posMod(float64(slot)*165.0-danceT*58.0+g.trophyParadeOffset, spanW) - 120.0
 			if px < -90 || px > worldW+90 {
@@ -976,7 +1192,16 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 			shadowRX := float32(34.0 / (1.0 + pose.liftY*0.015))
 			shadowA := uint8(float32(105.0/(1.0+pose.liftY*0.02)) * alpha)
 			fillEllipse(screen, float32(px+pose.stepX), float32(paradeFloorY), shadowRX, 7, straightRGBA(0, 0, 0, shadowA))
-			drawImage3DDance(screen, dt.draw(g), px+pose.stepX, paradeFloorY-pose.liftY, 92, pose.yawY, pose.rollZ, pose.scaleX, pose.scaleY, 0.64*alpha, dt.gold)
+			footX := px + pose.stepX
+			footY := paradeFloorY - pose.liftY
+			if signIdx, ok := layout.heldSign[idx]; ok {
+				topX, topY := drawHeldSignPole(screen, footX, footY, paradeH, pose.rollZ, pose.scaleY, 0.68*alpha)
+				drawImage3DDance(screen, dt.draw(g), footX, footY, paradeH, pose.yawY, pose.rollZ, pose.scaleX, pose.scaleY, 0.64*alpha, dt.gold)
+				sway := pose.rollZ + 0.04*math.Sin(t*5.5+float64(slot)*1.7)
+				drawHeldMiniSign(screen, g.trophies[signIdx].draw(g), topX, topY, 92, 42, sway, pose.yawY, 0.68*alpha)
+			} else {
+				drawImage3DDance(screen, dt.draw(g), footX, footY, paradeH, pose.yawY, pose.rollZ, pose.scaleX, pose.scaleY, 0.64*alpha, dt.gold)
+			}
 		}
 	}
 

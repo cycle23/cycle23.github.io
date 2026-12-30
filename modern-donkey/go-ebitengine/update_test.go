@@ -1796,3 +1796,116 @@ func TestTrophyParadeSkipsBetweenFades(t *testing.T) {
 		seen[idx] = true
 	}
 }
+
+func TestTrophySignLayoutHoldersAndWallOverflow(t *testing.T) {
+	// Case 1: Fewer signs than stickers -> all signs held by distinct stickers, 0 wallSigns.
+	tr1 := []trophy{
+		{caption: "S1", category: 0}, {caption: "S2", category: 0},
+		{caption: "N1", category: 1}, {caption: "N2", category: 1},
+		{caption: "O1", category: 2}, {caption: "G1", category: 3},
+		{caption: "P1", category: 4},
+	}
+	ord1 := []int{0, 2, 1, 3, 4, 6, 5}
+	l1 := buildTrophySignLayout(tr1, ord1)
+	if len(l1.wallSigns) != 0 {
+		t.Fatalf("case 1 expected 0 wallSigns, got %v", l1.wallSigns)
+	}
+	if len(l1.dancers) != 5 {
+		t.Fatalf("case 1 expected 5 non-sign dancers, got %v", l1.dancers)
+	}
+	for _, d := range l1.dancers {
+		if tr1[d].category == 0 {
+			t.Fatalf("case 1 sign %d leaked into dancers", d)
+		}
+	}
+	if len(l1.heldSign) != 2 {
+		t.Fatalf("case 1 expected 2 held signs, got %v", l1.heldSign)
+	}
+	heldVals := map[int]bool{}
+	for holder, sIdx := range l1.heldSign {
+		if tr1[holder].category < 1 || tr1[holder].category > 3 {
+			t.Fatalf("case 1 non-sticker %d holding sign %d", holder, sIdx)
+		}
+		heldVals[sIdx] = true
+	}
+	if !heldVals[0] || !heldVals[1] {
+		t.Fatalf("case 1 missing held sign indices, got %v", l1.heldSign)
+	}
+
+	// Case 2: More signs than stickers -> every sticker holds 1 sign, surplus go to wallSigns.
+	tr2 := []trophy{
+		{caption: "S1", category: 0}, {caption: "S2", category: 0},
+		{caption: "S3", category: 0}, {caption: "S4", category: 0},
+		{caption: "S5", category: 0},
+		{caption: "N1", category: 1}, {caption: "O1", category: 2},
+		{caption: "P1", category: 4},
+	}
+	ord2 := []int{0, 5, 1, 6, 2, 7, 3, 4}
+	l2 := buildTrophySignLayout(tr2, ord2)
+	if len(l2.heldSign) != 2 {
+		t.Fatalf("case 2 expected 2 held signs (one per sticker), got %v", l2.heldSign)
+	}
+	if len(l2.wallSigns) != 3 {
+		t.Fatalf("case 2 expected 3 wallSigns, got %v", l2.wallSigns)
+	}
+	seenSigns := map[int]bool{}
+	for _, sIdx := range l2.heldSign {
+		if seenSigns[sIdx] {
+			t.Fatalf("case 2 duplicate held sign %d", sIdx)
+		}
+		seenSigns[sIdx] = true
+	}
+	for _, sIdx := range l2.wallSigns {
+		if seenSigns[sIdx] {
+			t.Fatalf("case 2 duplicate wall sign %d", sIdx)
+		}
+		seenSigns[sIdx] = true
+	}
+	if len(seenSigns) != 5 {
+		t.Fatalf("case 2 union of held+wall should cover all 5 signs, got %v", seenSigns)
+	}
+
+	// Case 3: Zero stickers + signs -> all signs placed on wallSigns, heldSign empty.
+	tr3 := []trophy{
+		{caption: "S1", category: 0}, {caption: "S2", category: 0},
+		{caption: "P1", category: 4},
+	}
+	l3 := buildTrophySignLayout(tr3, []int{0, 1, 2})
+	if len(l3.heldSign) != 0 || len(l3.wallSigns) != 2 || len(l3.dancers) != 1 {
+		t.Fatalf("case 3 unexpected layout: held=%v wall=%v dancers=%v", l3.heldSign, l3.wallSigns, l3.dancers)
+	}
+}
+
+func TestGoatPileAllPowerKindsInitialized(t *testing.T) {
+	allKinds := []powerKind{
+		powerShield, powerLaser, powerLasso, powerPiano,
+		powerShock, powerFreeze, powerWarp, powerL8Dodge,
+	}
+	g := newPlayingGame()
+	g.run.beatenGoats = append([]powerKind(nil), allKinds...)
+	g.enterGoatPile()
+	if g.phase != phaseGoatPile || len(g.goatPile) != len(allKinds) {
+		t.Fatalf("expected phaseGoatPile with %d goats, got phase=%v len=%d", len(allKinds), g.phase, len(g.goatPile))
+	}
+	seen := map[powerKind]bool{}
+	for _, fg := range g.goatPile {
+		seen[fg.kind] = true
+	}
+	for _, k := range allKinds {
+		if !seen[k] {
+			t.Fatalf("missing powerKind %v in goatPile", k)
+		}
+	}
+	// Advance until all goats land + 48-tick echo wait triggers voiceover.
+	for i := 0; i < 400 && !g.goatPileVoiced; i++ {
+		g.updateGoatPile(false)
+	}
+	for i, fg := range g.goatPile {
+		if !fg.landed {
+			t.Fatalf("goat %d (kind=%v) did not land", i, fg.kind)
+		}
+	}
+	if !g.goatPileVoiced {
+		t.Fatalf("expected goatPileVoiced=true after all 8 power kinds landed + echo wait")
+	}
+}
