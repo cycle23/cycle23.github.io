@@ -150,8 +150,9 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		borderClr := gold
 		switch step {
 		case 0:
-			rx0, ry0, rx1, ry1 = 138, 456, 304, 624
-			focusX, focusY, peakZoom, cardY = 220, 540, 1.28, 260
+			dkX := s.donkeyX()
+			rx0, ry0, rx1, ry1 = float32(dkX-62), 456, float32(dkX+104), 624
+			focusX, focusY, peakZoom, cardY = dkX+20, 540, 1.28, 260
 			cardTitle = "1 / 4  ·  SOAR WITH DONKEY"
 			cardBody = "HOLD SPACE TO FLY UP & DOWN"
 			if g.controls().isMobile() {
@@ -426,7 +427,7 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 			}
 		}
 		// Tier 2+: radial ivory-gold concert spotlight rays fanning out from Donkey
-		dkx := float32(l8PlayheadX)
+		dkx := float32(s.donkeyX())
 		dky := float32(l8DonkeyBaseY + s.donkeyY)
 		if s.finaleTier >= 2 {
 			rays := 8 + (s.finaleTier-2)*4
@@ -591,6 +592,9 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 			if nt.isPlayerMel {
 				clr = color.RGBA{56, 168, 156, 255}
 			}
+			if nt.isChoirMel && !nt.played {
+				drawFillCircleFast(screen, float32(nt.x), float32(y), rad+7, straightRGBA(128, 224, 212, uint8(62*alpha)))
+			}
 			if s.choirSurgeTicks > 0 {
 				alpha = math.Min(1.0, alpha*1.28)
 			}
@@ -613,6 +617,16 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 	beamAlpha := uint8(16 + s.lastPulseVel*18 + pnoPulse*14)
 	vector.DrawFilledRect(screen, float32(l8PlayheadX-14), float32(l8SkyY0), 28, float32(l8SkyY1-l8SkyY0), straightRGBA(244, 228, 188, beamAlpha), false)
 	vector.StrokeLine(screen, float32(l8PlayheadX), float32(l8SkyY0), float32(l8PlayheadX), float32(l8SkyY1), 1.8, straightRGBA(232, 208, 152, uint8(74+s.lastPulseVel*46+pnoPulse*26)), vecAA())
+	if s.mobile && s.donkeyX() != l8PlayheadX {
+		cx := float32(s.donkeyX())
+		for cy := float32(l8SkyY0); cy < float32(l8SkyY1); cy += 18 {
+			cyEnd := cy + 9
+			if cyEnd > float32(l8SkyY1) {
+				cyEnd = float32(l8SkyY1)
+			}
+			vector.StrokeLine(screen, cx, cy, cx, cyEnd, 1.5, straightRGBA(244, 236, 214, 42), vecAA())
+		}
+	}
 
 }
 
@@ -1168,10 +1182,11 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			sy *= 1.12
 			rot = -0.10
 			goatLbl = "LOCKED!"
-			for lx := gx - 42; lx > l8PlayheadX-10; lx -= 28 {
+			dkStop := s.donkeyX() - 10
+			for lx := gx - 42; lx > dkStop; lx -= 28 {
 				xEnd := lx - 14
-				if xEnd < l8PlayheadX-10 {
-					xEnd = l8PlayheadX - 10
+				if xEnd < dkStop {
+					xEnd = dkStop
 				}
 				vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(222, 62, 68, 175), vecAA())
 			}
@@ -1224,7 +1239,7 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 			drawFillCircleFast(screen, float32(td.x+ox), float32(td.y+oy), float32(3.5+td.alpha*4.5), withAlpha(td.clr, uint8(td.alpha*135)))
 		}
 	}
-	dx, dy := l8PlayheadX+ox, l8DonkeyBaseY+s.donkeyY+oy
+	dx, dy := s.donkeyX()+ox, l8DonkeyBaseY+s.donkeyY+oy
 	if s.celebrateTicks > 0 {
 		drawFillCircleFast(screen, float32(dx), float32(dy-6), 58, straightRGBA(246, 218, 128, 48))
 	}
@@ -1256,19 +1271,19 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 		}
 		for i := range s.roosters {
 			r := &s.roosters[i]
-			if !r.caught && r.x > l8PlayheadX-50 && r.x < worldW+40 {
+			if !r.caught && r.x > s.donkeyX()-50 && r.x < worldW+40 {
 				drawMagArc(r.x, r.y+math.Sin(r.phase)*28)
 			}
 		}
 		for i := range s.encores {
 			e := &s.encores[i]
-			if !e.caught && e.x > l8PlayheadX-50 && e.x < worldW+40 {
+			if !e.caught && e.x > s.donkeyX()-50 && e.x < worldW+40 {
 				drawMagArc(e.x, e.y)
 			}
 		}
 		for i := range s.skyTriggers {
 			st := &s.skyTriggers[i]
-			if !st.caught && st.x > l8PlayheadX-50 && st.x < worldW+40 {
+			if !st.caught && st.x > s.donkeyX()-50 && st.x < worldW+40 {
 				drawMagArc(st.x, st.y+math.Sin(st.phase)*18)
 			}
 		}

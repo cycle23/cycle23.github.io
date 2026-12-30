@@ -438,8 +438,8 @@ func (g *game) updateL8CollapseEnding(s *level8State) {
 	for i := range s.goats {
 		gt := &s.goats[i]
 		gt.x += gt.vx * stepSec
-		if gt.x < l8PlayheadX+110 {
-			gt.x = l8PlayheadX + 110
+		if gt.x < s.donkeyX()+110 {
+			gt.x = s.donkeyX() + 110
 			gt.vx = 0
 		}
 	}

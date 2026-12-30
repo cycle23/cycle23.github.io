@@ -8,6 +8,7 @@ import (
 
 const (
 	l8PlayheadX       = 200.0
+	l8MobileDonkeyX   = 520.0
 	l8BarPx           = 345.0
 	l8BaseDurTicks    = 150 * 60 // 2:30 window to journey through all 5 movements
 	l8WinDurTicks     = 300      // 5.0s grand 3-stage symphonic coda landing
@@ -343,9 +344,15 @@ type l8SongNote struct {
 	visY        float64
 	targetY     float64
 	visAlpha    float64
-	dying       bool
-	played      bool
-	flash       int
+	dying          bool
+	played         bool
+	skipScrollOnce bool
+	audioScheduled bool
+	schedMidi      int32
+	schedVel       int32
+	schedDur       int
+	schedSlur      bool
+	flash          int
 }
 
 // l8BarLine marks measure boundaries and double-bar movement transitions on the staff.
@@ -740,6 +747,13 @@ func newLevel8State(mobile bool) *level8State {
 		s.spawnMovementBar()
 	}
 	return s
+}
+
+func (s *level8State) donkeyX() float64 {
+	if s != nil && s.mobile {
+		return l8MobileDonkeyX
+	}
+	return l8PlayheadX
 }
 
 func (s *level8State) currentMovement() chamber.MovementSpec {

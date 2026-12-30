@@ -10,13 +10,18 @@ import (
 )
 
 const (
-	SampleRate          = 44100
-	mobileSampleRate    = SampleRate / 2
-	desktopMaxPolyphony = 32
-	mobileMaxPolyphony  = 8
-	mobileBlockSize     = 128
-	desktopIdleCutoff   = 120
-	mobileIdleCutoff    = 45
+	SampleRate            = 44100
+	mobileSampleRate      = SampleRate / 2
+	desktopMaxPolyphony   = 32
+	mobileMaxPolyphony    = 8
+	mobileChoirPolyphony  = 16
+	mobileBlockSize       = 128
+	desktopIdleCutoff     = 120
+	mobileIdleCutoff      = 45
+	mobileChoirIdleCutoff = 90
+	maxVoiceSlots         = 3
+	framesPerTick         = SampleRate / 60
+	audioSubBlockFrames   = 256
 )
 
 // InstrumentID identifies one of the 9 voices in the shared chamber ensemble.
@@ -216,26 +221,27 @@ type voice struct {
 	info       InstrumentInfo
 	synth      *meltysynth.Synthesizer
 	mobileMode bool
-	ch         [2]int32
-	active    int
-	midi      [2]int32
-	expr      [2]float64
-	targetExp [2]float64
-	fadeRate  [2]float64
-	age       [2]int
-	durTicks  [2]int
-	dying     [2]bool
-	downBow   bool
-	slurCount int
-	lastPitch int32
-	pitchBend float64
-	detune    float64
-	idleTicks int
-	vol       int32
-	eqL       []biquad
-	eqR       []biquad
-	lBuf      []float32
-	rBuf      []float32
+	numSlots   int
+	ch         [maxVoiceSlots]int32
+	active     int
+	midi       [maxVoiceSlots]int32
+	expr       [maxVoiceSlots]float64
+	targetExp  [maxVoiceSlots]float64
+	fadeRate   [maxVoiceSlots]float64
+	age        [maxVoiceSlots]int
+	durTicks   [maxVoiceSlots]int
+	dying      [maxVoiceSlots]bool
+	downBow    bool
+	slurCount  int
+	lastPitch  int32
+	pitchBend  float64
+	detune     float64
+	idleTicks  int
+	vol        int32
+	eqL        []biquad
+	eqR        []biquad
+	lBuf       []float32
+	rBuf       []float32
 }
 
 func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*voice, error) {
@@ -244,7 +250,11 @@ func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*
 		settings = meltysynth.NewSynthesizerSettings(mobileSampleRate)
 		settings.EnableReverbAndChorus = false
 		settings.BlockSize = mobileBlockSize
-		settings.MaximumPolyphony = mobileMaxPolyphony
+		if info.ID == InstChoir {
+			settings.MaximumPolyphony = mobileChoirPolyphony
+		} else {
+			settings.MaximumPolyphony = mobileMaxPolyphony
+		}
 	} else {
 		settings = meltysynth.NewSynthesizerSettings(SampleRate)
 		settings.MaximumPolyphony = desktopMaxPolyphony
@@ -252,6 +262,12 @@ func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*
 	synth, err := meltysynth.NewSynthesizer(sf, settings)
 	if err != nil {
 		return nil, err
+	}
+	numSlots := 2
+	if !info.Bowed {
+		numSlots = 1
+	} else if info.ID == InstChoir {
+		numSlots = 3
 	}
 	reverb := info.Reverb
 	var eqL, eqR []biquad
@@ -265,14 +281,16 @@ func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*
 		info:       info,
 		synth:      synth,
 		mobileMode: mobileMode,
-		ch:         [2]int32{0, 1},
+		numSlots:   numSlots,
+		ch:         [maxVoiceSlots]int32{0, 1, 2},
 		downBow:    true,
 		idleTicks:  999,
 		vol:        118,
 		eqL:        eqL,
 		eqR:        eqR,
 	}
-	for _, c := range v.ch {
+	for s := 0; s < v.numSlots; s++ {
+		c := v.ch[s]
 		synth.ProcessMidiMessage(c, 0xC0, info.Patch, 0)
 		synth.ProcessMidiMessage(c, 0xB0, 7, v.vol)
 		synth.ProcessMidiMessage(c, 0xB0, 10, info.Pan)
@@ -293,8 +311,8 @@ func (v *voice) setVolume(vol int32) {
 		return
 	}
 	v.vol = vol
-	for _, c := range v.ch {
-		v.synth.ProcessMidiMessage(c, 0xB0, 7, vol)
+	for s := 0; s < v.numSlots; s++ {
+		v.synth.ProcessMidiMessage(v.ch[s], 0xB0, 7, vol)
 	}
 }
 
@@ -328,20 +346,19 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 		return
 	}
 
-	oldSlot := v.active
-	newSlot := 1 - v.active
+	newSlot := (v.active + 1) % v.numSlots
 	v.active = newSlot
 
 	if midi == v.lastPitch {
 		slurred = false
 	}
-	if slurred {
+	if slurred && v.info.ID != InstChoir {
 		v.slurCount++
 		if v.slurCount > 3 {
 			slurred = false
 			v.slurCount = 0
 		}
-	} else {
+	} else if !slurred {
 		v.slurCount = 0
 	}
 
@@ -349,15 +366,20 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 		v.synth.NoteOff(v.ch[newSlot], v.midi[newSlot])
 		v.midi[newSlot] = 0
 	}
-	if v.midi[oldSlot] > 0 {
-		v.dying[oldSlot] = true
-		v.targetExp[oldSlot] = 0
+	for s := 0; s < v.numSlots; s++ {
+		if s == newSlot || v.midi[s] == 0 {
+			continue
+		}
+		v.dying[s] = true
+		v.targetExp[s] = 0
 		if v.info.ID == InstChoir && slurred {
-			v.fadeRate[oldSlot] = 0.20
+			v.fadeRate[s] = 0.13
+		} else if v.info.ID == InstChoir {
+			v.fadeRate[s] = 0.24
 		} else if slurred {
-			v.fadeRate[oldSlot] = 0.28
+			v.fadeRate[s] = 0.28
 		} else {
-			v.fadeRate[oldSlot] = 0.44
+			v.fadeRate[s] = 0.44
 		}
 	}
 
@@ -389,7 +411,11 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 		startExp, peakExp, rate = 84.0, 119.0, 0.42
 	}
 	if v.info.ID == InstChoir {
-		startExp, peakExp, rate = 86.0, 118.0, 0.38
+		if slurred {
+			startExp, peakExp, rate = 72.0, 118.0, 0.22
+		} else {
+			startExp, peakExp, rate = 78.0, 118.0, 0.28
+		}
 	}
 
 	v.expr[newSlot] = startExp
@@ -418,7 +444,7 @@ func (v *voice) releaseSoft() {
 		}
 		return
 	}
-	for s := 0; s < 2; s++ {
+	for s := 0; s < v.numSlots; s++ {
 		if v.midi[s] > 0 {
 			v.dying[s] = true
 			v.targetExp[s] = 0
@@ -432,7 +458,7 @@ func (v *voice) hardStop() {
 	v.pitchBend = 0
 	v.detune = 0
 	v.synth.NoteOffAll(true)
-	for s := 0; s < 2; s++ {
+	for s := 0; s < v.numSlots; s++ {
 		v.midi[s] = 0
 		v.dying[s] = false
 		v.expr[s] = 0
@@ -444,7 +470,7 @@ func (v *voice) hardStop() {
 
 func (v *voice) applyPitchDrop(target, slew float64) {
 	v.pitchBend += (target - v.pitchBend) * slew
-	for s := 0; s < 2; s++ {
+	for s := 0; s < v.numSlots; s++ {
 		if v.midi[s] > 0 {
 			v.sendPitchBend(v.ch[s])
 		}
@@ -453,8 +479,9 @@ func (v *voice) applyPitchDrop(target, slew float64) {
 
 func (v *voice) setDetune(bend float64) {
 	v.detune = bend
-	v.sendPitchBend(v.ch[0])
-	v.sendPitchBend(v.ch[1])
+	for s := 0; s < v.numSlots; s++ {
+		v.sendPitchBend(v.ch[s])
+	}
 }
 
 func (v *voice) tick() {
@@ -469,7 +496,7 @@ func (v *voice) tick() {
 			}
 		}
 	} else {
-		for s := 0; s < 2; s++ {
+		for s := 0; s < v.numSlots; s++ {
 			if v.midi[s] == 0 {
 				continue
 			}
@@ -489,7 +516,11 @@ func (v *voice) tick() {
 			if v.durTicks[s] > 0 && v.age[s] >= v.durTicks[s] {
 				v.dying[s] = true
 				v.targetExp[s] = 0
-				v.fadeRate[s] = 0.16
+				if v.info.ID == InstChoir {
+					v.fadeRate[s] = 0.09
+				} else {
+					v.fadeRate[s] = 0.16
+				}
 				continue
 			}
 			target := v.targetExp[s]
@@ -521,7 +552,11 @@ func (v *voice) tick() {
 func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
 	idleLimit := desktopIdleCutoff
 	if v.mobileMode {
-		idleLimit = mobileIdleCutoff
+		if v.info.ID == InstChoir {
+			idleLimit = mobileChoirIdleCutoff
+		} else {
+			idleLimit = mobileIdleCutoff
+		}
 	}
 	if v.idleTicks > idleLimit {
 		return
@@ -554,26 +589,39 @@ func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
 	}
 }
 
+type scheduledEvent struct {
+	atSample  int64
+	inst      InstrumentID
+	midi      int32
+	vel       int32
+	holdTicks int
+	slurred   bool
+}
+
 // Ensemble mixes up to 9 lazily initialized SoundFont voices through a stereo
 // bus compressor and soft-knee limiter. It implements io.Reader for 44.1 kHz
 // 16-bit little-endian stereo PCM.
 type Ensemble struct {
-	mu         sync.Mutex
-	sf         *meltysynth.SoundFont
-	mobileMode bool
-	voices     [NumInstruments]*voice
-	mixL       []float64
-	mixR       []float64
-	halfL      []float64
-	halfR      []float64
-	upPrevL    float64
-	upPrevR    float64
-	pendL      float64
-	pendR      float64
-	hasPending bool
-	env        float64
-	compGain   float64
-	masterGain float64
+	mu            sync.Mutex
+	sf            *meltysynth.SoundFont
+	mobileMode    bool
+	voices        [NumInstruments]*voice
+	mixL          []float64
+	mixR          []float64
+	halfL         []float64
+	halfR         []float64
+	upPrevL       float64
+	upPrevR       float64
+	pendL         float64
+	pendR         float64
+	hasPending    bool
+	env           float64
+	compGain      float64
+	masterGain    float64
+	audioClocked  bool
+	sampleClock   int64
+	tickSampleAcc int
+	schedEvents   []scheduledEvent
 }
 
 func NewEnsemble(sf *meltysynth.SoundFont, mobileMode bool) *Ensemble {
@@ -649,6 +697,62 @@ func (e *Ensemble) HardStopAll() {
 	e.upPrevL, e.upPrevR = 0, 0
 	e.pendL, e.pendR = 0, 0
 	e.hasPending = false
+	e.schedEvents = e.schedEvents[:0]
+	e.tickSampleAcc = 0
+}
+
+// SetAudioClocked switches envelope/duration stepping from Tick() bursts to
+// exact sample-clocked sub-blocks inside Read().
+func (e *Ensemble) SetAudioClocked(on bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.audioClocked = on
+	e.tickSampleAcc = 0
+}
+
+// IsAudioClocked reports whether Read() advances voice ticks via the audio sample clock.
+func (e *Ensemble) IsAudioClocked() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.audioClocked
+}
+
+// ScheduleAfter queues a note event to trigger delayFrames samples from the current
+// audio sample clock. If delayFrames <= 0 and not audio-clocked, it triggers immediately.
+func (e *Ensemble) ScheduleAfter(delayFrames int64, inst InstrumentID, midi, vel int32, holdTicks int, slurred bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if delayFrames <= 0 && !e.audioClocked {
+		if v := e.ensureVoice(inst); v != nil {
+			v.trigger(midi, vel, holdTicks, slurred)
+		}
+		return
+	}
+	if delayFrames < 0 {
+		delayFrames = 0
+	}
+	ev := scheduledEvent{
+		atSample:  e.sampleClock + delayFrames,
+		inst:      inst,
+		midi:      midi,
+		vel:       vel,
+		holdTicks: holdTicks,
+		slurred:   slurred,
+	}
+	idx := len(e.schedEvents)
+	for idx > 0 && e.schedEvents[idx-1].atSample > ev.atSample {
+		idx--
+	}
+	e.schedEvents = append(e.schedEvents, scheduledEvent{})
+	copy(e.schedEvents[idx+1:], e.schedEvents[idx:])
+	e.schedEvents[idx] = ev
+}
+
+// PendingScheduled returns the number of queued sample-clocked note events.
+func (e *Ensemble) PendingScheduled() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.schedEvents)
 }
 
 func (e *Ensemble) SetVolume(inst InstrumentID, vol int32) {
@@ -742,15 +846,30 @@ func (e *Ensemble) SetActiveTargetExpr(inst InstrumentID, target float64) {
 }
 
 // Tick advances expression envelopes, vibrato, note durations, and idle-voice sleep at 60 Hz.
+// When SetAudioClocked(true) is active, Read() drives ticks on the sample clock instead.
 func (e *Ensemble) Tick() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	idleMax := desktopIdleCutoff + 10
-	if e.mobileMode {
-		idleMax = mobileIdleCutoff + 10
+	if e.audioClocked {
+		return
 	}
+	e.tickLocked()
+}
+
+func (e *Ensemble) tickLocked() {
 	for _, v := range e.voices {
-		if v != nil && v.idleTicks <= idleMax {
+		if v == nil {
+			continue
+		}
+		idleMax := desktopIdleCutoff + 10
+		if v.mobileMode {
+			if v.info.ID == InstChoir {
+				idleMax = mobileChoirIdleCutoff + 10
+			} else {
+				idleMax = mobileIdleCutoff + 10
+			}
+		}
+		if v.idleTicks <= idleMax {
 			v.tick()
 		}
 	}
@@ -795,6 +914,56 @@ func (e *Ensemble) Read(p []byte) (int, error) {
 	frames := len(p) / 4
 	if frames == 0 {
 		return 0, nil
+	}
+	if !e.audioClocked && len(e.schedEvents) == 0 {
+		e.renderFramesLocked(p[:frames*4])
+		e.sampleClock += int64(frames)
+		return frames * 4, nil
+	}
+	done := 0
+	for done < frames {
+		for len(e.schedEvents) > 0 && e.schedEvents[0].atSample <= e.sampleClock {
+			ev := e.schedEvents[0]
+			copy(e.schedEvents, e.schedEvents[1:])
+			e.schedEvents = e.schedEvents[:len(e.schedEvents)-1]
+			if v := e.ensureVoice(ev.inst); v != nil {
+				v.trigger(ev.midi, ev.vel, ev.holdTicks, ev.slurred)
+			}
+		}
+		if e.audioClocked {
+			for e.tickSampleAcc >= framesPerTick {
+				e.tickSampleAcc -= framesPerTick
+				e.tickLocked()
+			}
+		}
+		sub := frames - done
+		if sub > audioSubBlockFrames {
+			sub = audioSubBlockFrames
+		}
+		if len(e.schedEvents) > 0 {
+			if delta := e.schedEvents[0].atSample - e.sampleClock; delta > 0 && int(delta) < sub {
+				sub = int(delta)
+			}
+		}
+		if e.audioClocked {
+			if toTick := framesPerTick - e.tickSampleAcc; toTick > 0 && toTick < sub {
+				sub = toTick
+			}
+		}
+		e.renderFramesLocked(p[done*4 : (done+sub)*4])
+		done += sub
+		e.sampleClock += int64(sub)
+		if e.audioClocked {
+			e.tickSampleAcc += sub
+		}
+	}
+	return frames * 4, nil
+}
+
+func (e *Ensemble) renderFramesLocked(p []byte) {
+	frames := len(p) / 4
+	if frames == 0 {
+		return
 	}
 	if cap(e.mixL) < frames {
 		e.mixL = make([]float64, frames)
@@ -881,7 +1050,7 @@ func (e *Ensemble) Read(p []byte) (int, error) {
 		}
 		e.env = env
 		e.compGain = compGain
-		return frames * 4, nil
+		return
 	}
 
 	for i := 0; i < frames; i++ {
@@ -914,5 +1083,4 @@ func (e *Ensemble) Read(p []byte) (int, error) {
 		binary.LittleEndian.PutUint16(p[i*4+2:], uint16(int16(outR*32767)))
 	}
 	e.env = env
-	return frames * 4, nil
 }

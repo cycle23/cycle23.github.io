@@ -58,7 +58,7 @@
       const barEl = document.getElementById("bar");
       const loadingEl = document.getElementById("loading");
       const go = new Go();
-      const BUILD_ID = "20261228-2116";
+      const BUILD_ID = "20261230-1615";
       statusEl.textContent = `Loading Donkey Get Goat Got (${BUILD_ID})...`;
 
       const resp = await fetch("donkey-get-goat-got.wasm?v=" + BUILD_ID, { cache: "no-store" });
@@ -102,7 +102,8 @@
             await document.exitFullscreen();
           }
         } catch (_) {}
-        location.reload();
+        const exitTarget = location.protocol === "file:" ? "../index.html" : "../";
+        location.assign(exitTarget);
       });
 
       // Auto-enter fullscreen and lock landscape on mobile (requires a user gesture).

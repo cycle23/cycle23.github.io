@@ -46,7 +46,7 @@ func (s *level8State) rearrangeFromNextMeasure(doubleBar bool, label string) {
 	cutX := s.nextMeasureX()
 	for i := range s.songNotes {
 		nt := &s.songNotes[i]
-		if nt.x >= cutX-2 && !nt.played && !nt.dying {
+		if nt.x >= cutX-2 && !nt.played && !nt.dying && !nt.isChoirMel {
 			nt.dying = true
 		}
 	}
@@ -786,6 +786,7 @@ func (g *game) ensureL8Ensemble() {
 				p.SetBufferSize(140 * time.Millisecond)
 			}
 			g.l8Player = p
+			g.l8Ensemble.SetAudioClocked(true)
 			g.syncL8PlayerVolume()
 			p.Play()
 		}

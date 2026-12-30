@@ -85,8 +85,9 @@ func (s *level8State) emitImpact(x, y float64, label string, clr, flashClr color
 }
 
 func (s *level8State) hasTargetNearby() bool {
+	dx := s.donkeyX()
 	inZone := func(x float64) bool {
-		return x >= l8PlayheadX-40 && x <= l8PlayheadX+320
+		return x >= dx-40 && x <= dx+320
 	}
 	for _, r := range s.roosters {
 		if !r.caught && inZone(r.x) {
@@ -567,11 +568,6 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		}
 	}
 	s.jumpStrain = 0
-	wasSurging := s.choirSurgeTicks > 0
-	s.choirSurgeTicks = 72
-	if !wasSurging {
-		s.applyLiveMix(g.l8Ensemble)
-	}
 	if b.spriteName != "" && b.stepIdx%2 == 0 {
 		if b.isObject {
 			g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: b.spriteName, fromL8: true})
@@ -610,43 +606,34 @@ func (g *game) catchSongbird(b *l8Songbird) {
 		cm = chamber.QuantizeChordTone(chamber.InstChoir, normY, s.currentChord(), s.keyShift, 0)
 	}
 	dur := b.durTicks
-	if dur < 26 {
-		dur = 26
-	} else if dur > 52 {
-		dur = 52
+	if dur < 32 {
+		dur = 32
+	} else if dur > 62 {
+		dur = 62
 	}
-	// Release cleanly before the next chord change so Chorus harmony never bleeds across barlines.
+	// Release cleanly before the next chord change so standalone Chorus phrases never bleed across barlines.
 	if s.scrollVX < -20 {
 		stepPx := -s.scrollVX * stepSec
 		for _, bl := range s.barLines {
 			if bl.x > b.x+8 {
 				remTicks := int(math.Floor((bl.x - b.x) / stepPx))
-				if remTicks >= 20 && dur > remTicks-4 {
+				if remTicks >= 24 && dur > remTicks-4 {
 					dur = remTicks - 4
 				}
 				break
 			}
 		}
 	}
-	// Exact beat-lock to orchestra playhead (nt.x <= l8PlayheadX+4).
-	// With updateL8Actors catching at b.x <= l8PlayheadX+8, live catches have delay 0..2 ticks (0..33ms):
-	// zero perceptual lag and 0-tick skew against the matching chord & melody note.
-	delay := 0
-	if b.x > l8PlayheadX+4 && s.scrollVX < -20 {
-		stepPx := -s.scrollVX * stepSec
-		delay = int(math.Ceil((b.x - (l8PlayheadX + 4)) / stepPx))
-		if delay > 24 {
-			delay = 24
-		}
-	}
-	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, l8PlayheadX, cm, dur, vel, true, true, false)
+	// Queue vocal harmony onto the living score at exact beat X.
+	// skipScrollOnce prevents double-scrolling later in the same tick after updateL8Actors scrolled b.x.
+	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, b.x, cm, dur, 124, true, true, false)
 	nt := &s.songNotes[len(s.songNotes)-1]
 	nt.isChoirMel = true
-	nt.played = true
-	nt.flash = 16
+	nt.played = false
+	nt.skipScrollOnce = true
 	nt.visAlpha = 1.0
-	s.queueSongFlourish(delay, chamber.InstChoir, cm, 124, dur, true, l8SlotViolin)
 
+	dx := s.donkeyX()
 	phraseTarget := b.flockSize
 	if phraseTarget < 1 {
 		phraseTarget = 4
@@ -664,15 +651,15 @@ func (g *game) catchSongbird(b *l8Songbird) {
 			g.sound.playEvents([]string{"l8_shield_up"}, 8)
 		}
 		magClr := color.RGBA{152, 240, 216, 255}
-		s.rings = append(s.rings, l8ImpactRing{x: l8PlayheadX, y: l8DonkeyBaseY + s.donkeyY, maxR: 132, life: 32, maxLife: 32, clr: magClr})
-		s.emitSparkles(l8PlayheadX, l8DonkeyBaseY+s.donkeyY, 16, color.RGBA{252, 224, 134, 255})
+		s.rings = append(s.rings, l8ImpactRing{x: dx, y: l8DonkeyBaseY + s.donkeyY, maxR: 132, life: 32, maxLife: 32, clr: magClr})
+		s.emitSparkles(dx, l8DonkeyBaseY+s.donkeyY, 16, color.RGBA{252, 224, 134, 255})
 		s.emitImpact(b.x, by, "CHORUS MAGNET! (12x)", magClr, magClr)
 		s.setBanner("3-PHRASE COMBO! Rooster & Visual Sky Magnet active!")
 	} else if modCombo == 4 || modCombo == 8 {
 		phNum := modCombo / 4
 		ringClr := color.RGBA{136, 232, 214, 255}
-		s.rings = append(s.rings, l8ImpactRing{x: l8PlayheadX, y: l8DonkeyBaseY + s.donkeyY, maxR: 102, life: 26, maxLife: 26, clr: ringClr})
-		s.emitSparkles(l8PlayheadX, l8DonkeyBaseY+s.donkeyY, 8, color.RGBA{252, 224, 134, 255})
+		s.rings = append(s.rings, l8ImpactRing{x: dx, y: l8DonkeyBaseY + s.donkeyY, maxR: 102, life: 26, maxLife: 26, clr: ringClr})
+		s.emitSparkles(dx, l8DonkeyBaseY+s.donkeyY, 8, color.RGBA{252, 224, 134, 255})
 		s.emitImpact(b.x, by, fmt.Sprintf("PHRASE COMBO %d/3!", phNum), ringClr, ringClr)
 	}
 	if streak >= phraseTarget {
@@ -1485,7 +1472,7 @@ func (g *game) updateL8Flight(s *level8State) {
 			}
 		}
 		s.donkeyTrail[s.donkeyTrailI] = l8TrailDot{
-			x: l8PlayheadX - 18, y: l8DonkeyBaseY + s.donkeyY + 12, alpha: 0.9, clr: tc,
+			x: s.donkeyX() - 18, y: l8DonkeyBaseY + s.donkeyY + 12, alpha: 0.9, clr: tc,
 		}
 		s.donkeyTrailI = (s.donkeyTrailI + 1) % len(s.donkeyTrail)
 	}
@@ -1687,7 +1674,7 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 		if s.goatSpawnCycle%2 == 1 {
 			for i := range s.birds {
 				b := &s.birds[i]
-				if !b.caught && b.x >= l8PlayheadX+120 && b.x <= worldW+120 {
+				if !b.caught && b.x >= s.donkeyX()+120 && b.x <= worldW+120 {
 					aimY = math.Max(145, math.Min(530, b.y))
 					initY = aimY
 					break
@@ -1746,6 +1733,8 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 }
 
 func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks int, inFinalStretch bool) {
+	dx := s.donkeyX()
+	windupX := math.Max(880.0, dx+440.0)
 	// Aggressive 3-stage full-Y charging Multi-Goat AI
 	aliveG := s.goats[:0]
 	for i := range s.goats {
@@ -1767,7 +1756,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 				gt.vx = -235
 				gt.y += (trackY - gt.y) * 0.06
 				gt.y = math.Max(140, math.Min(534, gt.y))
-				if gt.x <= 880 {
+				if gt.x <= windupX {
 					gt.phase = l8GoatWindup
 					gt.phaseTimer = windupTicks
 					gt.targetY = gt.y
@@ -1803,7 +1792,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 			gt.y -= 1.8
 		}
 		// 2D full-sky hit check (-100 score penalty, crimson top-right counter, never a trophy!)
-		if !gt.triggered && math.Abs(gt.x-l8PlayheadX) < 58 && math.Abs(gt.y-donkeyScreenY) < 62 {
+		if !gt.triggered && math.Abs(gt.x-dx) < 58 && math.Abs(gt.y-donkeyScreenY) < 62 {
 			gt.triggered = true
 			gt.recoilTicks = 18
 			s.goatBumpTicks = 28
@@ -1836,7 +1825,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 				curseLabel = "TIME WARP!"
 			}
 			crimson := color.RGBA{222, 62, 68, 255}
-			s.emitImpact(l8PlayheadX, gt.y, curseLabel+" -100", crimson, crimson)
+			s.emitImpact(dx, gt.y, curseLabel+" -100", crimson, crimson)
 			s.setBanner(curseLabel + " -100! Catch a Lantern to heal!")
 			if g.sound != nil {
 				ev := "l8_goat_graze"
@@ -1864,7 +1853,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 				s.addSongNoteEx(l8SlotViolin, chamber.InstPizzicato, l8PlayheadX+190, 67, 28, 102, true, false, true)
 				s.addSongNoteEx(l8SlotPerc, chamber.InstPizzicato, l8PlayheadX+330, 61, 28, 100, true, false, true)
 			}
-		} else if !gt.triggered && !gt.vaulted && gt.x < l8PlayheadX-48 {
+		} else if !gt.triggered && !gt.vaulted && gt.x < dx-48 {
 			gt.triggered = true
 			gt.vaulted = true
 			gt.vx = -340
@@ -1882,7 +1871,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 				s.queueFlourish(4, chamber.InstViolin, pitchInRange(chd.Tones[2]+s.keyShift, 69, 81), 74, 42, true, l8SlotViolin)
 			}
 			pearl := color.RGBA{242, 232, 206, 255}
-			s.emitImpact(l8PlayheadX, donkeyScreenY, "DODGED! +50", pearl, pearl)
+			s.emitImpact(dx, donkeyScreenY, "DODGED! +50", pearl, pearl)
 			s.setBanner("DODGED GOAT! +50 · Harmony steady!")
 		}
 		if gt.active && gt.x > -140 {
@@ -1894,6 +1883,7 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 }
 
 func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
+	dx := s.donkeyX()
 	pickPad := 0.0
 	if s.mobile {
 		pickPad = 12.0
@@ -1911,19 +1901,20 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		if b.forkID > 0 && b.track != 0 {
 			yLim = 76.0 + pickPad
 		}
-		const leadWin = 8.0 // catches right as prop enters playhead beam (0..1 tick before nt.x <= 204)
-		trailWin := 24.0    // tight late forgiveness inside the same beat & chord
+		leadWin := 8.0   // desktop catches right as prop enters playhead beam
+		trailWin := 24.0 // tight late forgiveness inside the same beat & chord
 		if s.mobile {
-			trailWin = 30.0
+			leadWin = 42.0 // mid-screen Donkey queues caught vocal notes ahead of playhead
+			trailWin = 42.0
 		}
-		if b.x <= l8PlayheadX+leadWin && b.x >= l8PlayheadX-trailWin && math.Abs(by-donkeyScreenY) < yLim {
+		if b.x <= dx+leadWin && b.x >= dx-trailWin && math.Abs(by-donkeyScreenY) < yLim {
 			g.catchSongbird(b)
 		}
 	}
 	aliveB := s.birds[:0]
 	for i := range s.birds {
 		b := &s.birds[i]
-		if !b.caught && !b.dismissed && !b.missed && b.x < l8PlayheadX-66 {
+		if !b.caught && !b.dismissed && !b.missed && b.x < dx-66 {
 			b.missed = true
 			s.chorusCombo = 0
 		}
@@ -1943,7 +1934,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		if rel.choiceID > 0 {
 			yLim = 68.0 + pickPad
 		}
-		if !rel.caught && math.Abs(rel.x-l8PlayheadX) < 70+pickPad && math.Abs(ry-donkeyScreenY) < yLim {
+		if !rel.caught && math.Abs(rel.x-dx) < 70+pickPad && math.Abs(ry-donkeyScreenY) < yLim {
 			g.catchSoloRelic(rel)
 		}
 		if !rel.caught && rel.x > -90 {
@@ -1962,7 +1953,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		if sg.choiceID > 0 {
 			yLim = 68.0 + pickPad
 		}
-		if !sg.caught && math.Abs(sg.x-l8PlayheadX) < 76+pickPad && math.Abs(sy-donkeyScreenY) < yLim {
+		if !sg.caught && math.Abs(sg.x-dx) < 76+pickPad && math.Abs(sy-donkeyScreenY) < yLim {
 			g.catchMusicalSign(sg)
 		}
 		if !sg.caught && sg.x > -110 {
@@ -1977,7 +1968,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		l.phase += 0.065
 		l.x += l.vx * stepSec
 		ly := l.y + math.Sin(l.phase)*20
-		if !l.caught && math.Abs(l.x-l8PlayheadX) < 70+pickPad && math.Abs(ly-donkeyScreenY) < 92+pickPad {
+		if !l.caught && math.Abs(l.x-dx) < 70+pickPad && math.Abs(ly-donkeyScreenY) < 92+pickPad {
 			g.catchLantern(l)
 		}
 		if !l.caught && l.x > -80 {
@@ -1988,12 +1979,12 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 
 	const magPullStep = 640.0 * stepSec
 	pullTowardDonkey := func(x, y, maxStep float64) (float64, float64) {
-		dx, dy := l8PlayheadX-x, donkeyScreenY-y
-		dist := math.Hypot(dx, dy)
+		ddx, ddy := dx-x, donkeyScreenY-y
+		dist := math.Hypot(ddx, ddy)
 		if dist <= 0.001 || dist <= maxStep {
-			return l8PlayheadX, donkeyScreenY
+			return dx, donkeyScreenY
 		}
-		return x + dx/dist*maxStep, y + dy/dist*maxStep
+		return x + ddx/dist*maxStep, y + ddy/dist*maxStep
 	}
 	aliveRoost := s.roosters[:0]
 	for i := range s.roosters {
@@ -2001,12 +1992,12 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		r.phase += 0.08
 		r.x += r.vx * stepSec
 		ry := r.y + math.Sin(r.phase)*28
-		if s.chorusMagnetTicks > 0 && !r.caught && r.x > l8PlayheadX-50 && r.x < worldW+40 {
+		if s.chorusMagnetTicks > 0 && !r.caught && r.x > dx-50 && r.x < worldW+40 {
 			r.x, r.y = pullTowardDonkey(r.x, r.y, magPullStep)
 			r.phase *= 0.82
 			ry = r.y
 		}
-		if !r.caught && math.Abs(r.x-l8PlayheadX) < 72+pickPad && math.Abs(ry-donkeyScreenY) < 98+pickPad {
+		if !r.caught && math.Abs(r.x-dx) < 72+pickPad && math.Abs(ry-donkeyScreenY) < 98+pickPad {
 			r.caught = true
 			g.advanceMovement(r.x, ry)
 		}
@@ -2022,7 +2013,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		o.phase += 0.07
 		o.x += o.vx * stepSec
 		oy := o.y + math.Sin(o.phase)*22
-		if !o.caught && math.Abs(o.x-l8PlayheadX) < 72+pickPad && math.Abs(oy-donkeyScreenY) < 98+pickPad {
+		if !o.caught && math.Abs(o.x-dx) < 72+pickPad && math.Abs(oy-donkeyScreenY) < 98+pickPad {
 			o.caught = true
 			s.dismissChoiceSiblings(o.choiceID)
 			g.activateMod(o.kind, o.x, oy, true)
@@ -2039,12 +2030,12 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		st.phase += 0.08
 		st.x += st.vx * stepSec
 		sy := st.y + math.Sin(st.phase)*18
-		if s.chorusMagnetTicks > 0 && !st.caught && st.x > l8PlayheadX-50 && st.x < worldW+40 {
+		if s.chorusMagnetTicks > 0 && !st.caught && st.x > dx-50 && st.x < worldW+40 {
 			st.x, st.y = pullTowardDonkey(st.x, st.y, magPullStep)
 			st.phase *= 0.82
 			sy = st.y
 		}
-		if !st.caught && math.Abs(st.x-l8PlayheadX) < 56+pickPad && math.Abs(sy-donkeyScreenY) < 62+pickPad {
+		if !st.caught && math.Abs(st.x-dx) < 56+pickPad && math.Abs(sy-donkeyScreenY) < 62+pickPad {
 			g.catchSkyTrigger(st)
 		}
 		if !st.caught && st.x > -80 {
@@ -2077,13 +2068,13 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 			e.ampY = 92
 		}
 		e.phase += e.phaseSpeed
-		if s.chorusMagnetTicks > 0 && !e.caught && e.x > l8PlayheadX-50 && e.x < worldW+40 {
+		if s.chorusMagnetTicks > 0 && !e.caught && e.x > dx-50 && e.x < worldW+40 {
 			e.x, e.y = pullTowardDonkey(e.x, e.y, magPullStep)
 			e.baseY = e.y
 			e.zipsLeft = 0
 			e.burstTicks = 0
 		} else {
-			if e.zipsLeft > 0 && e.x > l8PlayheadX+165 {
+			if e.zipsLeft > 0 && e.x > dx+165 {
 				e.zipTimer--
 				if e.zipTimer <= 0 {
 					e.zipsLeft--
@@ -2136,7 +2127,7 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 
 		hitX := 48.0 - float64(e.tierNum)*3.5 + pickPad
 		hitY := 50.0 - float64(e.tierNum)*3.5 + pickPad
-		if !e.caught && math.Abs(e.x-l8PlayheadX) < hitX && math.Abs(e.y-donkeyScreenY) < hitY {
+		if !e.caught && math.Abs(e.x-dx) < hitX && math.Abs(e.y-donkeyScreenY) < hitY {
 			g.catchEncore(e)
 		}
 		if !e.caught && e.x > -120 {
@@ -2145,6 +2136,88 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 	}
 	s.encores = aliveEnc
 
+}
+
+func (s *level8State) prepareSongNotePlayback(nt *l8SongNote) (midi, vel int32, dur int, slur bool) {
+	midi = nt.midi
+	if (s.discord >= 0.30 || s.goatCurse == l8CurseDetune) && nt.slot != l8SlotBass {
+		prob := s.discord * 0.55
+		if s.goatCurse == l8CurseDetune {
+			prob = 0.55
+		}
+		if rand.Float64() < prob {
+			if rand.Intn(2) == 0 {
+				midi++
+			} else {
+				midi--
+			}
+		}
+	}
+	vel = nt.vel
+	dur = nt.durTicks
+	if s.timeWarpMult < 0.90 {
+		scale := 1.0 / math.Max(0.40, s.timeWarpMult)
+		dur = int(float64(dur) * scale)
+	}
+	slur = nt.slot != l8SlotPerc && nt.inst != chamber.InstPizzicato && dur >= 40
+	if s.spotlight == nt.slot && vel < 114 {
+		vel += 10
+	}
+	if nt.inst == chamber.InstChoir {
+		stepPx := math.Max(1.0, -s.scrollVX*stepSec)
+		foundNext := false
+		nextX := 0.0
+		for j := range s.songNotes {
+			nxt := &s.songNotes[j]
+			if nxt.inst == chamber.InstChoir && !nxt.played && !nxt.dying && nxt.x > nt.x+2.0 {
+				if !foundNext || nxt.x < nextX {
+					foundNext = true
+					nextX = nxt.x
+				}
+			}
+		}
+		if foundNext {
+			gapTicks := int(math.Round((nextX - nt.x) / stepPx))
+			if gapTicks > 0 && gapTicks <= 96 {
+				dur = gapTicks + 14
+				slur = true
+			}
+		} else {
+			if dur < 46 {
+				dur = 46
+			}
+			for _, bl := range s.barLines {
+				if bl.x > nt.x+8 && bl.x < nt.x+l8BarPx {
+					barRemTicks := int(math.Floor((bl.x - nt.x) / stepPx))
+					if barRemTicks >= 32 && dur > barRemTicks-2 {
+						dur = barRemTicks - 2
+					}
+					break
+				}
+			}
+			if s.choirSurgeTicks > 0 {
+				slur = true
+			}
+		}
+	}
+	switch s.modKind {
+	case l8ModEcho:
+		if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
+			dur += 30
+			slur = true
+		}
+	case l8ModShimmer:
+		if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
+			dur += 24
+			slur = true
+		}
+	case l8ModHorizon:
+		if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello || nt.inst == chamber.InstViola || nt.inst == chamber.InstContrabass {
+			dur += 42
+			slur = true
+		}
+	}
+	return midi, vel, dur, slur
 }
 
 func (g *game) updateL8BarlinesAndNotes(s *level8State) {
@@ -2182,11 +2255,21 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 	}
 	s.barLines = keptBL
 
-	// Scroll, animate & trigger live score notes (+ Velvet Echo + Goat Curses!)
+	speed := math.Max(20.0, -s.scrollVX)
+	preSchedPx := 0.0
+	if s.mobile && g.l8Ensemble != nil && g.l8Ensemble.IsAudioClocked() {
+		preSchedPx = speed * 0.16
+	}
+
+	// Scroll, animate, pre-schedule (mobile audio lookahead), & trigger live score notes.
 	aliveN := s.songNotes[:0]
 	for i := range s.songNotes {
 		nt := &s.songNotes[i]
-		nt.x += s.scrollVX * stepSec
+		if nt.skipScrollOnce {
+			nt.skipScrollOnce = false
+		} else {
+			nt.x += s.scrollVX * stepSec
+		}
 		nt.visY += (nt.targetY - nt.visY) * 0.16
 		if nt.flash > 0 {
 			nt.flash--
@@ -2202,44 +2285,61 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 		if nt.visAlpha < 1.0 {
 			nt.visAlpha = math.Min(1.0, nt.visAlpha+0.065)
 		}
-		if !nt.played && nt.x <= l8PlayheadX+4 {
-			nt.played = true
-			nt.flash = 16
-			midi := nt.midi
-			if (s.discord >= 0.30 || s.goatCurse == l8CurseDetune) && nt.slot != l8SlotBass {
-				prob := s.discord * 0.55
-				if s.goatCurse == l8CurseDetune {
-					prob = 0.55
-				}
-				if rand.Float64() < prob {
-					if rand.Intn(2) == 0 {
-						midi++
-					} else {
-						midi--
+		if preSchedPx > 0 && !nt.audioScheduled && !nt.played && nt.x <= l8PlayheadX+4+preSchedPx {
+			midi, vel, dur, slur := s.prepareSongNotePlayback(nt)
+			nt.schedMidi = midi
+			nt.schedVel = vel
+			nt.schedDur = dur
+			nt.schedSlur = slur
+			nt.audioScheduled = true
+			if g.l8Ensemble != nil {
+				delayFrames := int64(math.Round(math.Max(0, nt.x-(l8PlayheadX+4)) / speed * float64(chamber.SampleRate)))
+				g.l8Ensemble.ScheduleAfter(delayFrames, nt.inst, midi, vel, dur, slur)
+				if s.goatCurse != l8CurseNone {
+					if nt.inst == chamber.InstViolin && rand.Intn(3) == 0 {
+						g.l8Ensemble.ScheduleAfter(delayFrames, chamber.InstPiano, pitchInRange(midi+6, 48, 84), 92, 26, false)
+					} else if nt.inst == chamber.InstContrabass && rand.Intn(2) == 0 {
+						g.l8Ensemble.ScheduleAfter(delayFrames, chamber.InstTimpani, pitchInRange(midi+6, 38, 54), 98, 34, false)
 					}
 				}
 			}
-			vel := nt.vel
-			dur := nt.durTicks
-			if s.timeWarpMult < 0.90 {
-				scale := 1.0 / math.Max(0.40, s.timeWarpMult)
-				dur = int(float64(dur) * scale)
+		}
+		if !nt.played && nt.x <= l8PlayheadX+4 {
+			nt.played = true
+			nt.flash = 16
+			if !nt.audioScheduled {
+				midi, vel, dur, slur := s.prepareSongNotePlayback(nt)
+				nt.schedMidi = midi
+				nt.schedVel = vel
+				nt.schedDur = dur
+				nt.schedSlur = slur
+				nt.audioScheduled = true
+				if g.l8Ensemble != nil {
+					g.l8Ensemble.Trigger(nt.inst, midi, vel, dur, slur)
+					if s.goatCurse != l8CurseNone {
+						if nt.inst == chamber.InstViolin && rand.Intn(3) == 0 {
+							g.l8Ensemble.Trigger(chamber.InstPiano, pitchInRange(midi+6, 48, 84), 92, 26, false)
+						} else if nt.inst == chamber.InstContrabass && rand.Intn(2) == 0 {
+							g.l8Ensemble.Trigger(chamber.InstTimpani, pitchInRange(midi+6, 38, 54), 98, 34, false)
+						}
+					}
+				}
 			}
-			slur := nt.slot != l8SlotPerc && nt.inst != chamber.InstPizzicato && dur >= 40
-			if s.spotlight == nt.slot && vel < 114 {
-				vel += 10
+			midi, vel, dur, slur := nt.schedMidi, nt.schedVel, nt.schedDur, nt.schedSlur
+			if nt.inst == chamber.InstChoir {
+				wasSurging := s.choirSurgeTicks > 0
+				s.choirSurgeTicks = 72
+				if !wasSurging {
+					s.applyLiveMix(g.l8Ensemble)
+				}
 			}
 			switch s.modKind {
 			case l8ModEcho:
 				if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
-					dur += 30
-					slur = true
 					s.queueEchoPair(nt.inst, midi, vel, dur, slur, nt.slot, true)
 				}
 			case l8ModShimmer:
 				if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
-					dur += 24
-					slur = true
 					s.queueShimmerCascade(midi, vel, nt.slot, true)
 				}
 			case l8ModTremolo:
@@ -2247,23 +2347,8 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 					s.queueTremoloWave(midi, vel, s.currentChord(), s.keyShift, nt.slot, true)
 				}
 			case l8ModHorizon:
-				if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello || nt.inst == chamber.InstViola || nt.inst == chamber.InstContrabass {
-					dur += 42
-					slur = true
-				}
 				if nt.inst == chamber.InstContrabass {
 					s.queueHorizonBed(s.currentChord(), s.keyShift, true)
-				}
-			}
-			if g.l8Ensemble != nil {
-				g.l8Ensemble.Trigger(nt.inst, midi, vel, dur, slur)
-				// Weird Piano clangs & off-kilter Timpani thuds intrude ONLY while Goat curses are active!
-				if s.goatCurse != l8CurseNone {
-					if nt.inst == chamber.InstViolin && rand.Intn(3) == 0 {
-						g.l8Ensemble.Trigger(chamber.InstPiano, pitchInRange(midi+6, 48, 84), 92, 26, false)
-					} else if nt.inst == chamber.InstContrabass && rand.Intn(2) == 0 {
-						g.l8Ensemble.Trigger(chamber.InstTimpani, pitchInRange(midi+6, 38, 54), 98, 34, false)
-					}
 				}
 			}
 			s.slotPulse[nt.slot] = math.Max(s.slotPulse[nt.slot], 0.72)

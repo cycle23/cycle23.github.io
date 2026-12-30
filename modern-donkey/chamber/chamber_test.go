@@ -335,6 +335,91 @@ func TestEnsembleMobileModeQualityPitchAndHardStop(t *testing.T) {
 	}
 }
 
+func TestEnsembleAudioClockedSeamlessChoirMobile(t *testing.T) {
+	sf := loadTestSF2(t)
+	ens := NewEnsemble(sf, true)
+	ens.Prewarm(InstChoir)
+	ens.SetAudioClocked(true)
+	if !ens.IsAudioClocked() {
+		t.Fatalf("expected IsAudioClocked() == true")
+	}
+
+	// Schedule 4 legato Choir notes (25-tick spacing = ~417ms, overlapping dur = 39 ticks = ~650ms).
+	midis := []int32{62, 65, 69, 74}
+	gapFrames := int64(25 * framesPerTick)
+	for i, m := range midis {
+		ens.ScheduleAfter(int64(i)*gapFrames, InstChoir, m, 120, 39, true)
+	}
+	if ens.PendingScheduled() != 4 {
+		t.Fatalf("expected 4 pending scheduled events, got %d", ens.PendingScheduled())
+	}
+
+	// Render in large mobile WASM bursts (8192 frames ~185ms per Read).
+	const burstFrames = 8192
+	const totalFrames = 4 * 25 * framesPerTick
+	burstBuf := make([]byte, burstFrames*4)
+	allMono := make([]float64, 0, totalFrames+burstFrames)
+	maxAbs := 0.0
+	for len(allMono) < totalFrames {
+		n, err := ens.Read(burstBuf)
+		if err != nil || n != len(burstBuf) {
+			t.Fatalf("Read failed: n=%d err=%v", n, err)
+		}
+		for i := 0; i < len(burstBuf); i += 4 {
+			l := float64(int16(binary.LittleEndian.Uint16(burstBuf[i:]))) / 32767.0
+			r := float64(int16(binary.LittleEndian.Uint16(burstBuf[i+2:]))) / 32767.0
+			if math.IsNaN(l) || math.IsInf(l, 0) || math.IsNaN(r) || math.IsInf(r, 0) {
+				t.Fatalf("non-finite sample at frame %d", len(allMono))
+			}
+			m := 0.5 * (l + r)
+			if math.Abs(l) > maxAbs {
+				maxAbs = math.Abs(l)
+			}
+			if math.Abs(r) > maxAbs {
+				maxAbs = math.Abs(r)
+			}
+			allMono = append(allMono, m)
+		}
+	}
+	if ens.PendingScheduled() != 0 {
+		t.Fatalf("expected all scheduled events drained, got %d left", ens.PendingScheduled())
+	}
+	if maxAbs > 1.001 {
+		t.Fatalf("expected maxAbs <= 1.001, got %.4f", maxAbs)
+	}
+	// Verify every 20ms window from 80ms after note 1 onset through note 4 sustain stays non-silent.
+	win := SampleRate / 50 // 882 frames = 20ms
+	start := int(0.08 * SampleRate)
+	for pos := start; pos+win <= totalFrames; pos += win {
+		sumSq := 0.0
+		for i := pos; i < pos+win; i++ {
+			sumSq += allMono[i] * allMono[i]
+		}
+		rms := math.Sqrt(sumSq / float64(win))
+		if rms < 0.005 {
+			t.Fatalf("dropout detected at %.3fs: RMS=%.5f (< 0.005)", float64(pos)/SampleRate, rms)
+		}
+	}
+
+	// HardStopAll must drop any newly scheduled future notes and output silence.
+	ens.ScheduleAfter(4000, InstChoir, 72, 120, 40, true)
+	if ens.PendingScheduled() != 1 {
+		t.Fatalf("expected 1 pending event before HardStopAll, got %d", ens.PendingScheduled())
+	}
+	ens.HardStopAll()
+	if ens.PendingScheduled() != 0 {
+		t.Fatalf("expected HardStopAll to clear scheduled events, got %d", ens.PendingScheduled())
+	}
+	if _, err := ens.Read(burstBuf[:framesPerTick*4]); err != nil {
+		t.Fatalf("Read after HardStopAll failed: %v", err)
+	}
+	for i := 0; i < framesPerTick*4; i += 2 {
+		if int16(binary.LittleEndian.Uint16(burstBuf[i:])) != 0 {
+			t.Fatalf("expected silence after HardStopAll, got non-zero at byte %d", i)
+		}
+	}
+}
+
 func benchmarkEnsembleRead(b *testing.B, mobileMode bool) {
 	f, err := os.Open(`../symphony-scroll/GeneralUser-GS.sf2`)
 	if err != nil {

@@ -66,19 +66,29 @@ func TestLevel8SongbirdFlockAndCounterMelody(t *testing.T) {
 	g.l8 = newLevel8State(false)
 
 	// Synthetic birds at playhead (midi=0 fallback): higher bird (y=195) sings strictly higher than lower bird (y=360).
+	// Catching queues unplayed InstChoir l8SongNote entries onto songNotes (zero s.flourish emission).
 	lowBird := &l8Songbird{x: l8PlayheadX, y: 360, flockID: 99, stepIdx: 0, spriteName: "l1_fg_14"}
 	hiBird := &l8Songbird{x: l8PlayheadX, y: 195, flockID: 99, stepIdx: 1, spriteName: "l1_fg_14"}
 	g.catchSongbird(lowBird)
 	g.catchSongbird(hiBird)
-	if len(g.l8.flourish) != 2 || g.l8.flourish[0].delay != 0 || g.l8.flourish[1].delay != 0 {
-		t.Fatalf("expected exactly 2 immediate InstChoir notes (delay=0), got %+v", g.l8.flourish)
+	if len(g.l8.flourish) != 0 {
+		t.Fatalf("expected zero s.flourish entries from catchSongbird, got %+v", g.l8.flourish)
 	}
-	if g.l8.flourish[1].midi <= g.l8.flourish[0].midi {
+	var queuedChoir []l8SongNote
+	for _, nt := range g.l8.songNotes {
+		if nt.inst == chamber.InstChoir && nt.isChoirMel && !nt.played {
+			queuedChoir = append(queuedChoir, nt)
+		}
+	}
+	if len(queuedChoir) != 2 || queuedChoir[0].x != l8PlayheadX || queuedChoir[1].x != l8PlayheadX {
+		t.Fatalf("expected exactly 2 queued unplayed InstChoir notes at playhead, got %+v", queuedChoir)
+	}
+	if queuedChoir[1].midi <= queuedChoir[0].midi {
 		t.Fatalf("expected higher bird (y=195) to sing higher pitch than lower bird (y=360), got low=%d hi=%d",
-			g.l8.flourish[0].midi, g.l8.flourish[1].midi)
+			queuedChoir[0].midi, queuedChoir[1].midi)
 	}
 
-	// Reset and verify full 4-bird flock: exactly 4 immediate InstChoir hits at playhead, ZERO delayed/replayed vocal notes.
+	// Reset and verify full 4-bird flock: exactly 4 queued InstChoir notes at beat X, ZERO s.flourish Choir notes.
 	g2 := newGame()
 	g2.level = 8
 	g2.l8 = newLevel8State(false)
@@ -110,17 +120,19 @@ func TestLevel8SongbirdFlockAndCounterMelody(t *testing.T) {
 		t.Fatalf("expected 3/5 Nature (12) and 2/5 Objects (8) across 10 flocks, got nature=%d objects=%d",
 			len(gSplit.run.nature), len(gSplit.run.objects))
 	}
-	choirFl := 0
 	for _, fn := range g2.l8.flourish {
 		if fn.inst == chamber.InstChoir {
-			if fn.delay != 0 {
-				t.Fatalf("unexpected delayed InstChoir note after playhead hit: %+v", fn)
-			}
-			choirFl++
+			t.Fatalf("unexpected InstChoir note in flourish queue: %+v", fn)
 		}
 	}
-	if choirFl != 4 {
-		t.Fatalf("expected exactly 4 immediate InstChoir notes for 4 hits, got %d", choirFl)
+	choirQueued := 0
+	for _, nt := range g2.l8.songNotes {
+		if nt.inst == chamber.InstChoir && nt.isChoirMel && !nt.played {
+			choirQueued++
+		}
+	}
+	if choirQueued != 4 {
+		t.Fatalf("expected exactly 4 queued InstChoir notes for 4 hits, got %d", choirQueued)
 	}
 	g2.l8.songNotes = nil
 	g2.l8.spawnMovementBar()
@@ -488,20 +500,24 @@ func TestLevel8LivingScoreNextMeasureRearrangeAndWarp(t *testing.T) {
 		t.Fatalf("expected Key Shift +5 to move targetY upward (smaller), before=%.1f after=%.1f", origY, g.l8.songNotes[sampleIdx].targetY)
 	}
 
-	// Catching a Songbird blooms a visual-only already-played note at l8PlayheadX and schedules ZERO future Choir notes.
+	// Catching a Songbird queues an unplayed isChoirMel note at b.x, and rearrangeFromNextMeasure preserves it.
 	g.l8.spawnSongbirdFlock()
+	bx := g.l8.birds[0].x
 	g.catchSongbird(&g.l8.birds[0])
-	foundPlayerMel := false
+	foundQueued := false
 	for _, nt := range g.l8.songNotes {
-		if nt.visual && nt.isPlayerMel && nt.played && nt.x == l8PlayheadX {
-			foundPlayerMel = true
-		}
-		if nt.inst == chamber.InstChoir && !nt.played {
-			t.Fatalf("expected zero unplayed future InstChoir notes after catch, got %+v", nt)
+		if nt.visual && nt.isPlayerMel && nt.isChoirMel && !nt.played && nt.x == bx {
+			foundQueued = true
 		}
 	}
-	if !foundPlayerMel {
-		t.Fatalf("expected caught Songbird to bloom a visual already-played isPlayerMel note at playhead")
+	if !foundQueued {
+		t.Fatalf("expected caught Songbird to queue an unplayed isChoirMel note at x=%.1f", bx)
+	}
+	g.l8.rearrangeFromNextMeasure(false, "")
+	for _, nt := range g.l8.songNotes {
+		if nt.isChoirMel && !nt.played && nt.x == bx && nt.dying {
+			t.Fatalf("expected rearrangeFromNextMeasure to preserve queued caught Choir note, got dying=%v", nt.dying)
+		}
 	}
 }
 
@@ -517,7 +533,7 @@ func TestLevel8ChoralDominanceSoloRelicsAndAllFourTrophyCategories(t *testing.T)
 		}
 	}
 
-	// Nature creature catch -> NATURE category + single immediate Choir hit (never replayed afterward).
+	// Nature creature catch -> NATURE category + queued Choir note played & surging when playhead crosses.
 	g.l8.birds = nil
 	g.l8.spawnSongbirdFlock()
 	if len(g.l8.birds) >= 2 && g.l8.birds[1].x-g.l8.birds[0].x > 90 {
@@ -526,22 +542,27 @@ func TestLevel8ChoralDominanceSoloRelicsAndAllFourTrophyCategories(t *testing.T)
 	g.l8.birds[0].x = l8PlayheadX
 	g.l8.birds[0].isObject = false
 	g.catchSongbird(&g.l8.birds[0])
-	if g.l8.choirSurgeTicks <= 0 || g.l8.choirSurgeTicks > 90 || len(g.run.nature) != 1 || !g.run.nature[0].fromL8 {
-		t.Fatalf("expected short choirSurge (<=90) and fromL8 nature trophy, surge=%d nature=%+v", g.l8.choirSurgeTicks, g.run.nature)
+	if len(g.run.nature) != 1 || !g.run.nature[0].fromL8 {
+		t.Fatalf("expected fromL8 nature trophy, nature=%+v", g.run.nature)
 	}
-	foundImmediate := false
-	for _, fn := range g.l8.flourish {
-		if fn.inst == chamber.InstChoir && fn.delay == 0 {
-			foundImmediate = true
-		}
+	if g.l8.choirSurgeTicks != 0 {
+		t.Fatalf("expected choirSurgeTicks to activate at playhead rather than catch, got %d", g.l8.choirSurgeTicks)
 	}
-	if !foundImmediate {
-		t.Fatalf("expected immediate InstChoir flourish (delay=0) on melody creature hit")
+	if len(g.l8.flourish) != 0 {
+		t.Fatalf("expected zero s.flourish Choir notes from catchSongbird, got %+v", g.l8.flourish)
 	}
+	foundQueuedChoir := false
 	for _, nt := range g.l8.songNotes {
-		if nt.inst == chamber.InstChoir && !nt.played {
-			t.Fatalf("expected zero unplayed future InstChoir notes in songNotes, got %+v", nt)
+		if nt.inst == chamber.InstChoir && !nt.played && nt.x == l8PlayheadX {
+			foundQueuedChoir = true
 		}
+	}
+	if !foundQueuedChoir {
+		t.Fatalf("expected queued unplayed InstChoir note at playhead X")
+	}
+	g.updateL8BarlinesAndNotes(g.l8)
+	if g.l8.choirSurgeTicks <= 0 || g.l8.choirSurgeTicks > 90 {
+		t.Fatalf("expected short choirSurge (<=90) once queued Choir note crosses playhead, got %d", g.l8.choirSurgeTicks)
 	}
 
 	// Solo relic catch -> OBJECTS category + dynamic Solo Cut spotlight switch.
@@ -1300,14 +1321,24 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 			origBirdMidi, origBirdMidi+5, g.l8.birds[0].midi)
 	}
 
-	// 3. Early hitbox contact ahead of playhead snaps vocal trigger delay cleanly into (0, 14].
+	// 3. Catching a Chorus bird ahead of playhead queues an unplayed note at exact beat X (NOT in flourish).
 	g2 := newGame()
 	g2.level = 8
 	g2.l8 = newLevel8State(false)
-	early := &l8Songbird{x: l8PlayheadX + 35, y: 260, flockID: 55, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}
+	earlyX := l8PlayheadX + 120
+	early := &l8Songbird{x: earlyX, y: 260, flockID: 55, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}
 	g2.catchSongbird(early)
-	if len(g2.l8.flourish) != 1 || g2.l8.flourish[0].delay <= 0 || g2.l8.flourish[0].delay > 14 {
-		t.Fatalf("expected beat-snapped delay in (0, 14] for early bird contact, got %+v", g2.l8.flourish)
+	if len(g2.l8.flourish) != 0 {
+		t.Fatalf("expected zero immediate s.flourish entries for queued bird contact, got %+v", g2.l8.flourish)
+	}
+	foundEarly := false
+	for _, nt := range g2.l8.songNotes {
+		if nt.inst == chamber.InstChoir && nt.isChoirMel && !nt.played && nt.x == earlyX {
+			foundEarly = true
+		}
+	}
+	if !foundEarly {
+		t.Fatalf("expected caught bird ahead of playhead to queue unplayed InstChoir note at x=%.1f", earlyX)
 	}
 }
 
@@ -2301,16 +2332,21 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 		t.Fatalf("expected continued gentle descent toward ground (heldY=%.2f), got %.2f", heldY, s.donkeyY)
 	}
 
-	// Chorus prop well ahead of playhead (l8PlayheadX + 35) must NOT be caught prematurely.
-	s.birds = []l8Songbird{{x: l8PlayheadX + 35, y: l8DonkeyBaseY + s.donkeyY, flockID: 77, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}}
+	// Chorus prop well ahead of Donkey's mid-screen catch line (s.donkeyX() + 60) must NOT be caught prematurely.
+	if s.donkeyX() != l8MobileDonkeyX {
+		t.Fatalf("expected mobile donkeyX=%.1f, got %.1f", l8MobileDonkeyX, s.donkeyX())
+	}
+	s.birds = []l8Songbird{{x: s.donkeyX() + 60, y: l8DonkeyBaseY + s.donkeyY, flockID: 77, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}}
 	g.updateL8Actors(s, l8DonkeyBaseY+s.donkeyY)
 	if len(s.birds) == 0 || s.birds[0].caught {
-		t.Fatalf("expected Chorus prop at l8PlayheadX+35 to wait until playhead, got %+v", s.birds)
+		t.Fatalf("expected Chorus prop at donkeyX+60 to wait until Donkey hitbox, got %+v", s.birds)
 	}
 
 	// Full Movement I measure scroll on BOTH desktop and mobile:
-	// InstChoir must fire on the EXACT same tick (0-tick skew) as the matching melody songNote,
-	// with live catch-to-sound delay <= 2 ticks (<= 33ms).
+	// - Desktop catches at playhead (200): InstChoir fires on exact same tick (orchTick==choirTick, delay <= 2 ticks).
+	// - Mobile catches at mid-screen (520): fireworks/popups fire immediately on catch, InstChoir waits until
+	//   l8PlayheadX (200) and fires on exact same tick as orchestra note (orchTick==choirTick), and consecutive
+	//   queued Choir notes receive legato extended durTicks (> gapTicks).
 	for _, mobile := range []bool{false, true} {
 		gm := newGame()
 		gm.mobileMode = mobile
@@ -2323,7 +2359,11 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 		sm.barLines = nil
 		sm.birds = nil
 		sm.flourish = nil
-		sm.nextBarX = l8PlayheadX + 120
+		if mobile {
+			sm.nextBarX = l8MobileDonkeyX + 120
+		} else {
+			sm.nextBarX = l8PlayheadX + 120
+		}
 		sm.birdRunBars = 1
 		sm.birdRestBars = 0
 		sm.nextGoatTick = 99999
@@ -2335,15 +2375,18 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 		sm.nextEncoreTick = 99999
 		sm.nextSkyTick = 99999
 		sm.spawnMovementBar()
-		if len(sm.birds) == 0 {
-			t.Fatalf("mobile=%v: expected spawned measure chorus birds", mobile)
+		if len(sm.birds) < 2 {
+			t.Fatalf("mobile=%v: expected spawned measure chorus birds (>=2), got %d", mobile, len(sm.birds))
 		}
 		targetBird := sm.birds[0]
 		targetX := targetBird.x
+		secondX := sm.birds[1].x
+		stepPx := math.Max(1.0, -sm.scrollVX*stepSec)
+		wantGapTicks := int(math.Round((secondX - targetX) / stepPx))
 		orchTick := -1
 		choirTick := -1
+		choirDur := 0
 		catchTick := -1
-		// Find matching orchestra note at the exact same beat X.
 		var matchIdx = -1
 		for i := range sm.songNotes {
 			if math.Abs(sm.songNotes[i].x-targetX) < 0.01 {
@@ -2355,16 +2398,22 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 			t.Fatalf("mobile=%v: expected matching orchestra songNote at x=%.2f", mobile, targetX)
 		}
 		matchPtrMidi := sm.songNotes[matchIdx].midi
-		for step := 0; step < 120; step++ {
-			if len(sm.birds) > 0 && !sm.birds[0].caught {
-				sm.donkeyY = sm.birds[0].y - l8DonkeyBaseY
-				sm.touchTargetY = sm.donkeyY
-				sm.touchGuiding = mobile
+		for step := 0; step < 260; step++ {
+			for bi := range sm.birds {
+				if !sm.birds[bi].caught {
+					sm.donkeyY = sm.birds[bi].y - l8DonkeyBaseY
+					sm.touchTargetY = sm.donkeyY
+					sm.touchGuiding = mobile
+					break
+				}
 			}
 			prevEvLen := len(gm.l8Composition.Events)
-			prevCaught := targetBird.caught
-			if len(sm.birds) > 0 && sm.birds[0].flockID == targetBird.flockID && sm.birds[0].stepIdx == 0 {
-				prevCaught = sm.birds[0].caught
+			prevCaught := false
+			for i := range sm.birds {
+				if sm.birds[i].flockID == targetBird.flockID && sm.birds[i].stepIdx == 0 {
+					prevCaught = sm.birds[i].caught
+					break
+				}
 			}
 			gm.updateLevel8()
 			nowCaught := prevCaught
@@ -2382,6 +2431,7 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 			for _, ev := range gm.l8Composition.Events[prevEvLen:] {
 				if ev.Inst == chamber.InstChoir && choirTick < 0 {
 					choirTick = ev.Tick
+					choirDur = ev.DurTicks
 				}
 				if ev.Inst != chamber.InstChoir && ev.Midi == matchPtrMidi && orchTick < 0 {
 					orchTick = ev.Tick
@@ -2397,8 +2447,15 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 		if orchTick != choirTick {
 			t.Fatalf("mobile=%v: expected exact 0-tick beat lock (orch=%d choir=%d)", mobile, orchTick, choirTick)
 		}
-		if catchTick < 0 || choirTick-catchTick > 2 {
-			t.Fatalf("mobile=%v: expected live catch-to-sound delay <=2 ticks, got catch=%d choir=%d", mobile, catchTick, choirTick)
+		if mobile {
+			if choirTick-catchTick < 60 {
+				t.Fatalf("mobile=true: expected mid-screen catch well ahead of playhead (>=60 ticks), got catch=%d choir=%d", catchTick, choirTick)
+			}
+			if choirDur <= wantGapTicks {
+				t.Fatalf("mobile=true: expected legato overlapping Choir durTicks > gapTicks (%d), got %d", wantGapTicks, choirDur)
+			}
+		} else if catchTick < 0 || choirTick-catchTick > 2 {
+			t.Fatalf("mobile=false: expected live catch-to-sound delay <=2 ticks, got catch=%d choir=%d", catchTick, choirTick)
 		}
 	}
 }

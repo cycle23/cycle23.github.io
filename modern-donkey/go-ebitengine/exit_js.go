@@ -2,7 +2,11 @@
 
 package main
 
-import "syscall/js"
+import (
+	"syscall/js"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
 
 func exitGame() error {
 	doc := js.Global().Get("document")
@@ -18,7 +22,11 @@ func exitGame() error {
 	}
 	loc := js.Global().Get("location")
 	if !loc.IsUndefined() {
-		loc.Call("reload")
+		target := "../"
+		if loc.Get("protocol").String() == "file:" {
+			target = "../index.html"
+		}
+		loc.Call("assign", target)
 	}
-	return nil
+	return ebiten.Termination
 }
