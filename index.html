@@ -1,30 +1,409 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta charset="utf-8">
-    <title>Cycle23</title>
-    <link rel="stylesheet" type="text/css" href="basic.css">
-  </head>
-  <body>
-    <div class="outerouter">
-    <div class="outer">
-    <div class="block-level">
-        <a class="link-nodeco" href="https://github.com/cycle23"><div class="button-link">Cycle23 on github</div></a>
-    <br>
-    <a class="link-nodeco" href="https://github.com/cycle23/cycle23.github.io/wiki"><div class="button-link">Wiki</div></a>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>c y c l e  2 3</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #000000;
+      color: #c0c0c0;
+      font-family: "Courier New", Consolas, "Lucida Console", Menlo, monospace;
+      font-size: 14px;
+      line-height: 1.38;
+      font-variant-ligatures: none;
+      letter-spacing: 0;
+      -webkit-font-smoothing: none;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .c-k  { color: #555555; }
+    .c-g  { color: #c0c0c0; }
+    .c-w  { color: #ffffff; font-weight: bold; }
+    .c-c  { color: #55ffff; }
+    .c-cd { color: #00aaaa; }
+    .c-y  { color: #ffff55; }
+    .c-gr { color: #55ff55; }
+    .c-m  { color: #ff55ff; }
+    .c-r  { color: #ff5555; }
+
+    .shell {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 12px 14px 28px;
+    }
+    .bar-blue {
+      background: #0000aa;
+      color: #ffff55;
+      font-weight: bold;
+      padding: 3px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 16px;
+    }
+    .bar-cyan {
+      background: #00aaaa;
+      color: #000000;
+      font-weight: bold;
+      padding: 3px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 16px;
+    }
+    .banner-wrap {
+      overflow-x: auto;
+      margin: 12px 0 8px;
+    }
+    .banner {
+      margin: 0;
+      white-space: pre;
+      line-height: 1.12;
+      font-size: 14px;
+      font-family: inherit;
+      font-variant-ligatures: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 18px 24px;
+      align-items: start;
+      margin-top: 10px;
+    }
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .ansi-col {
+        justify-self: start;
+        overflow-x: auto;
+        max-width: 100%;
+      }
+    }
+
+    .intro {
+      color: #c0c0c0;
+      margin: 0 0 12px;
+      padding-left: 2px;
+    }
+    .doors {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border: 1px solid #555555;
+      background: #000000;
+    }
+    .door-head {
+      padding: 4px 10px;
+      border-bottom: 1px solid #555555;
+      color: #55ffff;
+      font-weight: bold;
+      display: flex;
+      justify-content: space-between;
+    }
+    .door {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 7px 10px;
+      border-bottom: 1px dotted #333333;
+      color: #c0c0c0;
+      cursor: pointer;
+    }
+    .doors li:last-child .door { border-bottom: 0; }
+    .door .key {
+      color: #55ffff;
+      font-weight: bold;
+      flex: 0 0 auto;
+    }
+    .door .title {
+      color: #ffffff;
+      font-weight: bold;
+    }
+    .door .desc {
+      color: #aaaaaa;
+      display: block;
+      font-size: 13px;
+    }
+    .door:hover,
+    .door:focus-visible,
+    .door.is-active {
+      background: #0000aa;
+      color: #ffff55;
+      outline: none;
+    }
+    .door:hover .key,
+    .door:focus-visible .key,
+    .door.is-active .key {
+      color: #ffffff;
+    }
+    .door:hover .title,
+    .door:focus-visible .title,
+    .door.is-active .title {
+      color: #ffff55;
+    }
+    .door:hover .desc,
+    .door:focus-visible .desc,
+    .door.is-active .desc {
+      color: #e0e0e0;
+    }
+
+    .notes-box {
+      margin-top: 14px;
+      border: 1px solid #555555;
+      padding: 8px 10px;
+      color: #aaaaaa;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .notes-box strong { color: #ffff55; }
+
+    .prompt {
+      margin-top: 12px;
+      color: #55ff55;
+      font-weight: bold;
+      word-break: break-word;
+    }
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .cursor {
+      display: inline-block;
+      width: 0.6em;
+      height: 1.05em;
+      vertical-align: text-bottom;
+      background: #55ff55;
+      animation: blink 1s steps(1) infinite;
+    }
+
+    .ansi-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ansi-panel {
+      margin: 0;
+      white-space: pre;
+      line-height: 1.16;
+      font-size: 13px;
+      font-family: inherit;
+      font-variant-ligatures: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="bar-blue">
+      <span>c y c l e  2 3  BBS  //  NODE 01  //  14400 BAUD (V.32BIS)</span>
+      <span>SYSOP: cycle23</span>
     </div>
-    <div class="block-level">
-    <a class="link-nodeco" href="play/index.html"><div class="button-link">Donkey Get Goat Got</div></a><br>Modernized Go + Ebitengine WebAssembly edition.
+
+    <div class="banner-wrap">
+<pre class="banner" aria-label="cycle 23"><span class="c-cd">╔══════════════════════════════════════════════════════════════╗</span>
+<span class="c-cd">║</span>                                                              <span class="c-cd">║</span>
+<span class="c-cd">║</span>    <span class="c-c">                     █              </span><span class="c-y">▄▀▀▀▄   ▄▀▀▀▄</span>         <span class="c-cd">║</span>
+<span class="c-cd">║</span>    <span class="c-c"> ▄▄▄▄   █   █   ▄▄▄▄ █   ▄▀▀▀▄      </span><span class="c-y">  ▄▄▀    ▄▄▄▀</span>         <span class="c-cd">║</span>
+<span class="c-cd">║</span>    <span class="c-c">█        ▀▀▀█  █     █   █▀▀▀       </span><span class="c-y">▄▀      ▄   █</span>         <span class="c-cd">║</span>
+<span class="c-cd">║</span>    <span class="c-c"> ▀▀▀▀   ▀▀▀▀    ▀▀▀▀ ▀    ▀▀▀▀      </span><span class="c-y">▀▀▀▀▀    ▀▀▀ </span>         <span class="c-cd">║</span>
+<span class="c-cd">║</span>                                                              <span class="c-cd">║</span>
+<span class="c-cd">║</span>    <span class="c-w">c y c l e   2 3</span>  <span class="c-k">//</span>  <span class="c-g">g i t h u b . i o</span>  <span class="c-k">//</span>  <span class="c-gr">est. 1994</span>     <span class="c-cd">║</span>
+<span class="c-cd">╚══════════════════════════════════════════════════════════════╝</span></pre>
     </div>
-    <div class="block-level">
-    <a class="link-nodeco" href="reactive-donkey/index.html"><div class="button-link">Reactive Donkey</div></a><br>(skinned on top of original work by <a href="https://github.com/bodil/purescript-is-magic">Bodil Stokke</a>)
+
+    <div class="grid">
+      <main>
+        <p class="intro">
+          Connected. No tracking. No cookies. No newsletter. Select a door:
+        </p>
+
+        <ul class="doors" id="door-list">
+          <li class="door-head">
+            <span>DOOR</span>
+            <span>ONLINE</span>
+          </li>
+          <li>
+            <a class="door is-active" href="play/index.html" data-key="1" data-status="play/index.html :: Go + Ebitengine WASM (8 levels)">
+              <span class="key">[1]</span>
+              <span>
+                <span class="title">DONKEY GET GOAT GOT</span>
+                <span class="desc">Go + Ebitengine WebAssembly edition (8 levels)</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="reactive-donkey/index.html" data-key="2" data-status="reactive-donkey/index.html :: 2015 Rx skin (Bodil Stokke)">
+              <span class="key">[2]</span>
+              <span>
+                <span class="title">REACTIVE DONKEY</span>
+                <span class="desc">Skinned over original work by Bodil Stokke</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="refactor-donkey/index.html" data-key="3" data-status="refactor-donkey/index.html :: scoring experiments">
+              <span class="key">[3]</span>
+              <span>
+                <span class="title">REFACTOR DONKEY</span>
+                <span class="desc">Modified scoring branch based on Reactive Donkey</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="https://github.com/cycle23" data-key="4" data-status="https://github.com/cycle23 :: source repositories">
+              <span class="key">[4]</span>
+              <span>
+                <span class="title">GITHUB REPOS</span>
+                <span class="desc">github.com/cycle23</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="https://github.com/cycle23/cycle23.github.io/wiki" data-key="5" data-status="https://github.com/cycle23/cycle23.github.io/wiki :: notes">
+              <span class="key">[5]</span>
+              <span>
+                <span class="title">WIKI</span>
+                <span class="desc">github.com/cycle23/cycle23.github.io/wiki</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="medias/index.html" data-key="6" data-status="medias/index.html :: Coca Lola / sketches / Texarcana Kosmautomaton / IG">
+              <span class="key">[6]</span>
+              <span>
+                <span class="title">MEDIAS</span>
+                <span class="desc">Coca Lola / sketches / Texarcana Kosmautomaton / IG</span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="door" href="https://unobservable.actor/" data-key="0" data-status="https://unobservable.actor/ :: words / gate">
+              <span class="key">[0]</span>
+              <span>
+                <span class="title">LOGOFF</span>
+                <span class="desc">Return to unobservable.actor</span>
+              </span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="notes-box">
+          <strong>SYSOP NOTE:</strong> Keys <strong>1-6, 0</strong> jump straight to a door. Arrow keys + <strong>Enter</strong> also work. All links are plain HTML if scripts are disabled.
+        </div>
+
+        <div class="bar-cyan" style="margin-top:14px;">
+          <span>[1-6,0] SELECT DOOR</span>
+          <span>TIME LEFT: 59 MIN</span>
+        </div>
+
+        <div class="prompt">
+          COMMAND (<span id="cmd-status">play/index.html :: Go + Ebitengine WASM (8 levels)</span>)&gt; <span class="cursor"></span>
+        </div>
+      </main>
+
+      <aside class="ansi-col" aria-label="ANSI science panels">
+<pre class="ansi-panel"><span class="c-cd">┌─[</span> <span class="c-w">dna // double helix</span> <span class="c-cd">]──────────┐</span>
+<span class="c-cd">│</span> <span class="c-k">5'-&gt;3'</span>                <span class="c-k">3'&lt;-5'</span>     <span class="c-cd">│</span>
+<span class="c-cd">│</span>     <span class="c-c">\</span>   <span class="c-y">A</span><span class="c-g">========</span><span class="c-gr">T</span>   <span class="c-m">/</span>           <span class="c-cd">│</span>
+<span class="c-cd">│</span>      <span class="c-c">\</span>    <span class="c-c">G</span><span class="c-g">====</span><span class="c-r">C</span>    <span class="c-m">/</span>            <span class="c-cd">│</span>
+<span class="c-cd">│</span>       <span class="c-w">&gt;</span><span class="c-g">--</span><span class="c-r">C</span><span class="c-g">======</span><span class="c-c">G</span><span class="c-g">--</span><span class="c-w">&lt;</span>             <span class="c-cd">│</span>
+<span class="c-cd">│</span>      <span class="c-m">/</span>    <span class="c-gr">T</span><span class="c-g">====</span><span class="c-y">A</span>    <span class="c-c">\</span>            <span class="c-cd">│</span>
+<span class="c-cd">│</span>     <span class="c-m">/</span>   <span class="c-c">G</span><span class="c-g">========</span><span class="c-r">C</span>   <span class="c-c">\</span>           <span class="c-cd">│</span>
+<span class="c-cd">│</span>    <span class="c-m">|</span>   <span class="c-y">A</span><span class="c-g">==========</span><span class="c-gr">T</span>   <span class="c-c">|</span>          <span class="c-cd">│</span>
+<span class="c-cd">│</span>     <span class="c-m">\</span>   <span class="c-r">C</span><span class="c-g">========</span><span class="c-c">G</span>   <span class="c-c">/</span>           <span class="c-cd">│</span>
+<span class="c-cd">│</span>      <span class="c-m">\</span>    <span class="c-gr">T</span><span class="c-g">====</span><span class="c-y">A</span>    <span class="c-c">/</span>            <span class="c-cd">│</span>
+<span class="c-cd">│</span>       <span class="c-w">&gt;</span><span class="c-g">--</span><span class="c-c">G</span><span class="c-g">======</span><span class="c-r">C</span><span class="c-g">--</span><span class="c-w">&lt;</span>             <span class="c-cd">│</span>
+<span class="c-cd">│</span>      <span class="c-c">/</span>    <span class="c-y">A</span><span class="c-g">====</span><span class="c-gr">T</span>    <span class="c-m">\</span>            <span class="c-cd">│</span>
+<span class="c-cd">│</span>     <span class="c-c">/</span>   <span class="c-gr">T</span><span class="c-g">========</span><span class="c-y">A</span>   <span class="c-m">\</span>           <span class="c-cd">│</span>
+<span class="c-cd">│</span> <span class="c-k">h-bonds: A=T (2)  G===C (3)</span>      <span class="c-cd">│</span>
+<span class="c-cd">└──────────────────────────────────┘</span></pre>
+
+<pre class="ansi-panel"><span class="c-cd">┌─[</span> <span class="c-w">qubit circuit // bell |Phi+&gt;</span> <span class="c-cd">]─┐</span>
+<span class="c-cd">│</span>  <span class="c-c">q0</span> <span class="c-g">|0&gt;</span> ──<span class="c-c">┌───┐</span>───────────<span class="c-gr">┌───┐</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>           <span class="c-c">│ H │</span>──<span class="c-y">*</span>────────<span class="c-gr">│ M │</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>           <span class="c-c">└───┘</span>  <span class="c-y">│</span>        <span class="c-gr">└───┘</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>  <span class="c-m">q1</span> <span class="c-g">|0&gt;</span> ────────<span class="c-y">(+)</span>───────<span class="c-gr">┌───┐</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>                           <span class="c-gr">│ M │</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>                           <span class="c-gr">└───┘</span>  <span class="c-cd">│</span>
+<span class="c-cd">│</span>  <span class="c-w">(|00&gt; + |11&gt;) / sqrt(2)</span>         <span class="c-cd">│</span>
+<span class="c-cd">│</span>  <span class="c-k">P(00)=0.50   P(11)=0.50</span>         <span class="c-cd">│</span>
+<span class="c-cd">└──────────────────────────────────┘</span></pre>
+
+<pre class="ansi-panel"><span class="c-cd">┌─[</span> <span class="c-w">neural net // 3-4-2 mlp</span> <span class="c-cd">]──────┐</span>
+<span class="c-cd">│</span>   <span class="c-c">in</span>         <span class="c-m">hidden</span>        <span class="c-gr">out</span>   <span class="c-cd">│</span>
+<span class="c-cd">│</span>               <span class="c-m">(o)</span>                <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">(o)</span><span class="c-k">-------/</span>  <span class="c-k">|</span>  <span class="c-k">\</span>              <span class="c-cd">│</span>
+<span class="c-cd">│</span>       <span class="c-k">\  /---</span> <span class="c-m">(O)</span> <span class="c-k">----</span><span class="c-gr">(o)</span>        <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">(o)</span><span class="c-k">---&gt;&lt;</span>            <span class="c-k">/</span>          <span class="c-cd">│</span>
+<span class="c-cd">│</span>       <span class="c-k">/  \---</span> <span class="c-m">(O)</span> <span class="c-k">---&lt;</span>           <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">(o)</span><span class="c-k">-------\</span>  <span class="c-k">|</span>  <span class="c-k">/</span>    <span class="c-gr">(o)</span>       <span class="c-cd">│</span>
+<span class="c-cd">│</span>               <span class="c-m">(o)</span>                <span class="c-cd">│</span>
+<span class="c-cd">│</span>  <span class="c-k">y = sig( W2 * sig(W1*x + b) )</span>   <span class="c-cd">│</span>
+<span class="c-cd">└──────────────────────────────────┘</span></pre>
+
+<pre class="ansi-panel"><span class="c-cd">┌─[</span> <span class="c-w">chaos // lorenz attractor</span> <span class="c-cd">]────┐</span>
+<span class="c-cd">│</span>      <span class="c-c">.::░░::.</span>    <span class="c-m">.::░░::.</span>        <span class="c-cd">│</span>
+<span class="c-cd">│</span>    <span class="c-c">.:░▒▒▓▓▒░:.</span>  <span class="c-m">.:░▒▒▓▓▒░:.</span>      <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">:░▒▓</span><span class="c-w">████</span><span class="c-c">▓▒░:</span><span class="c-y">::</span><span class="c-m">:░▒▓</span><span class="c-w">████</span><span class="c-m">▓▒░:</span>     <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">:░▒▓█</span><span class="c-y">··</span><span class="c-c">█▓▒░:</span>  <span class="c-m">:░▒▓█</span><span class="c-y">··</span><span class="c-m">█▓▒░:</span>     <span class="c-cd">│</span>
+<span class="c-cd">│</span>   <span class="c-c">':░▒▓▓▓▓▒░:'</span>  <span class="c-m">':░▒▓▓▓▓▒░:'</span>     <span class="c-cd">│</span>
+<span class="c-cd">│</span>     <span class="c-c">':░░▒░░:'</span>    <span class="c-m">':░░▒░░:'</span>       <span class="c-cd">│</span>
+<span class="c-cd">│</span>       <span class="c-cd">':::'</span>        <span class="c-m">':::'</span>         <span class="c-cd">│</span>
+<span class="c-cd">│</span>  <span class="c-k">dx/dt=s(y-x)   r=28   b=8/3</span>     <span class="c-cd">│</span>
+<span class="c-cd">└──────────────────────────────────┘</span></pre>
+      </aside>
     </div>
-    <div class="block-level">
-        <a class="link-nodeco" href="refactor-donkey/index.html"><div class="button-link">Refactor Donkey</div></a><br>Based on Reactive Donkey, but modified with scoring and other ideas.
-    </div>
-    </div>
-    </div>
-  </body>
+  </div>
+
+  <script>
+    (function () {
+      var doors = Array.prototype.slice.call(document.querySelectorAll('#door-list .door'));
+      var status = document.getElementById('cmd-status');
+      var active = 0;
+
+      function setActive(i) {
+        if (i < 0) i = doors.length - 1;
+        if (i >= doors.length) i = 0;
+        active = i;
+        for (var j = 0; j < doors.length; j++) {
+          doors[j].classList.toggle('is-active', j === active);
+        }
+        status.textContent = doors[active].getAttribute('data-status') || '';
+      }
+
+      doors.forEach(function (el, idx) {
+        el.addEventListener('mouseenter', function () { setActive(idx); });
+        el.addEventListener('focus', function () { setActive(idx); });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === 'ArrowDown' || e.key === 'j') {
+          e.preventDefault();
+          setActive(active + 1);
+          doors[active].focus();
+        } else if (e.key === 'ArrowUp' || e.key === 'k') {
+          e.preventDefault();
+          setActive(active - 1);
+          doors[active].focus();
+        } else if (e.key === 'Enter' && document.activeElement === document.body) {
+          doors[active].click();
+        } else {
+          for (var i = 0; i < doors.length; i++) {
+            if (doors[i].getAttribute('data-key') === e.key) {
+              setActive(i);
+              window.location.href = doors[i].href;
+              return;
+            }
+          }
+        }
+      });
+    })();
+  </script>
+</body>
 </html>
