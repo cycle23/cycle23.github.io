@@ -11,14 +11,28 @@
       padding: 0;
       background: #000000;
       color: #c0c0c0;
-      font-family: "Courier New", Consolas, "Lucida Console", Menlo, monospace;
+      font-family: Consolas, Menlo, "SF Mono", "DejaVu Sans Mono", "Liberation Mono", "Cascadia Mono", "Courier New", monospace;
       font-size: 14px;
       line-height: 1.38;
       font-variant-ligatures: none;
       letter-spacing: 0;
       -webkit-font-smoothing: none;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+    body {
+      overflow-x: hidden;
     }
     a { color: inherit; text-decoration: none; }
+    .g {
+      display: inline-block;
+      width: 1ch;
+      line-height: 1;
+      vertical-align: bottom;
+      font-style: normal;
+      text-align: center;
+      overflow: visible;
+    }
 
     .c-k  { color: #555555; }
     .c-g  { color: #c0c0c0; }
@@ -57,13 +71,16 @@
     }
     .banner-wrap {
       overflow-x: auto;
+      overflow-y: hidden;
       margin: 12px 0 8px;
+      max-width: 100%;
     }
     .banner {
       margin: 0;
+      padding: 0 0 2px;
       white-space: pre;
-      line-height: 1.12;
-      font-size: 14px;
+      line-height: 1.14;
+      font-size: clamp(7.2px, 2.4vw, 14px);
       font-family: inherit;
       font-variant-ligatures: none;
     }
@@ -75,12 +92,21 @@
       align-items: start;
       margin-top: 10px;
     }
+    .grid > main,
+    .ansi-col {
+      min-width: 0;
+    }
     @media (max-width: 720px) {
+      .shell {
+        padding: 10px 10px 24px;
+      }
       .grid {
         grid-template-columns: minmax(0, 1fr);
       }
       .ansi-col {
-        justify-self: start;
+        justify-self: stretch;
+        align-items: center;
+        width: 100%;
         overflow-x: auto;
         max-width: 100%;
       }
@@ -90,6 +116,7 @@
       color: #c0c0c0;
       margin: 0 0 12px;
       padding-left: 2px;
+      overflow-wrap: anywhere;
     }
     .doors {
       list-style: none;
@@ -116,6 +143,10 @@
       cursor: pointer;
     }
     .doors li:last-child .door { border-bottom: 0; }
+    .door > span:last-child {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
     .door .key {
       color: #55ffff;
       font-weight: bold;
@@ -129,6 +160,7 @@
       color: #aaaaaa;
       display: block;
       font-size: 13px;
+      overflow-wrap: anywhere;
     }
     .door:hover,
     .door:focus-visible,
@@ -160,6 +192,7 @@
       color: #aaaaaa;
       font-size: 13px;
       line-height: 1.45;
+      overflow-wrap: anywhere;
     }
     .notes-box strong { color: #ffff55; }
 
@@ -167,7 +200,7 @@
       margin-top: 12px;
       color: #55ff55;
       font-weight: bold;
-      word-break: break-word;
+      overflow-wrap: anywhere;
     }
     @keyframes blink {
       0%, 49% { opacity: 1; }
@@ -190,8 +223,8 @@
     .ansi-panel {
       margin: 0;
       white-space: pre;
-      line-height: 1.16;
-      font-size: 13px;
+      line-height: 1.12;
+      font-size: clamp(10.5px, 3.6vw, 13px);
       font-family: inherit;
       font-variant-ligatures: none;
     }
@@ -362,6 +395,38 @@
 
   <script>
     (function () {
+      // Lock CP437 box/block/shade glyphs (U+2500..U+259F) to exact 1ch cells so
+      // fallback fonts on mobile or Windows never bulge borders or warp ASCII art.
+      var blockRe = /([\u2500-\u259F])/;
+      document.querySelectorAll('.banner, .ansi-panel').forEach(function (pre) {
+        var walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+        var nodes = [];
+        var cur;
+        while ((cur = walker.nextNode())) {
+          if (blockRe.test(cur.nodeValue)) nodes.push(cur);
+        }
+        nodes.forEach(function (tn) {
+          var frag = document.createDocumentFragment();
+          var text = tn.nodeValue;
+          var buf = '';
+          for (var k = 0; k < text.length; k++) {
+            var ch = text.charAt(k);
+            var code = text.charCodeAt(k);
+            if (code >= 0x2500 && code <= 0x259F) {
+              if (buf) { frag.appendChild(document.createTextNode(buf)); buf = ''; }
+              var cell = document.createElement('i');
+              cell.className = 'g';
+              cell.textContent = ch;
+              frag.appendChild(cell);
+            } else {
+              buf += ch;
+            }
+          }
+          if (buf) frag.appendChild(document.createTextNode(buf));
+          tn.parentNode.replaceChild(frag, tn);
+        });
+      });
+
       var doors = Array.prototype.slice.call(document.querySelectorAll('#door-list .door'));
       var status = document.getElementById('cmd-status');
       var active = 0;
