@@ -426,6 +426,11 @@ func TestPowerUpSFXNonEmpty(t *testing.T) {
 		{"l5_zen_bowl", buildL5ZenBowlSFX()},
 		{"l6_ski_launch", buildL6SkiLaunchSFX()},
 		{"l6_cliff_fall", buildL6CliffFallSFX()},
+		{"l8_fail_trumpet_stab", buildL8FailTrumpetStabSFX()},
+		{"l8_fail_trumpet_cadence", buildL8FailTrumpetCadenceSFX()},
+		{"l8_fail_trumpet_splat", buildL8FailTrumpetSplatSFX()},
+		{"l8_goat_laugh_0", buildL8GoatLaughSFX(0)},
+		{"l8_goat_laugh_1", buildL8GoatLaughSFX(1)},
 	} {
 		if len(tc.pcm) < sampleRate {
 			t.Fatalf("%s unexpectedly short: %d bytes", tc.name, len(tc.pcm))

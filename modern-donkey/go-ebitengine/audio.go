@@ -57,8 +57,13 @@ type gameAudio struct {
 	l8ShieldDeflectSFX  []byte    // warm resonant bell-chord deflection + airy whoosh
 	l4RagSpringSFX      []byte    // bouncy 1920s ragtime piano springboard chord
 	l5ZenBowlSFX        []byte    // resonant Tibetan singing bowl shimmer for meditation freeze
-	l6SkiLaunchSFX      []byte    // snowy ski-whoosh + alpine brass fifth fanfare
-	l6CliffFallSFX      []byte    // comical descending alpine slide-whistle
+	l6SkiLaunchSFX          []byte    // snowy ski-whoosh + alpine brass fifth fanfare
+	l6CliffFallSFX          []byte    // comical descending alpine slide-whistle
+	l8FailTrumpetStabSFX    []byte    // Harmon/plunger-muted brass "wah-waaah" stab
+	l8FailTrumpetCadenceSFX []byte    // classic 4-note descending fail trumpet cadence in D
+	l8FailTrumpetSplatSFX   []byte    // cheeky muted-brass raspberry sputter
+	l8GoatLaughSFX          []byte    // mocking caprine bleat-laughter (opening)
+	l8GoatLaugh2SFX         []byte    // cheeky caprine snicker (mid-collapse)
 	meditationDuck      bool
 	buzzerSFX           []byte // game-ending horn/buzzer right after "1"
 	goatWindupSFX       []byte
@@ -223,8 +228,13 @@ func loadAudio() *gameAudio {
 		l8ShieldDeflectSFX: buildL8ShieldDeflectSFX(),
 		l4RagSpringSFX:     buildL4RagSpringSFX(),
 		l5ZenBowlSFX:       buildL5ZenBowlSFX(),
-		l6SkiLaunchSFX:     buildL6SkiLaunchSFX(),
-		l6CliffFallSFX:     buildL6CliffFallSFX(),
+		l6SkiLaunchSFX:          buildL6SkiLaunchSFX(),
+		l6CliffFallSFX:          buildL6CliffFallSFX(),
+		l8FailTrumpetStabSFX:    buildL8FailTrumpetStabSFX(),
+		l8FailTrumpetCadenceSFX: buildL8FailTrumpetCadenceSFX(),
+		l8FailTrumpetSplatSFX:   buildL8FailTrumpetSplatSFX(),
+		l8GoatLaughSFX:          buildL8GoatLaughSFX(0),
+		l8GoatLaugh2SFX:         buildL8GoatLaughSFX(1),
 		buzzerSFX:          buildBuzzerSFX(),
 		goatWindupSFX:      buildGoatWindupSFX(),
 		goatChargeSFX:      buildGoatChargeSFX(),
@@ -740,6 +750,16 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.l6SkiLaunchSFX, 0.58)
 		case "l6_cliff_fall":
 			a.playOneShot(a.l6CliffFallSFX, 0.52)
+		case "l8_fail_trumpet_stab":
+			a.playOneShot(a.l8FailTrumpetStabSFX, 0.58)
+		case "l8_fail_trumpet_cadence":
+			a.playOneShot(a.l8FailTrumpetCadenceSFX, 0.68)
+		case "l8_fail_trumpet_splat":
+			a.playOneShot(a.l8FailTrumpetSplatSFX, 0.62)
+		case "l8_goat_laugh":
+			a.playOneShot(a.l8GoatLaughSFX, 0.78)
+		case "l8_goat_laugh_2":
+			a.playOneShot(a.l8GoatLaugh2SFX, 0.72)
 		case "classic_bong":
 			a.playOneShot(a.classicBongSFX, 0.52)
 		case "goat_windup":

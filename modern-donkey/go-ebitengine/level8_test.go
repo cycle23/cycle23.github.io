@@ -2625,3 +2625,117 @@ func TestGlobalPauseFreezesStateAndMusic(t *testing.T) {
 		t.Fatalf("expected resume to clear paused/touchGuiding/hasTouchGuideID")
 	}
 }
+
+func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
+	baseBonuses := [4]int{500, 750, 1000, 1500}
+	winDurs := [4]int{300, 360, 432, 510}
+	prevEvents := 0
+
+	for tier := 0; tier <= 3; tier++ {
+		g := newGame()
+		g.level = 8
+		g.l8 = newLevel8State(false)
+		g.l8.finaleTier = tier
+		g.beginWinEnding(false)
+		if g.l8.finishedFullSymphony || g.run.l8FullSymphony {
+			t.Fatalf("tier %d: expected finishedFullSymphony/l8FullSymphony false", tier)
+		}
+		if g.score != baseBonuses[tier] {
+			t.Fatalf("tier %d: expected base score %d without +%d bonus, got %d",
+				tier, baseBonuses[tier], l8FullSymphonyBonus, g.score)
+		}
+		if !strings.Contains(g.l8.banner, "UNFINISHED") {
+			t.Fatalf("tier %d: expected unfinished-movement banner, got %q", tier, g.l8.banner)
+		}
+		sawMissedImpact := false
+		for _, imp := range g.l8.popups {
+			if strings.Contains(imp.text, "MISSED MOV V BONUS") {
+				sawMissedImpact = true
+				break
+			}
+		}
+		if !sawMissedImpact {
+			t.Fatalf("tier %d: expected missed-bonus popup text immediately on beginWinEnding(false), got %+v", tier, g.l8.popups)
+		}
+		for i := 0; i < winDurs[tier]; i++ {
+			if g.phase == phaseFinale {
+				break
+			}
+			g.updateLevel8()
+		}
+		if g.phase != phaseFinale || !g.finaleWon {
+			t.Fatalf("tier %d: expected phaseFinale(won=true), got phase=%v won=%v", tier, g.phase, g.finaleWon)
+		}
+		if !strings.Contains(g.l8.banner, "NO MOV V BONUS") && !strings.Contains(g.l8.banner, "MISSED +1000") {
+			t.Fatalf("tier %d: expected final coda missed-bonus banner, got %q", tier, g.l8.banner)
+		}
+		sawSigh := map[int32]bool{}
+		for _, ev := range g.l8Composition.Events {
+			if ev.Inst == chamber.InstChoir {
+				t.Fatalf("tier %d: expected ZERO InstChoir events on missed Movement V, got %+v", tier, ev)
+			}
+			if ev.Inst == chamber.InstViolin && ev.Midi >= 62 && ev.Midi <= 65 {
+				sawSigh[ev.Midi] = true
+			}
+		}
+		for _, m := range []int32{65, 64, 63, 62} {
+			if !sawSigh[m] {
+				t.Fatalf("tier %d: missing descending chromatic fail sigh MIDI %d in composition", tier, m)
+			}
+		}
+		sawStab, sawCadence, sawSplat, sawOneUp := false, false, false, false
+		for _, ev := range g.events {
+			switch ev {
+			case "l8_fail_trumpet_stab":
+				sawStab = true
+			case "l8_fail_trumpet_cadence":
+				sawCadence = true
+			case "l8_fail_trumpet_splat":
+				sawSplat = true
+			case "one_up":
+				sawOneUp = true
+			}
+		}
+		if !sawStab || !sawCadence || sawOneUp {
+			t.Fatalf("tier %d: expected stab=%v(true) cadence=%v(true) one_up=%v(false), events=%v",
+				tier, sawStab, sawCadence, sawOneUp, g.events)
+		}
+		if tier == 3 && !sawSplat {
+			t.Fatalf("tier 3: expected l8_fail_trumpet_splat on stage 7, events=%v", g.events)
+		}
+		curEvents := len(g.l8Composition.Events)
+		if curEvents <= prevEvents {
+			t.Fatalf("expected tier %d missed-bonus event count (%d) > tier %d (%d)", tier, curEvents, tier-1, prevEvents)
+		}
+		prevEvents = curEvents
+	}
+
+	// Verify Goat Bust collapse ending emits goat laughter on start and mid-collapse.
+	gc := newGame()
+	gc.level = 8
+	gc.l8 = newLevel8State(false)
+	gc.beginCollapseEnding()
+	if !strings.Contains(gc.l8.banner, "GOAT BUSTED") || !strings.Contains(gc.l8.banner, "LAUGHS") {
+		t.Fatalf("expected goat-busted laughter banner, got %q", gc.l8.banner)
+	}
+	sawLaugh1, sawLaugh2 := false, false
+	for i := 0; i < l8ColDurTicks; i++ {
+		if gc.phase == phaseFinale {
+			break
+		}
+		gc.updateLevel8()
+	}
+	for _, ev := range gc.events {
+		if ev == "l8_goat_laugh" {
+			sawLaugh1 = true
+		} else if ev == "l8_goat_laugh_2" {
+			sawLaugh2 = true
+		}
+	}
+	if !sawLaugh1 || !sawLaugh2 {
+		t.Fatalf("expected both l8_goat_laugh (%v) and l8_goat_laugh_2 (%v), events=%v", sawLaugh1, sawLaugh2, gc.events)
+	}
+	if gc.phase != phaseFinale || gc.finaleWon {
+		t.Fatalf("expected phaseFinale(won=false) after collapse, got phase=%v won=%v", gc.phase, gc.finaleWon)
+	}
+}

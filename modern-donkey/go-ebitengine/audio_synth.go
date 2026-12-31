@@ -1304,3 +1304,329 @@ func buildL6CliffFallSFX() []byte {
 	}
 	return buf
 }
+
+// svfBandpass is a lightweight state-variable resonant bandpass filter for brass mute and formant synthesis.
+type svfBandpass struct {
+	low, band float64
+}
+
+func (f *svfBandpass) process(x, freq, q float64) float64 {
+	if freq < 40 {
+		freq = 40
+	} else if freq > float64(sampleRate)*0.22 {
+		freq = float64(sampleRate) * 0.22
+	}
+	if q < 0.7 {
+		q = 0.7
+	}
+	fc := 2.0 * math.Sin(math.Pi*freq/float64(sampleRate))
+	damp := 1.0 / q
+	high := x - f.low - damp*f.band
+	f.band += fc * high
+	f.low += fc * f.band
+	return f.band
+}
+
+func brassHarmonicSample(phase float64) float64 {
+	var sum float64
+	for k := 1; k <= 14; k++ {
+		fk := float64(k)
+		amp := 1.0 / math.Pow(fk, 0.78)
+		sum += amp * math.Sin(phase*fk)
+	}
+	return math.Tanh(sum * 0.85)
+}
+
+func normalizeStereoPCM(dryL, dryR []float64, targetPeak float64) []byte {
+	n := len(dryL)
+	peak := 0.0
+	for i := 0; i < n; i++ {
+		if a := math.Abs(dryL[i]); a > peak {
+			peak = a
+		}
+		if a := math.Abs(dryR[i]); a > peak {
+			peak = a
+		}
+	}
+	scale := 1.0
+	if peak > 1e-6 {
+		scale = targetPeak / peak
+	}
+	buf := make([]byte, n*4)
+	fadeLen := 600
+	if fadeLen > n/4 {
+		fadeLen = n / 4
+	}
+	for i := 0; i < n; i++ {
+		fade := 1.0
+		if fadeLen > 0 && i > n-fadeLen {
+			fade = float64(n-i) / float64(fadeLen)
+		}
+		vl := int16(math.Max(-1, math.Min(1, dryL[i]*scale*fade)) * 32767)
+		vr := int16(math.Max(-1, math.Min(1, dryR[i]*scale*fade)) * 32767)
+		binary.LittleEndian.PutUint16(buf[i*4:], uint16(vl))
+		binary.LittleEndian.PutUint16(buf[i*4+2:], uint16(vr))
+	}
+	return buf
+}
+
+// buildL8FailTrumpetStabSFX synthesizes a 0.82s Harmon/plunger-muted brass "wah-waaah" stab in D.
+func buildL8FailTrumpetStabSFX() []byte {
+	const durSec = 0.82
+	n := int(math.Round(float64(sampleRate) * durSec))
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	var wah1, wah2 svfBandpass
+	var lpBody float64
+	phHi, phLo := 0.0, 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var fHi, fLo, env, wahFreq float64
+		if t < 0.24 {
+			u := t / 0.24
+			fHi = 349.23 // F4
+			fLo = 233.08 // Bb3
+			env = math.Min(1.0, t/0.018) * (1.0 - 0.35*u)
+			wahFreq = 520.0 + 1330.0*math.Sin(math.Pi*u)
+		} else {
+			dt := t - 0.24
+			u := dt / (durSec - 0.24)
+			vib := 1.0 + 0.016*math.Sin(2*math.Pi*6.0*dt)*math.Min(1.0, dt/0.12)
+			sag := math.Pow(2.0, -1.05*math.Pow(u, 1.35)/12.0) // E4 -> Eb4 sag
+			fHi = 329.63 * sag * vib
+			fLo = 220.00 * sag * vib
+			env = math.Min(1.0, dt/0.022) * math.Exp(-u*1.7)
+			if u > 0.82 {
+				env *= (1.0 - u) / 0.18
+			}
+			wahFreq = 520.0 + 1280.0*math.Sin(math.Pi*math.Min(1.0, u*1.12))
+		}
+		phHi += 2 * math.Pi * fHi / float64(sampleRate)
+		phLo += 2 * math.Pi * fLo / float64(sampleRate)
+		raw := 0.65*brassHarmonicSample(phHi) + 0.42*brassHarmonicSample(phLo)
+		lpBody += (raw - lpBody) * 0.088 // ~620 Hz warm body
+		muted := wah1.process(raw, wahFreq, 3.2) + 0.32*wah2.process(raw, wahFreq*1.62, 2.8)
+		s := math.Tanh((0.68*muted+0.32*lpBody)*1.55) * env
+		dryL[i] = s * 0.96
+		dryR[i] = s * 1.04
+	}
+	return normalizeStereoPCM(dryL, dryR, 0.83)
+}
+
+// buildL8FailTrumpetCadenceSFX synthesizes the classic 2.45s muted-brass descending "wah-wah-wah-waaaah" in D.
+func buildL8FailTrumpetCadenceSFX() []byte {
+	const durSec = 2.45
+	n := int(math.Round(float64(sampleRate) * durSec))
+	mono := make([]float64, n)
+	type brassNote struct {
+		start, dur, f0, f1, vibDepth float64
+	}
+	notes := []brassNote{
+		{0.00, 0.34, 349.23, 346.50, 0.008}, // F4
+		{0.36, 0.34, 329.63, 326.80, 0.010}, // E4
+		{0.72, 0.34, 311.13, 308.00, 0.012}, // Eb4
+		{1.08, 1.30, 293.66, 268.00, 0.022}, // D4 sagging down to ~C/C#4
+	}
+	var wah1, wah2 svfBandpass
+	var lpBody float64
+	phHi, phLo := 0.0, 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var fHi, env, wahFreq float64
+		for k, nt := range notes {
+			dt := t - nt.start
+			if dt < 0 || dt >= nt.dur {
+				continue
+			}
+			u := dt / nt.dur
+			curve := u
+			if k == 3 {
+				curve = math.Pow(u, 1.18)
+			}
+			baseF := nt.f0 + (nt.f1-nt.f0)*curve
+			vibAmt := nt.vibDepth
+			if k == 3 {
+				vibAmt *= 0.35 + 1.15*u
+			}
+			vib := 1.0 + vibAmt*math.Sin(2*math.Pi*5.8*dt)*math.Min(1.0, dt/0.09)
+			fHi = baseF * vib
+			atk := math.Min(1.0, dt/0.022)
+			rel := 1.0
+			if u > 0.78 {
+				rel = (1.0 - u) / 0.22
+			}
+			if k == 3 {
+				env = atk * math.Exp(-u*1.15) * rel
+				wahFreq = 500.0 + 1350.0*math.Sin(math.Pi*math.Pow(u, 0.65))
+			} else {
+				env = atk * (0.94 - 0.16*u) * rel
+				wahFreq = 520.0 + 1320.0*math.Sin(math.Pi*u)
+			}
+			break
+		}
+		if env <= 0 {
+			continue
+		}
+		phHi += 2 * math.Pi * fHi / float64(sampleRate)
+		phLo += 2 * math.Pi * (fHi * 0.5) / float64(sampleRate)
+		raw := 0.74*brassHarmonicSample(phHi) + 0.36*brassHarmonicSample(phLo)
+		lpBody += (raw - lpBody) * 0.088
+		muted := wah1.process(raw, wahFreq, 3.2) + 0.30*wah2.process(raw, wahFreq*1.58, 2.7)
+		mono[i] = math.Tanh((0.68*muted+0.32*lpBody)*1.55) * env
+	}
+	d1 := int(math.Round(0.065 * float64(sampleRate)))
+	d2 := int(math.Round(0.135 * float64(sampleRate)))
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	for i := 0; i < n; i++ {
+		sl, sr := mono[i]*1.02, mono[i]*0.98
+		if i >= d1 {
+			sl += mono[i-d1] * 0.22
+			sr += mono[i-d1] * 0.16
+		}
+		if i >= d2 {
+			sl += mono[i-d2] * 0.11
+			sr += mono[i-d2] * 0.16
+		}
+		dryL[i] = sl
+		dryR[i] = sr
+	}
+	return normalizeStereoPCM(dryL, dryR, 0.85)
+}
+
+// buildL8FailTrumpetSplatSFX synthesizes a cheeky 0.58s muted-brass raspberry sputter for Tier 3 Stage 7.
+func buildL8FailTrumpetSplatSFX() []byte {
+	const durSec = 0.58
+	n := int(math.Round(float64(sampleRate) * durSec))
+	rng := rand.New(rand.NewSource(8907))
+	var wah svfBandpass
+	var lpBody, bpBreath float64
+	ph := 0.0
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		u := t / durSec
+		f := 293.66 * math.Pow(125.0/293.66, math.Pow(u, 0.85))
+		flutter := 1.0 + 0.06*math.Sin(2*math.Pi*28.0*t)
+		am := 0.62 + 0.38*math.Sin(2*math.Pi*28.0*t)
+		ph += 2 * math.Pi * f * flutter / float64(sampleRate)
+		raw := brassHarmonicSample(ph)
+		nz := rng.Float64()*2.0 - 1.0
+		bpBreath += (nz - bpBreath) * 0.22
+		puff := (nz - bpBreath) * math.Exp(-t*7.5) * 0.28
+		lpBody += (raw - lpBody) * 0.095
+		muted := wah.process(raw+puff, 480.0+920.0*(1.0-u), 2.8)
+		env := math.Min(1.0, t/0.010) * math.Exp(-u*2.4)
+		s := math.Tanh((0.68*muted+0.32*lpBody+puff*0.4)*1.6) * env * am
+		dryL[i] = s * 1.03
+		dryR[i] = s * 0.97
+	}
+	return normalizeStereoPCM(dryL, dryR, 0.82)
+}
+
+// buildL8GoatLaughSFX synthesizes unmistakable nasal caprine bleat-laughter with 19-22 Hz goat vibrato.
+// variant 0 (~1.65s): opening 5-syllable cackle + drawn-out wavering bleat tail ("BAAA-HA-HA-HA-HEH-BAAAaaah!").
+// variant 1 (~1.25s): cheeky 4-syllable follow-up snicker panned slightly right ("MEH-HEH-HEH-BAAA!").
+func buildL8GoatLaughSFX(variant int) []byte {
+	type syllable struct {
+		start, dur, f0, f1, vibHz, gain float64
+		bleatTail                       bool
+	}
+	var durSec float64
+	var syls []syllable
+	var panR float64
+	var seed int64
+	if variant == 1 {
+		durSec = 1.25
+		panR = 0.55
+		seed = 8912
+		syls = []syllable{
+			{0.00, 0.14, 350, 328, 21.0, 0.92, false},
+			{0.17, 0.14, 320, 300, 21.5, 0.96, false},
+			{0.34, 0.15, 295, 272, 20.0, 0.94, false},
+			{0.53, 0.64, 260, 212, 19.0, 1.00, true},
+		}
+	} else {
+		durSec = 1.65
+		panR = 0.56
+		seed = 8911
+		syls = []syllable{
+			{0.00, 0.16, 335, 315, 20.5, 0.95, false},
+			{0.18, 0.14, 310, 290, 21.5, 0.96, false},
+			{0.34, 0.13, 288, 272, 22.0, 0.94, false},
+			{0.49, 0.13, 268, 254, 20.5, 0.90, false},
+			{0.64, 0.14, 255, 240, 19.5, 0.92, false},
+			{0.82, 0.68, 275, 205, 19.0, 1.05, true},
+		}
+	}
+	n := int(math.Round(float64(sampleRate) * durSec))
+	rng := rand.New(rand.NewSource(seed))
+	var fm1, fm2, fm3, breathLP svfBandpass
+	mono := make([]float64, n)
+	ph := 0.0
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		var active *syllable
+		var dt, u float64
+		for k := range syls {
+			s := &syls[k]
+			if t >= s.start && t < s.start+s.dur {
+				active = s
+				dt = t - s.start
+				u = dt / s.dur
+				break
+			}
+		}
+		if active == nil {
+			continue
+		}
+		baseF := active.f0 + (active.f1-active.f0)*u
+		fmWob := 1.0 + 0.055*math.Sin(2*math.Pi*active.vibHz*t)
+		amWob := 0.62 + 0.38*math.Sin(2*math.Pi*active.vibHz*t+0.4)
+		f := baseF * fmWob
+		ph += 2 * math.Pi * f / float64(sampleRate)
+		// Asymmetric glottal pulse/saw wave for strong nasal caprine upper harmonics.
+		pMod := ph/(2*math.Pi) - math.Floor(ph/(2*math.Pi))
+		var glot float64
+		if pMod < 0.38 {
+			glot = 2.0*(pMod/0.38) - 1.0
+		} else {
+			glot = 1.0 - 2.0*((pMod-0.38)/0.62)
+		}
+		// Subtle breathy "h" aspiration burst on syllable onset.
+		nz := rng.Float64()*2.0 - 1.0
+		asp := breathLP.process(nz, 1950.0, 1.4) * math.Exp(-dt*28.0) * 0.62
+		src := glot + asp
+		f1Shift := 1.0
+		if active.bleatTail {
+			f1Shift = 1.0 + 0.14*(1.0-u)
+		}
+		y := 1.15*fm1.process(src, 710.0*f1Shift, 4.5) +
+			0.92*fm2.process(src, 1560.0*f1Shift, 5.5) +
+			0.52*fm3.process(src, 2760.0, 6.0)
+		var env float64
+		if active.bleatTail {
+			env = math.Min(1.0, dt/0.020) * math.Exp(-u*1.35)
+			if u > 0.80 {
+				env *= (1.0 - u) / 0.20
+			}
+		} else {
+			env = math.Min(1.0, dt/0.012) * math.Sin(math.Pi*math.Min(1.0, u))
+		}
+		mono[i] = math.Tanh(y*1.45) * env * amWob * active.gain
+	}
+	delay := int(math.Round(0.075 * float64(sampleRate)))
+	panL := 1.0 - panR
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	for i := 0; i < n; i++ {
+		wet := 0.0
+		if i >= delay {
+			wet = mono[i-delay] * 0.24
+		}
+		dryL[i] = mono[i]*panL*1.45 + wet*0.85
+		dryR[i] = mono[i]*panR*1.45 + wet*1.15
+	}
+	return normalizeStereoPCM(dryL, dryR, 0.84)
+}

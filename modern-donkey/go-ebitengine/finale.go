@@ -63,10 +63,11 @@ type runStats struct {
 	l8LeapedGoats int
 	l8GoatHits    int
 	l8FinaleTier  int
-	l8LeadUsed    [l8NumSlots]bool
-	l8SymphonyWon bool
-	committed     bool
-	levelsDone    int
+	l8LeadUsed     [l8NumSlots]bool
+	l8SymphonyWon  bool
+	l8FullSymphony bool
+	committed      bool
+	levelsDone     int
 }
 
 type fallingGoat struct {
@@ -203,7 +204,11 @@ func (g *game) enterFinale(won bool) {
 	g.finaleWon = won
 	g.finaleTicks = 0
 	if won {
-		g.events = append(g.events, "one_up", "finale_won")
+		if g.level == 8 && !g.run.l8FullSymphony {
+			g.events = append(g.events, "l8_fail_trumpet_stab", "finale_won")
+		} else {
+			g.events = append(g.events, "one_up", "finale_won")
+		}
 	} else {
 		g.events = append(g.events, "tally_done", "finale_lost")
 	}
@@ -406,22 +411,36 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 	bannerClr := color.RGBA{58, 92, 58, 255}
 	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 8)
 	if g.level == 8 {
-		switch g.run.l8FinaleTier {
-		case 1:
-			title = "DRAMATIC FINALE COMPLETE! (LV 1)"
-		case 2:
-			title = "SYMPHONIC OVATION! (LV 2)"
-		case 3:
-			title = "GRAND APOTHEOSIS! (LV 3 MAX)"
-		default:
-			title = "SYMPHONY COMPLETE!"
+		if g.run.l8FullSymphony {
+			switch g.run.l8FinaleTier {
+			case 1:
+				title = "DRAMATIC FINALE COMPLETE! (LV 1)"
+			case 2:
+				title = "SYMPHONIC OVATION! (LV 2)"
+			case 3:
+				title = "GRAND APOTHEOSIS! (LV 3 MAX)"
+			default:
+				title = "SYMPHONY COMPLETE!"
+			}
+		} else {
+			bannerClr = color.RGBA{96, 74, 42, 255}
+			switch g.run.l8FinaleTier {
+			case 1:
+				title = "SURVIVED · LV 1 FINALE (MISSED MOV V BONUS)"
+			case 2:
+				title = "SURVIVED · LV 2 FINALE (MISSED MOV V BONUS)"
+			case 3:
+				title = "SURVIVED · LV 3 FINALE (MISSED MOV V BONUS)"
+			default:
+				title = "SURVIVED! (MOVEMENT V UNFINISHED · NO +1000 BONUS)"
+			}
 		}
 	}
 	if !g.finaleWon {
 		bannerClr = terracottaColor
 		title = "THE GOAT GOT YOU!"
 		if g.level == 8 {
-			title = "THE GOAT DERAILED THE SONG!"
+			title = "GOAT BUSTED! THE GOAT DERAILED THE SONG!"
 		}
 	}
 	vector.DrawFilledRect(screen, 0, 0, worldW, 118, inkColor, false)

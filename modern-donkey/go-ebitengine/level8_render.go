@@ -408,7 +408,11 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 			dur = l8WinDurTicks
 		}
 		prog := float64(s.endingTicks) / float64(dur)
-		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(244, 232, 206, uint8(math.Min(1, prog)*42)), false)
+		washClr := straightRGBA(244, 232, 206, uint8(math.Min(1, prog)*42))
+		if !s.finishedFullSymphony {
+			washClr = straightRGBA(212, 168, 112, uint8(math.Min(1, prog)*36))
+		}
+		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, washClr, false)
 		// Tier 1+: soft diagonal champagne-rose light shafts
 		if s.finaleTier >= 1 {
 			for i := 0; i < 4; i++ {
@@ -445,22 +449,35 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 			vector.StrokeCircle(screen, dkx, dky, glowR+22+pulse, 3.2, straightRGBA(248, 218, 134, 110), vecAA())
 			vector.StrokeCircle(screen, dkx, dky, glowR+48-pulse, 2.0, straightRGBA(246, 232, 192, 92), vecAA())
 		}
-		resTick, crestTxt, bonusTxt := 118, "GRAND FINALE — SYMPHONY COMPLETE!", "+500 FINALE BONUS"
+		resTick, tierPts, crestTxt := 118, 500, "GRAND FINALE — SYMPHONY COMPLETE!"
 		switch s.finaleTier {
 		case 1:
-			resTick, crestTxt, bonusTxt = 172, "DRAMATIC FINALE COMPLETE! (LV 1)", "+750 FINALE BONUS"
+			resTick, tierPts, crestTxt = 172, 750, "DRAMATIC FINALE COMPLETE! (LV 1)"
 		case 2:
-			resTick, crestTxt, bonusTxt = 220, "SYMPHONIC OVATION! (LV 2)", "+1000 FINALE BONUS"
+			resTick, tierPts, crestTxt = 220, 1000, "SYMPHONIC OVATION! (LV 2)"
 		case 3:
-			resTick, crestTxt, bonusTxt = 272, "GRAND APOTHEOSIS! (LV 3 MAX)", "+1500 FINALE BONUS"
+			resTick, tierPts, crestTxt = 272, 1500, "GRAND APOTHEOSIS! (LV 3 MAX)"
 		}
 		if s.endingTicks >= resTick && subFace != nil {
-			drawRoundedPill(screen, subFace, crestTxt, worldW/2, 188, 600, 48, color.RGBA{42, 32, 22, 240}, color.RGBA{236, 208, 140, 245}, color.RGBA{252, 242, 212, 255})
-			drawRoundedPill(screen, face, bonusTxt, worldW/2, 236, 240, 30, color.RGBA{52, 86, 62, 238}, color.RGBA{218, 206, 152, 235}, color.White)
+			if s.finishedFullSymphony {
+				drawRoundedPill(screen, subFace, crestTxt, worldW/2, 188, 600, 48, color.RGBA{42, 32, 22, 240}, color.RGBA{236, 208, 140, 245}, color.RGBA{252, 242, 212, 255})
+				drawRoundedPill(screen, face, fmt.Sprintf("+%d FINALE  +  +%d FULL SYMPHONY", tierPts, l8FullSymphonyBonus), worldW/2, 236, 380, 30, color.RGBA{52, 86, 62, 238}, color.RGBA{218, 206, 152, 235}, color.White)
+			} else {
+				missTitle := "SURVIVED! — MOVEMENT V UNFINISHED"
+				if s.finaleTier > 0 {
+					missTitle = fmt.Sprintf("LV %d FINALE — MOVEMENT V UNFINISHED", s.finaleTier)
+				}
+				drawRoundedPill(screen, subFace, missTitle, worldW/2, 188, 650, 48, color.RGBA{48, 32, 22, 242}, color.RGBA{236, 174, 96, 245}, color.RGBA{252, 236, 202, 255})
+				drawRoundedPill(screen, face, fmt.Sprintf("+%d FINALE  ·  MISSED +%d MOV V BONUS", tierPts, l8FullSymphonyBonus), worldW/2, 236, 460, 30, color.RGBA{124, 58, 32, 240}, color.RGBA{242, 186, 114, 240}, color.White)
+			}
 		}
 	} else if s.ending == l8EndCollapse {
 		prog := float64(s.endingTicks) / float64(l8ColDurTicks)
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(28, 10, 18, uint8(math.Min(1, prog)*205)), false)
+		if s.endingTicks >= 24 && subFace != nil {
+			drawRoundedPill(screen, subFace, "GOAT BUSTED! FULL DISCORD!", worldW/2, 188, 540, 48, color.RGBA{64, 18, 22, 244}, color.RGBA{234, 92, 92, 248}, color.RGBA{252, 240, 222, 255})
+			drawRoundedPill(screen, face, "THE GOAT LAUGHS AT YOUR SYMPHONY", worldW/2, 236, 400, 30, color.RGBA{92, 24, 28, 240}, color.RGBA{238, 138, 128, 240}, color.White)
+		}
 	}
 
 	return twilight
@@ -1176,7 +1193,12 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			gc = straightRGBA(128, 214, 192, 68)
 			rot = gt.rot
 		} else if s.ending == l8EndCollapse {
-			goatLbl = "DISCORD!"
+			goatLbl = "BAAA-HA-HA!"
+			gy -= math.Abs(math.Sin(t*14.0)) * 18.0
+			rot = 0.14 * math.Sin(t*16.0)
+			sx *= 1.0 + 0.08*math.Sin(t*16.0)
+			sy *= 1.0 - 0.08*math.Sin(t*16.0)
+			animFrames = g.frames * 2
 		} else if gt.phase == l8GoatWindup {
 			sx *= 0.88
 			sy *= 1.12
