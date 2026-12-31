@@ -26,9 +26,7 @@ func (g *game) fireWinCodaChord(stage int) {
 		if g.l8Ensemble != nil {
 			g.l8Ensemble.Trigger(inst, midi, vel, dur, slur)
 		}
-		g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-			Tick: s.ticks, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
-		})
+		g.recordComposerEvent(s.level, s.ticks, inst, midi, vel, dur, slur)
 		s.slotPulse[slot] = 1.0
 		if vis {
 			s.addSongNoteEx(slot, inst, l8PlayheadX+offsetX, midi, dur, vel, true, false, false)
@@ -628,12 +626,15 @@ func (g *game) updateL8WinEnding(s *level8State) {
 	}
 	if s.endingTicks >= dur {
 		g.l8Composition.TotalTicks = g.l8CompTickOffset + s.ticks
+		if s.level >= 8 && s.level <= 10 && s.ticks > g.levelComps[s.level-7].TotalTicks {
+			g.levelComps[s.level-7].TotalTicks = s.ticks
+		}
 		if s.level == 8 {
-			g.enterComposerLevel(9)
+			g.requestEnterLevel(9, "next")
 			return
 		}
 		if s.level == 9 {
-			g.enterComposerLevel(10)
+			g.requestEnterLevel(10, "next")
 			return
 		}
 		g.stopL8Audio()
@@ -692,6 +693,9 @@ func (g *game) updateL8CollapseEnding(s *level8State) {
 	}
 	if s.endingTicks >= l8ColDurTicks {
 		g.l8Composition.TotalTicks = g.l8CompTickOffset + s.ticks
+		if s.level >= 8 && s.level <= 10 && s.ticks > g.levelComps[s.level-7].TotalTicks {
+			g.levelComps[s.level-7].TotalTicks = s.ticks
+		}
 		g.stopL8Audio()
 		evStart := len(g.events)
 		g.enterFinale(false)

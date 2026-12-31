@@ -22,8 +22,11 @@ func exitGame() error {
 	}
 	loc := js.Global().Get("location")
 	if !loc.IsUndefined() {
+		host := loc.Get("hostname").String()
 		target := "../"
-		if loc.Get("protocol").String() == "file:" {
+		if host == "donkey.unobservable.actor" {
+			target = "https://cycle23.unobservable.actor/"
+		} else if loc.Get("protocol").String() == "file:" {
 			target = "../index.html"
 		}
 		loc.Call("assign", target)

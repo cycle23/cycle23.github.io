@@ -1,0 +1,45 @@
+{
+  "buildId": "20261231-1500",
+  "order": [
+    "boot",
+    "level2",
+    "level3",
+    "level4",
+    "level5",
+    "level6",
+    "level7",
+    "sf2",
+    "level8",
+    "level9",
+    "level10",
+    "trophyvo"
+  ],
+  "sizes": {
+    "boot": 7795457,
+    "level10": 3605371,
+    "level2": 4713067,
+    "level3": 4735768,
+    "level4": 4599138,
+    "level5": 4545016,
+    "level6": 4566958,
+    "level7": 5427803,
+    "level8": 2475151,
+    "level9": 3315567,
+    "sf2": 6554763,
+    "trophyvo": 6746531
+  },
+  "counts": {
+    "boot": 111,
+    "level10": 11,
+    "level2": 73,
+    "level3": 72,
+    "level4": 59,
+    "level5": 59,
+    "level6": 60,
+    "level7": 72,
+    "level8": 14,
+    "level9": 11,
+    "sf2": 1,
+    "trophyvo": 368
+  }
+}

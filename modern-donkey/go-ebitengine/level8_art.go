@@ -540,10 +540,10 @@ func drawInstrumentMedallionEx(screen *ebiten.Image, face *text.GoTextFace, labe
 			drawRoundedPill(screen, face, "SILENT", cx-34, cy-float64(r)-11, 66, 19, color.RGBA{34, 28, 26, 214}, color.RGBA{112, 98, 86, 210}, straightRGBA(182, 170, 156, 220))
 		}
 		if hasQueued {
-			if isQueued {
-				drawRoundedPill(screen, face, "NEXT OK", cx+38, cy-float64(r)-11, 74, 19, color.RGBA{22, 62, 66, 244}, color.RGBA{116, 232, 224, 248}, color.RGBA{218, 254, 250, 255})
-			} else {
-				drawRoundedPill(screen, face, "NEXT --", cx+38, cy-float64(r)-11, 72, 19, color.RGBA{28, 30, 36, 210}, color.RGBA{92, 114, 122, 205}, straightRGBA(168, 182, 188, 210))
+			if !isPlaying && isQueued {
+				drawRoundedPill(screen, face, "JOINING", cx+40, cy-float64(r)-11, 78, 19, color.RGBA{20, 72, 68, 246}, color.RGBA{116, 240, 224, 250}, color.RGBA{222, 255, 250, 255})
+			} else if isPlaying && !isQueued {
+				drawRoundedPill(screen, face, "DROPPING", cx+42, cy-float64(r)-11, 82, 19, color.RGBA{86, 38, 26, 244}, color.RGBA{244, 138, 92, 246}, color.RGBA{255, 226, 206, 255})
 			}
 		}
 	} else if spotlight && face != nil {

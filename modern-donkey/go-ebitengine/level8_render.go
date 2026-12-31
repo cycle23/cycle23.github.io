@@ -960,16 +960,27 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		slotName := strings.ToUpper(s.levelSlots()[rel.slot].name)
 		lbl := "SOLO: " + slotName
 		if s.usesQueuedInstrumentation() {
-			lbl = "QUEUE: " + slotName
+			if !s.playingVoices[rel.slot] {
+				lbl = "JOIN: " + slotName
+			} else {
+				lbl = "SOLO: " + slotName
+			}
 		}
 		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 146, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
 	}
 
 	// 5c. Floating Wooden Musical Expression Signs (SIGNS trophies!)
+	signGlowClr := straightRGBA(242, 224, 182, 46)
+	switch s.level {
+	case 8:
+		signGlowClr = straightRGBA(92, 224, 212, 54)
+	case 9:
+		signGlowClr = straightRGBA(206, 112, 238, 56)
+	}
 	for i := range s.signs {
 		sg := &s.signs[i]
 		sy := sg.y + math.Sin(sg.phase)*16
-		drawFillCircleFast(screen, float32(sg.x), float32(sy), signGlow, straightRGBA(242, 224, 182, 46))
+		drawFillCircleFast(screen, float32(sg.x), float32(sy), signGlow, signGlowClr)
 		if g.fonts != nil {
 			g.drawTallySign(screen, sg.prop, sg.x, sy, signScale)
 		} else {
@@ -1754,7 +1765,15 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 			lgBg = color.RGBA{24, 62, 66, 246}
 			lgBd = color.RGBA{252, 224, 114, 250}
 		}
-		drawRoundedPill(screen, face, "PLAYING NOW (GOLD)  ·  QUEUED NEXT MOVEMENT (CYAN)", worldW/2, cy-float64(74), 480, 22, lgBg, lgBd, color.RGBA{240, 248, 248, 255})
+		legend := "TAP INSTRUMENTS TO JOIN / DROP IN 2 BARS"
+		if s.hasQueuedRoster {
+			barWord := "BARS"
+			if s.queuedBarsLeft == 1 {
+				barWord = "BAR"
+			}
+			legend = fmt.Sprintf("IN %d %s: %s", s.queuedBarsLeft, barWord, queuedRosterLabel(s.queuedVoices))
+		}
+		drawRoundedPill(screen, face, legend, worldW/2, cy-float64(74), 480, 22, lgBg, lgBd, color.RGBA{240, 248, 248, 255})
 	}
 	slots := s.levelSlots()
 	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
@@ -1946,7 +1965,7 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 		}
 	}
 	if s.activeStyle != l8StyleNormal {
-		chips = append(chips, stateChip{"STYLE: " + measureStyleLabel(s.activeStyle), color.RGBA{40, 50, 76, 240}, color.RGBA{226, 202, 146, 240}, color.RGBA{255, 255, 255, 255}})
+		chips = append(chips, stateChip{"STYLE: " + measureStyleLabelForLevel(s.level, s.activeStyle), color.RGBA{40, 50, 76, 240}, color.RGBA{226, 202, 146, 240}, color.RGBA{255, 255, 255, 255}})
 	}
 	if s.modKind != l8ModNone && s.modTicks > 0 {
 		lbl := fmt.Sprintf("PIZZICATO RUSH %ds", s.modTicks/60)

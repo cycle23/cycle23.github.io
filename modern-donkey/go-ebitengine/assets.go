@@ -1,7 +1,7 @@
 package main
 
 import (
-	"embed"
+	"bytes"
 	"fmt"
 	"image"
 	_ "image/png"
@@ -10,9 +10,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"modern-donkey/chamber"
 )
-
-//go:embed assets/*.png assets/orig/*.png assets/smooth/*.png assets/levels/*.png assets/layers/*.png assets/pieces/*.png assets/props/*.png assets/fonts/*.ttf assets/audio/*.ogg assets/audio/vo45/*.ogg assets/audio/lvlvo/*.ogg assets/audio/trophyvo/*.ogg
-var embeddedAssets embed.FS
 
 // levelLayerFileID maps logical level index (0..6, with Original as final Level 7)
 // to on-disk asset file numbering (l1=Folk, l2=Synth, l3=GoldRush, l4=Original, l5=Ragtime, l6=FiddleHyb, l7=Polka).
@@ -95,13 +92,117 @@ type gameAssets struct {
 	l8Props          map[string]*ebiten.Image
 }
 
+var levelThemePaths = [7]string{
+	"assets/levels/bg_l1_folk.png",     // L1: Folk
+	"assets/levels/bg_l2_synth.png",    // L2: Synth
+	"assets/levels/bg_l3_goldrush.png", // L3: GoldRush
+	"assets/levels/bg_l5_ragtime.png",  // L4: Ragtime
+	"assets/levels/bg_l6_fiddle.png",   // L5: FiddleHyb
+	"assets/levels/bg_l7_polka.png",    // L6: Polka
+	"assets/levels/bg_l4_psyched.png",  // L7 (FINAL — Original 2015)
+}
+
+func (a *gameAssets) ensureL8CommonArt() {
+	if a == nil {
+		return
+	}
+	if a.l8Props == nil {
+		a.l8Props = make(map[string]*ebiten.Image, 48)
+	}
+	if a.l8Lantern == nil {
+		a.l8Lantern = loadEmbeddedPNG("assets/props/l8_lantern.png")
+	}
+	if a.l8Bird == nil {
+		a.l8Bird = loadEmbeddedPNG("assets/props/l8_bird.png")
+	}
+	if a.l8Orb == nil {
+		a.l8Orb = loadEmbeddedPNG("assets/props/l8_orb.png")
+	}
+	instPaths := []struct {
+		id   chamber.InstrumentID
+		path string
+	}{
+		{chamber.InstViolin, "assets/props/l8_inst_violin.png"},
+		{chamber.InstHarp, "assets/props/l8_inst_harp.png"},
+		{chamber.InstCello, "assets/props/l8_inst_cello.png"},
+		{chamber.InstContrabass, "assets/props/l8_inst_contrabass.png"},
+		{chamber.InstPiano, "assets/props/l8_inst_piano.png"},
+		{chamber.InstTimpani, "assets/props/l8_inst_timpani.png"},
+	}
+	for _, sp := range instPaths {
+		if a.l8InstIcons[sp.id] == nil {
+			a.l8InstIcons[sp.id] = loadEmbeddedPNG(sp.path)
+		}
+	}
+}
+
+func (a *gameAssets) loadL8PropKeys(keys []string) {
+	if a == nil {
+		return
+	}
+	if a.l8Props == nil {
+		a.l8Props = make(map[string]*ebiten.Image, 48)
+	}
+	for _, key := range keys {
+		if a.l8Props[key] != nil {
+			continue
+		}
+		if img := loadEmbeddedPNG(fmt.Sprintf("assets/props/%s.png", key)); img != nil {
+			a.l8Props[key] = img
+		}
+	}
+}
+
+func (a *gameAssets) ensureComposerLevelArt(level int) {
+	if a == nil {
+		return
+	}
+	a.ensureL8CommonArt()
+	switch level {
+	case 9:
+		if a.l9Sky == nil {
+			a.l9Sky = loadEmbeddedPNG("assets/layers/l9_sky.png")
+			a.l9Far = loadEmbeddedPNG("assets/layers/l9_far.png")
+			a.l9Mid = loadEmbeddedPNG("assets/layers/l9_mid.png")
+			a.l9Ground = loadEmbeddedPNG("assets/layers/l9_ground.png")
+		}
+		a.loadL8PropKeys([]string{
+			"l9_choir_bell", "l9_song_dove", "l9_tuning_fork", "l9_pipe_organ", "l9_moon_lyre", "l9_nightingale",
+		})
+	case 10:
+		if a.l10Sky == nil {
+			a.l10Sky = loadEmbeddedPNG("assets/layers/l10_sky.png")
+			a.l10Far = loadEmbeddedPNG("assets/layers/l10_far.png")
+			a.l10Mid = loadEmbeddedPNG("assets/layers/l10_mid.png")
+			a.l10Ground = loadEmbeddedPNG("assets/layers/l10_ground.png")
+		}
+		a.loadL8PropKeys([]string{
+			"l10_baton", "l10_french_horn", "l10_opera_mask", "l10_metronome", "l10_swan", "l10_crown_clef",
+		})
+	default:
+		if a.l8Sky == nil {
+			a.l8Sky = loadEmbeddedPNG("assets/layers/l8_sky.png")
+			a.l8Far = loadEmbeddedPNG("assets/layers/l8_far.png")
+			a.l8Mid = loadEmbeddedPNG("assets/layers/l8_mid.png")
+			a.l8Ground = loadEmbeddedPNG("assets/layers/l8_ground.png")
+		}
+	}
+	// Load shared props from whichever level packs are currently loaded.
+	a.loadL8PropKeys([]string{
+		"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11",
+		"l5_fg_21", "l7_fg_03", "l5_fg_13", "l2_fg_12", "l4_fg_17", "l1_fg_01",
+		"l2_fiddle_girl", "l6_fiddler", "l7_fg_01", "l1_fg_12", "pianist", "l2_fg_16", "l4_fg_19",
+		"l2_fg_11", "l2_fg_18", "l4_fg_22",
+		"l1_fg_18", "l1_fg_22", "l2_fg_09", "l2_fg_14", "l2_fg_15", "l2_fg_25",
+		"l4_fg_07", "l4_fg_09", "l4_fg_11", "l4_fg_18", "l4_fg_23", "l4_fg_25",
+	})
+}
+
 func (a *gameAssets) composerBackdrop(level int) (sky, far, mid, ground *ebiten.Image) {
 	if a == nil {
 		return nil, nil, nil, nil
 	}
-	if a.l8Sky == nil {
-		a.loadLevel8Art()
-	}
+	a.ensureComposerLevelArt(level)
 	switch level {
 	case 9:
 		if a.l9Sky != nil {
@@ -116,45 +217,9 @@ func (a *gameAssets) composerBackdrop(level int) (sky, far, mid, ground *ebiten.
 }
 
 func (a *gameAssets) loadLevel8Art() {
-	if a == nil || a.l8Sky != nil {
-		return
-	}
-	a.l8Sky = loadEmbeddedPNG("assets/layers/l8_sky.png")
-	a.l8Far = loadEmbeddedPNG("assets/layers/l8_far.png")
-	a.l8Mid = loadEmbeddedPNG("assets/layers/l8_mid.png")
-	a.l8Ground = loadEmbeddedPNG("assets/layers/l8_ground.png")
-	a.l9Sky = loadEmbeddedPNG("assets/layers/l9_sky.png")
-	a.l9Far = loadEmbeddedPNG("assets/layers/l9_far.png")
-	a.l9Mid = loadEmbeddedPNG("assets/layers/l9_mid.png")
-	a.l9Ground = loadEmbeddedPNG("assets/layers/l9_ground.png")
-	a.l10Sky = loadEmbeddedPNG("assets/layers/l10_sky.png")
-	a.l10Far = loadEmbeddedPNG("assets/layers/l10_far.png")
-	a.l10Mid = loadEmbeddedPNG("assets/layers/l10_mid.png")
-	a.l10Ground = loadEmbeddedPNG("assets/layers/l10_ground.png")
-	a.l8Lantern = loadEmbeddedPNG("assets/props/l8_lantern.png")
-	a.l8Bird = loadEmbeddedPNG("assets/props/l8_bird.png")
-	a.l8Orb = loadEmbeddedPNG("assets/props/l8_orb.png")
-	a.l8InstIcons[chamber.InstViolin] = loadEmbeddedPNG("assets/props/l8_inst_violin.png")
-	a.l8InstIcons[chamber.InstHarp] = loadEmbeddedPNG("assets/props/l8_inst_harp.png")
-	a.l8InstIcons[chamber.InstCello] = loadEmbeddedPNG("assets/props/l8_inst_cello.png")
-	a.l8InstIcons[chamber.InstContrabass] = loadEmbeddedPNG("assets/props/l8_inst_contrabass.png")
-	a.l8InstIcons[chamber.InstPiano] = loadEmbeddedPNG("assets/props/l8_inst_piano.png")
-	a.l8InstIcons[chamber.InstTimpani] = loadEmbeddedPNG("assets/props/l8_inst_timpani.png")
-	a.l8Props = make(map[string]*ebiten.Image, 46)
-	for _, key := range []string{
-		"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11",
-		"l5_fg_21", "l7_fg_03", "l5_fg_13", "l2_fg_12", "l4_fg_17", "l1_fg_01",
-		"l2_fiddle_girl", "l6_fiddler", "l7_fg_01", "l1_fg_12", "pianist", "l2_fg_16", "l4_fg_19",
-		"l2_fg_11", "l2_fg_18", "l4_fg_22",
-		"l1_fg_18", "l1_fg_22", "l2_fg_09", "l2_fg_14", "l2_fg_15", "l2_fg_25",
-		"l4_fg_07", "l4_fg_09", "l4_fg_11", "l4_fg_18", "l4_fg_23", "l4_fg_25",
-		"l9_choir_bell", "l9_song_dove", "l9_tuning_fork", "l9_pipe_organ", "l9_moon_lyre", "l9_nightingale",
-		"l10_baton", "l10_french_horn", "l10_opera_mask", "l10_metronome", "l10_swan", "l10_crown_clef",
-	} {
-		if img := loadEmbeddedPNG(fmt.Sprintf("assets/props/%s.png", key)); img != nil {
-			a.l8Props[key] = img
-		}
-	}
+	a.ensureComposerLevelArt(8)
+	a.ensureComposerLevelArt(9)
+	a.ensureComposerLevelArt(10)
 }
 
 func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
@@ -162,8 +227,8 @@ func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
 		return nil
 	}
 	idx := ((lv % 7) + 7) % 7
-	if a.layerCache[idx] != nil {
-		return a.layerCache[idx]
+	if ls := a.layerCache[idx]; ls != nil && ls.clouds != nil {
+		return ls
 	}
 	n := levelLayerFileID[idx]
 	props := make(map[string]*ebiten.Image, len(levelForegroundStickers[idx]))
@@ -185,8 +250,27 @@ func (a *gameAssets) levelLayers(lv int) *levelLayerSet {
 		},
 		props: props,
 	}
-	a.layerCache[idx] = ls
+	if ls.clouds != nil {
+		a.layerCache[idx] = ls
+	}
 	return ls
+}
+
+func (a *gameAssets) ensurePackLoaded(idx int) {
+	if a == nil || idx < 0 || idx >= len(a.packs) {
+		return
+	}
+	p := &a.packs[idx]
+	if p.label == "Original" && p.groundMap == nil {
+		p.clouds = loadEmbeddedPNG("assets/orig/clouds.png")
+		p.groundMap = loadEmbeddedPNG("assets/orig/map.png")
+		p.logo = loadEmbeddedPNG("assets/orig/logo.png")
+		p.coin = loadEmbeddedPNG("assets/orig/rooster.png")
+		p.hater = loadEmbeddedPNG("assets/orig/goat.png")
+		p.pinkieDash = loadEmbeddedPNG("assets/orig/donkey-dash.png")
+		p.pinkieJump = loadEmbeddedPNG("assets/orig/donkey-jump.png")
+		p.pinkieOops = loadEmbeddedPNG("assets/orig/donkey-oops.png")
+	}
 }
 
 func (a *gameAssets) setLevelTheme(level int) {
@@ -194,6 +278,9 @@ func (a *gameAssets) setLevelTheme(level int) {
 		return
 	}
 	a.levelIdx = wrapIdx(level-1, 0, len(a.themes))
+	if a.themes[a.levelIdx].sky == nil {
+		a.themes[a.levelIdx].sky = loadEmbeddedPNG(levelThemePaths[a.levelIdx])
+	}
 	a.applyPack()
 }
 
@@ -201,13 +288,18 @@ func (a *gameAssets) applyPack() {
 	if a == nil || len(a.packs) == 0 {
 		return
 	}
-	p := a.packs[a.packIdx%len(a.packs)]
+	idx := a.packIdx % len(a.packs)
+	a.ensurePackLoaded(idx)
+	p := a.packs[idx]
 	a.clouds = p.clouds
 	a.groundMap = p.groundMap
 	if p.label != "Original" && len(a.themes) > 0 {
-		th := a.themes[a.levelIdx%len(a.themes)]
-		if th.sky != nil {
-			a.clouds = th.sky
+		ti := a.levelIdx % len(a.themes)
+		if a.themes[ti].sky == nil {
+			a.themes[ti].sky = loadEmbeddedPNG(levelThemePaths[ti])
+		}
+		if a.themes[ti].sky != nil {
+			a.clouds = a.themes[ti].sky
 		}
 	}
 	a.logo = p.logo
@@ -218,6 +310,11 @@ func (a *gameAssets) applyPack() {
 	a.pinkieOops = p.pinkieOops
 	// Under Smooth pack, use cartoon donkey on L1-L6 and switch to smooth original photo donkey on final L7 (Original).
 	if p.label == "Smooth" && len(a.themes) > 0 && a.levelIdx == len(a.themes)-1 {
+		if a.smoothDonkeyDash == nil {
+			a.smoothDonkeyDash = loadEmbeddedPNG("assets/smooth/donkey-dash.png")
+			a.smoothDonkeyJump = loadEmbeddedPNG("assets/smooth/donkey-jump.png")
+			a.smoothDonkeyOops = loadEmbeddedPNG("assets/smooth/donkey-oops.png")
+		}
 		if a.smoothDonkeyDash != nil {
 			a.pinkieDash = a.smoothDonkeyDash
 		}
@@ -283,7 +380,13 @@ func (a *gameAssets) jumpFrame(frames int) *ebiten.Image {
 }
 
 func (a *gameAssets) meditateFrame(ticks int) *ebiten.Image {
-	if a == nil || a.donkeyMeditate == nil {
+	if a == nil {
+		return nil
+	}
+	if a.donkeyMeditate == nil {
+		a.donkeyMeditate = loadEmbeddedPNG("assets/donkey-meditate.png")
+	}
+	if a.donkeyMeditate == nil {
 		return nil
 	}
 	fw := a.donkeyMeditate.Bounds().Dy()
@@ -294,14 +397,26 @@ func (a *gameAssets) meditateFrame(ticks int) *ebiten.Image {
 }
 
 func (a *gameAssets) skiDashFrame(groundOffset float64) *ebiten.Image {
-	if a == nil || a.donkeySkiDash == nil {
+	if a == nil {
+		return nil
+	}
+	if a.donkeySkiDash == nil {
+		a.donkeySkiDash = loadEmbeddedPNG("assets/donkey-ski.png")
+	}
+	if a.donkeySkiDash == nil {
 		return a.dashFrame(groundOffset)
 	}
 	return sliceFrame(a.donkeySkiDash, dashFrameW, int(groundOffset/dashStridePx))
 }
 
 func (a *gameAssets) skiJumpFrame(frames int) *ebiten.Image {
-	if a == nil || a.donkeySkiJump == nil {
+	if a == nil {
+		return nil
+	}
+	if a.donkeySkiJump == nil {
+		a.donkeySkiJump = loadEmbeddedPNG("assets/donkey-ski-jump.png")
+	}
+	if a.donkeySkiJump == nil {
 		return a.jumpFrame(frames)
 	}
 	return sliceFrame(a.donkeySkiJump, dashFrameW, frames/jumpWaggle)
@@ -322,13 +437,11 @@ func (a *gameAssets) coinFrame(frames int) *ebiten.Image {
 }
 
 func loadEmbeddedPNG(path string) *ebiten.Image {
-	f, err := embeddedAssets.Open(path)
+	data, err := readAssetBytes(path)
 	if err != nil {
-		log.Printf("assets: open %s failed: %v", path, err)
 		return nil
 	}
-	defer f.Close()
-	img, _, err := image.Decode(f)
+	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		log.Printf("assets: decode %s failed: %v", path, err)
 		return nil
@@ -339,32 +452,18 @@ func loadEmbeddedPNG(path string) *ebiten.Image {
 func loadAssets() *gameAssets {
 	scoreboard := loadEmbeddedPNG("assets/scoreboard.png")
 	stickerClouds := loadEmbeddedPNG("assets/clouds.png")
-	origClouds := loadEmbeddedPNG("assets/orig/clouds.png")
-	origMap := loadEmbeddedPNG("assets/orig/map.png")
 	stickerLogo := loadEmbeddedPNG("assets/logo.png")
 	stickerDash := loadEmbeddedPNG("assets/donkey-dash.png")
 	stickerJump := loadEmbeddedPNG("assets/donkey-jump.png")
 	stickerOops := loadEmbeddedPNG("assets/donkey-oops.png")
 
 	ga := &gameAssets{
-		packIdx:          2, // Default to Smooth (cartoon donkey on L1-L6, smooth original photo donkey on final L7 Original).
-		props:            nil,
-		pwPiano:          loadEmbeddedPNG("assets/pw_piano.png"),
-		donkeyMeditate:   loadEmbeddedPNG("assets/donkey-meditate.png"),
-		donkeySkiDash:    loadEmbeddedPNG("assets/donkey-ski.png"),
-		donkeySkiJump:    loadEmbeddedPNG("assets/donkey-ski-jump.png"),
-		smoothDonkeyDash: loadEmbeddedPNG("assets/smooth/donkey-dash.png"),
-		smoothDonkeyJump: loadEmbeddedPNG("assets/smooth/donkey-jump.png"),
-		smoothDonkeyOops: loadEmbeddedPNG("assets/smooth/donkey-oops.png"),
+		packIdx: 2, // Default to Smooth (cartoon donkey on L1-L6, smooth original photo donkey on final L7 Original).
+		props:   nil,
+		pwPiano: loadEmbeddedPNG("assets/pw_piano.png"),
 		themes: []levelTheme{
-			{sky: loadEmbeddedPNG("assets/levels/bg_l1_folk.png")},     // L1: Folk
-			{sky: loadEmbeddedPNG("assets/levels/bg_l2_synth.png")},    // L2: Synth
-			{sky: loadEmbeddedPNG("assets/levels/bg_l3_goldrush.png")}, // L3: GoldRush
-			{sky: loadEmbeddedPNG("assets/levels/bg_l5_ragtime.png")},  // L4: Ragtime
-			{sky: loadEmbeddedPNG("assets/levels/bg_l6_fiddle.png")},   // L5: FiddleHyb
-			{sky: loadEmbeddedPNG("assets/levels/bg_l7_polka.png")},    // L6: Polka
-			// L7 (FINAL — Original): bg_l4_psyched.png is built from the true original 2015 background (assets/orig/map.png + RGB(201,212,210) sky).
-			{sky: loadEmbeddedPNG("assets/levels/bg_l4_psyched.png")},
+			{sky: loadEmbeddedPNG(levelThemePaths[0])}, // L1: Folk (in boot pack)
+			{}, {}, {}, {}, {}, {},                     // L2..L7 loaded lazily per level
 		},
 		packs: []artPack{
 			{
@@ -379,15 +478,7 @@ func loadAssets() *gameAssets {
 				scoreboard: scoreboard,
 			},
 			{
-				label:      "Original",
-				clouds:     origClouds,
-				groundMap:  origMap,
-				logo:       loadEmbeddedPNG("assets/orig/logo.png"),
-				coin:       loadEmbeddedPNG("assets/orig/rooster.png"),
-				hater:      loadEmbeddedPNG("assets/orig/goat.png"),
-				pinkieDash: loadEmbeddedPNG("assets/orig/donkey-dash.png"),
-				pinkieJump: loadEmbeddedPNG("assets/orig/donkey-jump.png"),
-				pinkieOops: loadEmbeddedPNG("assets/orig/donkey-oops.png"),
+				label:      "Original", // Loaded lazily when player enters Original pack / L7
 				scoreboard: scoreboard,
 			},
 			{

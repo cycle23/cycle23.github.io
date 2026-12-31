@@ -10,6 +10,48 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
+func (g *game) requestEnterLevel(target int, mode string) {
+	req := requiredPacksForLevel(target)
+	if !allPacksReady(req) {
+		g.pendingPackLevel = target
+		g.pendingPackMode = mode
+		prioritizePack(firstMissingPack(req))
+		return
+	}
+	g.finishEnterLevel(target, mode)
+}
+
+func (g *game) finishEnterLevel(target int, mode string) {
+	if target >= 8 {
+		if mode == "skip" {
+			g.commitRoundToRun()
+		}
+		g.enterComposerLevel(target)
+		return
+	}
+	g.level = target
+	g.classicFlip = false
+	g.l7FloatBlend = 0
+	g.goatScale = 1
+	g.syncClassicMode()
+	g.assets.setLevelTheme(g.level)
+	g.sound.setMusicForLevel(g.level)
+	g.resetRound(false)
+	if g.level == 2 || g.level == 3 {
+		g.phase = phaseIntro
+		g.phaseTimer = miniTutDurTicks
+	}
+	g.levelBannerTicks = 150
+	debugLog("LEVEL", "%s -> level %d (phase=%v)", mode, g.level, g.phase)
+	if mode == "skip" {
+		if g.sound != nil {
+			g.sound.playEvents([]string{"level_announce"}, g.level)
+		}
+	} else {
+		g.events = append(g.events, "level_announce")
+	}
+}
+
 func (g *game) setPaused(on bool) {
 	if g.paused == on {
 		return
@@ -104,28 +146,25 @@ func (g *game) Update() error {
 			return nil
 		}
 	}
-	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
-		if g.isFinalLevel() {
-			g.commitRoundToRun()
-			g.enterLevel8()
+	if g.pendingPackLevel > 0 {
+		req := requiredPacksForLevel(g.pendingPackLevel)
+		if !allPacksReady(req) {
+			prioritizePack(firstMissingPack(req))
 			return nil
 		}
-		g.level++
-		g.classicFlip = false
-		g.goatScale = 1
-		g.syncClassicMode()
-		g.assets.setLevelTheme(g.level)
-		g.sound.setMusicForLevel(g.level)
-		g.resetRound(false)
-		if g.level == 2 || g.level == 3 {
-			g.phase = phaseIntro
-			g.phaseTimer = miniTutDurTicks
+		target := g.pendingPackLevel
+		mode := g.pendingPackMode
+		g.pendingPackLevel = 0
+		g.pendingPackMode = ""
+		g.finishEnterLevel(target, mode)
+		return nil
+	}
+	if (inpututil.IsKeyJustPressed(ebiten.Key1) || (g.controls().isMobile() && isSkipLevelButtonHit())) && (g.phase == phasePlaying || g.phase == phaseIntro) {
+		if g.isFinalLevel() {
+			g.requestEnterLevel(8, "skip")
+			return nil
 		}
-		g.levelBannerTicks = 150
-		debugLog("LEVEL", "skip -> level %d (phase=%v)", g.level, g.phase)
-		if g.sound != nil {
-			g.sound.playEvents([]string{"level_announce"}, g.level)
-		}
+		g.requestEnterLevel(g.level+1, "skip")
 		return nil
 	}
 
@@ -272,7 +311,15 @@ func (g *game) Update() error {
 	}
 
 	if jumpPressed && g.phase == phasePlaying {
-		if g.pinkie.y < 0 && g.jumpsUsed == 1 {
+		if g.pinkie.y < 0 && g.jumpsUsed == 2 && g.isFinalLevel() && g.l7FloatBlend > 0.35 {
+			// Level 7 classic float mode grants a gentle 3rd midair float-hop.
+			g.pinkie.vy = jumpVY * (0.58 + 0.14*g.l7FloatBlend)
+			g.jumpsUsed = 3
+			g.jumpBuffer = 0
+			g.scaleX = 0.86
+			g.scaleY = 1.18
+			g.events = append(g.events, "double_jump")
+		} else if g.pinkie.y < 0 && g.jumpsUsed == 1 {
 			if g.isL6ApexWindow() {
 				prevVY := g.pinkie.vy
 				g.pinkie.vy = -520
@@ -403,24 +450,10 @@ func (g *game) updateLevelTally(advancePressed bool) {
 			g.applyGoatBonus()
 		}
 		if g.isFinalLevel() {
-			// Cleared Level 7: enter Level 8 Music Sheet World composer!
-			g.enterLevel8()
+			g.requestEnterLevel(8, "next")
 			return
 		}
-		g.level++
-		g.classicFlip = false
-		g.goatScale = 1
-		g.syncClassicMode()
-		g.assets.setLevelTheme(g.level)
-		g.sound.setMusicForLevel(g.level)
-		g.resetRound(false)
-		if g.level == 2 || g.level == 3 {
-			g.phase = phaseIntro
-			g.phaseTimer = miniTutDurTicks
-		}
-		g.levelBannerTicks = 150
-		debugLog("LEVEL", "advance -> level %d (phase=%v)", g.level, g.phase)
-		g.events = append(g.events, "level_announce")
+		g.requestEnterLevel(g.level+1, "next")
 		return
 	}
 
@@ -478,10 +511,7 @@ func (g *game) updateHit() {
 	}
 
 	if g.lives <= 0 {
-		if g.score > g.highScore {
-			g.highScore = g.score
-		}
-		saveHighScore(g.highScore)
+		g.syncHighScore()
 		g.enterFinale(false)
 		return
 	}
@@ -496,7 +526,7 @@ func (g *game) updatePlaying() {
 	}
 	g.frames++
 	prevStride := int(g.groundOffset / dashStridePx)
-	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + float64(g.factor)*groundFactorSpeed) * stepSec
+	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * stepSec
 	if g.pinkie.y == 0 && int(g.groundOffset/dashStridePx) != prevStride {
 		g.events = append(g.events, "hoof")
 	}
@@ -517,6 +547,15 @@ func (g *game) updatePlaying() {
 	g.updatePowers()
 	if g.swirlIntensity > 0 {
 		g.swirlIntensity = math.Max(0, g.swirlIntensity-0.0025)
+	}
+	if g.isFinalLevel() {
+		if g.classicFlip {
+			g.l7FloatBlend = math.Min(1.0, g.l7FloatBlend+0.035) // ~0.45s into floaty classic air
+		} else if g.l7FloatBlend > 0 {
+			g.l7FloatBlend = math.Max(0.0, g.l7FloatBlend-0.0028) // ~6s smooth bleed-back to normal gravity
+		}
+	} else {
+		g.l7FloatBlend = 0
 	}
 	if g.classicMinTicks > 0 {
 		g.classicMinTicks--
@@ -567,8 +606,20 @@ func (g *game) updatePinkie() {
 	if g.theme.apexBoostActive && g.pinkie.vy > 0 {
 		grav = gravity * 0.56
 	}
+	if g.isFinalLevel() && g.l7FloatBlend > 0.01 {
+		grav *= (1.0 - 0.50*g.l7FloatBlend)
+	}
 	g.pinkie.y += g.pinkie.vy * stepSec
 	g.pinkie.vy += grav * stepSec
+	if g.isFinalLevel() && g.l7FloatBlend > 0.01 && g.pinkie.y < 0 {
+		if g.jumpHeld {
+			g.pinkie.vy -= grav * 0.38 * g.l7FloatBlend * stepSec
+		}
+		maxFall := 230.0 + 420.0*(1.0-g.l7FloatBlend)
+		if g.pinkie.vy > maxFall {
+			g.pinkie.vy = maxFall
+		}
+	}
 	if g.pinkie.y < -455 {
 		g.pinkie.y = -455
 		if g.pinkie.vy < 0 {
@@ -615,7 +666,7 @@ func (g *game) updatePinkie() {
 }
 
 func (g *game) updateHater() {
-	baseVX := (haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX) * g.themeGoatSpeedMult()
+	baseVX := (haterBaseVX*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*haterFactorVX) * g.themeGoatSpeedMult()
 	lv := ((g.level - 1) % 7) + 1
 
 	// In Level 7 classic goat orchestra, the Giant 2.25x Bottom Goat marches steadily on the ground.

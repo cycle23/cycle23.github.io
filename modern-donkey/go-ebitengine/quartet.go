@@ -149,10 +149,11 @@ type quartetEngine struct {
 }
 
 func newQuartetEngine(ctx *audio.Context) *quartetEngine {
-	if ctx == nil || len(quartetSF2) == 0 {
+	raw := getQuartetSF2Bytes()
+	if ctx == nil || len(raw) == 0 {
 		return nil
 	}
-	sf, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+	sf, err := meltysynth.NewSoundFont(bytes.NewReader(raw))
 	if err != nil {
 		return nil
 	}

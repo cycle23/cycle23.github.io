@@ -14,7 +14,7 @@ const (
 	mobileSampleRate      = SampleRate / 2
 	desktopMaxPolyphony   = 32
 	mobileMaxPolyphony    = 8
-	mobileChoirPolyphony  = 16
+	mobileChoirPolyphony  = 20
 	mobileBlockSize       = 128
 	desktopIdleCutoff     = 120
 	mobileIdleCutoff      = 45
@@ -160,14 +160,14 @@ var Catalog = [NumInstruments]InstrumentInfo{
 		},
 	},
 	InstChoir: {
-		ID: InstChoir, Name: "Choir", ShortName: "CHR", Patch: 52, Pan: 64, Reverb: 54,
-		Bowed: true, MinMidi: 45, MaxMidi: 84, MaxVel: 124, VibMax: 8, Gain: 6.4,
+		ID: InstChoir, Name: "Choir", ShortName: "CHR", Patch: 52, Pan: 64, Reverb: 68,
+		Bowed: true, MinMidi: 45, MaxMidi: 84, MaxVel: 120, VibMax: 8, Gain: 3.8,
 		Color: color.RGBA{108, 126, 178, 255},
 		eq: []eqBand{
-			{260, 0.9, +1.5, false},
-			{1150, 1.0, +2.8, false},
-			{2650, 1.1, +2.5, false},
-			{5600, 0.7, -2.0, true},
+			{280, 0.9, +1.8, false},
+			{1100, 1.0, +1.2, false},
+			{2650, 1.1, +0.5, false},
+			{4200, 0.7, -3.8, true},
 		},
 	},
 	InstIslandBass: {
@@ -266,32 +266,79 @@ func buildEQ(bands []eqBand) []biquad {
 	return out
 }
 
+type choirLayer struct {
+	ch        [maxVoiceSlots]int32
+	midi      [maxVoiceSlots]int32
+	velDelta  int32
+	octOffset int32 // 0=unison, -1=sub when midi>=64, +1=upper when midi<=67
+}
+
 type voice struct {
-	info       InstrumentInfo
-	synth      *meltysynth.Synthesizer
-	dsp        *dspVoice
-	mobileMode bool
-	numSlots   int
-	ch         [maxVoiceSlots]int32
-	active     int
-	midi       [maxVoiceSlots]int32
-	expr       [maxVoiceSlots]float64
-	targetExp  [maxVoiceSlots]float64
-	fadeRate   [maxVoiceSlots]float64
-	age        [maxVoiceSlots]int
-	durTicks   [maxVoiceSlots]int
-	dying      [maxVoiceSlots]bool
-	downBow    bool
-	slurCount  int
-	lastPitch  int32
-	pitchBend  float64
-	detune     float64
-	idleTicks  int
-	vol        int32
-	eqL        []biquad
-	eqR        []biquad
-	lBuf       []float32
-	rBuf       []float32
+	info        InstrumentInfo
+	synth       *meltysynth.Synthesizer
+	dsp         *dspVoice
+	mobileMode  bool
+	numSlots    int
+	ch          [maxVoiceSlots]int32
+	choirLayers []choirLayer
+	active      int
+	midi        [maxVoiceSlots]int32
+	expr        [maxVoiceSlots]float64
+	targetExp   [maxVoiceSlots]float64
+	fadeRate    [maxVoiceSlots]float64
+	age         [maxVoiceSlots]int
+	durTicks    [maxVoiceSlots]int
+	dying       [maxVoiceSlots]bool
+	downBow     bool
+	slurCount   int
+	lastPitch   int32
+	pitchBend   float64
+	detune      float64
+	idleTicks   int
+	vol         int32
+	eqL         []biquad
+	eqR         []biquad
+	lBuf        []float32
+	rBuf        []float32
+}
+
+func sfHasBank0Preset(sf *meltysynth.SoundFont, patch int32) bool {
+	if sf == nil {
+		return false
+	}
+	for _, p := range sf.Presets {
+		if p != nil && p.BankNumber == 0 && p.PatchNumber == patch {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *voice) forEachChannel(slot int, fn func(ch int32)) {
+	if len(v.choirLayers) == 0 {
+		fn(v.ch[slot])
+		return
+	}
+	for i := range v.choirLayers {
+		fn(v.choirLayers[i].ch[slot])
+	}
+}
+
+func (v *voice) choirLayerMidi(layerIdx int, baseMidi int32) int32 {
+	ly := v.choirLayers[layerIdx]
+	m := baseMidi
+	if ly.octOffset < 0 && baseMidi >= 64 {
+		m = baseMidi - 12
+	} else if ly.octOffset > 0 && baseMidi <= 67 {
+		m = baseMidi + 12
+	}
+	if m < v.info.MinMidi {
+		m = v.info.MinMidi
+	}
+	if m > v.info.MaxMidi {
+		m = v.info.MaxMidi
+	}
+	return m
 }
 
 func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*voice, error) {
@@ -348,14 +395,62 @@ func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*
 		eqL:        eqL,
 		eqR:        eqR,
 	}
-	for s := 0; s < v.numSlots; s++ {
-		c := v.ch[s]
-		synth.ProcessMidiMessage(c, 0xC0, info.Patch, 0)
-		synth.ProcessMidiMessage(c, 0xB0, 7, v.vol)
-		synth.ProcessMidiMessage(c, 0xB0, 10, info.Pan)
-		synth.ProcessMidiMessage(c, 0xB0, 91, reverb)
-		synth.ProcessMidiMessage(c, 0xB0, 1, 0)
-		synth.ProcessMidiMessage(c, 0xB0, 11, 112)
+	if info.ID == InstChoir {
+		layers := []struct {
+			chBase    int32
+			patch     int32
+			pan       int32
+			revDelta  int32
+			velDelta  int32
+			octOffset int32
+		}{
+			{0, 52, 64, 0, 0, 0},    // center warm Concert Choir SATB core
+			{3, 53, 40, 8, -18, -1}, // left velvet Voice Oohs warmth
+			{6, 91, 88, 14, -34, 1}, // right ethereal Space Voice shimmer
+		}
+		maxLayers := len(layers)
+		if mobileMode {
+			maxLayers = 2 // keep phone polyphony budget lean
+		}
+		for li := 0; li < maxLayers; li++ {
+			sp := layers[li]
+			patch := sp.patch
+			if !sfHasBank0Preset(sf, patch) {
+				patch = info.Patch
+			}
+			rev := reverb + sp.revDelta
+			if rev > 127 {
+				rev = 127
+			}
+			if mobileMode {
+				rev = 0
+			}
+			cl := choirLayer{
+				ch:        [maxVoiceSlots]int32{sp.chBase, sp.chBase + 1, sp.chBase + 2},
+				velDelta:  sp.velDelta,
+				octOffset: sp.octOffset,
+			}
+			for s := 0; s < v.numSlots; s++ {
+				c := cl.ch[s]
+				synth.ProcessMidiMessage(c, 0xC0, patch, 0)
+				synth.ProcessMidiMessage(c, 0xB0, 7, v.vol)
+				synth.ProcessMidiMessage(c, 0xB0, 10, sp.pan)
+				synth.ProcessMidiMessage(c, 0xB0, 91, rev)
+				synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+				synth.ProcessMidiMessage(c, 0xB0, 11, 104)
+			}
+			v.choirLayers = append(v.choirLayers, cl)
+		}
+	} else {
+		for s := 0; s < v.numSlots; s++ {
+			c := v.ch[s]
+			synth.ProcessMidiMessage(c, 0xC0, info.Patch, 0)
+			synth.ProcessMidiMessage(c, 0xB0, 7, v.vol)
+			synth.ProcessMidiMessage(c, 0xB0, 10, info.Pan)
+			synth.ProcessMidiMessage(c, 0xB0, 91, reverb)
+			synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+			synth.ProcessMidiMessage(c, 0xB0, 11, 112)
+		}
 	}
 	return v, nil
 }
@@ -375,7 +470,9 @@ func (v *voice) setVolume(vol int32) {
 		return
 	}
 	for s := 0; s < v.numSlots; s++ {
-		v.synth.ProcessMidiMessage(v.ch[s], 0xB0, 7, vol)
+		v.forEachChannel(s, func(c int32) {
+			v.synth.ProcessMidiMessage(c, 0xB0, 7, vol)
+		})
 	}
 }
 
@@ -430,7 +527,16 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	}
 
 	if v.midi[newSlot] > 0 {
-		v.synth.NoteOff(v.ch[newSlot], v.midi[newSlot])
+		if len(v.choirLayers) > 0 {
+			for li := range v.choirLayers {
+				if lm := v.choirLayers[li].midi[newSlot]; lm > 0 {
+					v.synth.NoteOff(v.choirLayers[li].ch[newSlot], lm)
+					v.choirLayers[li].midi[newSlot] = 0
+				}
+			}
+		} else {
+			v.synth.NoteOff(v.ch[newSlot], v.midi[newSlot])
+		}
 		v.midi[newSlot] = 0
 	}
 	for s := 0; s < v.numSlots; s++ {
@@ -440,9 +546,9 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 		v.dying[s] = true
 		v.targetExp[s] = 0
 		if v.info.ID == InstChoir && slurred {
-			v.fadeRate[s] = 0.13
+			v.fadeRate[s] = 0.08
 		} else if v.info.ID == InstChoir {
-			v.fadeRate[s] = 0.24
+			v.fadeRate[s] = 0.12
 		} else if slurred {
 			v.fadeRate[s] = 0.28
 		} else {
@@ -479,9 +585,9 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	}
 	if v.info.ID == InstChoir {
 		if slurred {
-			startExp, peakExp, rate = 72.0, 118.0, 0.22
+			startExp, peakExp, rate = 32.0, 108.0, 0.11
 		} else {
-			startExp, peakExp, rate = 78.0, 118.0, 0.28
+			startExp, peakExp, rate = 32.0, 108.0, 0.14
 		}
 	}
 
@@ -495,11 +601,31 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	v.lastPitch = midi
 	v.pitchBend = 0
 
-	c := v.ch[newSlot]
-	v.sendPitchBend(c)
-	v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(startExp))
-	v.synth.ProcessMidiMessage(c, 0xB0, 1, 0)
-	v.synth.NoteOn(c, midi, velAdj)
+	if len(v.choirLayers) > 0 {
+		for li := range v.choirLayers {
+			c := v.choirLayers[li].ch[newSlot]
+			lm := v.choirLayerMidi(li, midi)
+			lv := velAdj + v.choirLayers[li].velDelta
+			minVel := int32(40)
+			if li == 2 {
+				minVel = 36
+			}
+			if lv < minVel {
+				lv = minVel
+			}
+			v.choirLayers[li].midi[newSlot] = lm
+			v.sendPitchBend(c)
+			v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(startExp))
+			v.synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+			v.synth.NoteOn(c, lm, lv)
+		}
+	} else {
+		c := v.ch[newSlot]
+		v.sendPitchBend(c)
+		v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(startExp))
+		v.synth.ProcessMidiMessage(c, 0xB0, 1, 0)
+		v.synth.NoteOn(c, midi, velAdj)
+	}
 }
 
 func (v *voice) releaseSoft() {
@@ -539,7 +665,12 @@ func (v *voice) hardStop() {
 		v.dying[s] = false
 		v.expr[s] = 0
 		v.targetExp[s] = 0
-		v.synth.ProcessMidiMessage(v.ch[s], 0xE0, 0, 64)
+		for li := range v.choirLayers {
+			v.choirLayers[li].midi[s] = 0
+		}
+		v.forEachChannel(s, func(c int32) {
+			v.synth.ProcessMidiMessage(c, 0xE0, 0, 64)
+		})
 	}
 	v.idleTicks = 999
 }
@@ -552,7 +683,9 @@ func (v *voice) applyPitchDrop(target, slew float64) {
 	v.pitchBend += (target - v.pitchBend) * slew
 	for s := 0; s < v.numSlots; s++ {
 		if v.midi[s] > 0 {
-			v.sendPitchBend(v.ch[s])
+			v.forEachChannel(s, func(c int32) {
+				v.sendPitchBend(c)
+			})
 		}
 	}
 }
@@ -564,7 +697,9 @@ func (v *voice) setDetune(bend float64) {
 		return
 	}
 	for s := 0; s < v.numSlots; s++ {
-		v.sendPitchBend(v.ch[s])
+		v.forEachChannel(s, func(c int32) {
+			v.sendPitchBend(c)
+		})
 	}
 }
 
@@ -594,9 +729,20 @@ func (v *voice) tick() {
 			c := v.ch[s]
 			if v.dying[s] {
 				v.expr[s] += (0 - v.expr[s]) * v.fadeRate[s]
-				v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(v.expr[s]))
+				v.forEachChannel(s, func(cc int32) {
+					v.synth.ProcessMidiMessage(cc, 0xB0, 11, int32(v.expr[s]))
+				})
 				if v.expr[s] < 3.0 {
-					v.synth.NoteOff(c, v.midi[s])
+					if len(v.choirLayers) > 0 {
+						for li := range v.choirLayers {
+							if lm := v.choirLayers[li].midi[s]; lm > 0 {
+								v.synth.NoteOff(v.choirLayers[li].ch[s], lm)
+								v.choirLayers[li].midi[s] = 0
+							}
+						}
+					} else {
+						v.synth.NoteOff(c, v.midi[s])
+					}
 					v.midi[s] = 0
 					v.dying[s] = false
 				}
@@ -606,7 +752,7 @@ func (v *voice) tick() {
 				v.dying[s] = true
 				v.targetExp[s] = 0
 				if v.info.ID == InstChoir {
-					v.fadeRate[s] = 0.09
+					v.fadeRate[s] = 0.06
 				} else {
 					v.fadeRate[s] = 0.16
 				}
@@ -623,11 +769,15 @@ func (v *voice) tick() {
 			} else if v.expr[s] < 1 {
 				v.expr[s] = 1
 			}
-			v.synth.ProcessMidiMessage(c, 0xB0, 11, int32(v.expr[s]))
+			v.forEachChannel(s, func(cc int32) {
+				v.synth.ProcessMidiMessage(cc, 0xB0, 11, int32(v.expr[s]))
+			})
 
 			if v.info.VibMax > 0 && v.age[s] >= 17 && v.age[s] <= 52 {
 				vib := int32(float64(v.age[s]-17) / 35.0 * float64(v.info.VibMax))
-				v.synth.ProcessMidiMessage(c, 0xB0, 1, vib)
+				v.forEachChannel(s, func(cc int32) {
+					v.synth.ProcessMidiMessage(cc, 0xB0, 1, vib)
+				})
 			}
 		}
 	}
@@ -728,6 +878,26 @@ func NewEnsemble(sf *meltysynth.SoundFont, mobileMode bool) *Ensemble {
 		compGain:   1.55,
 		masterGain: 1.0,
 	}
+}
+
+// SetSoundFont attaches a SoundFont lazily once sf2.pack finishes loading on WASM.
+func (e *Ensemble) SetSoundFont(sf *meltysynth.SoundFont) {
+	if e == nil || sf == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.sf = sf
+}
+
+// HasSoundFont reports whether a SoundFont is attached to this ensemble.
+func (e *Ensemble) HasSoundFont() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.sf != nil
 }
 
 // Prewarm allocates synthesizers for the given instruments up front so their

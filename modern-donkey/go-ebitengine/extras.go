@@ -62,7 +62,7 @@ func (g *game) respawnDelaySec() float64 {
 }
 
 func (g *game) goatSpeed() float64 {
-	return -(haterBaseVX*g.levelSpeedScale() + float64(g.factor)*haterFactorVX)
+	return -(haterBaseVX*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*haterFactorVX)
 }
 
 // safeGoatGap is the spacing that leaves time to land (~1.67s airtime) and jump again.

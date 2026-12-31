@@ -394,6 +394,10 @@ func (g *game) trophiesDone() bool { return g.trophyIdx >= len(g.trophies) }
 
 func (g *game) updateTrophyRoom(advance bool) {
 	g.pollCompositionExport()
+	if g.exportModalOpen {
+		g.updateExportModal()
+		return
+	}
 	if g.exportBusy {
 		return
 	}
@@ -416,7 +420,7 @@ func (g *game) updateTrophyRoom(advance bool) {
 		case "speed":
 			g.cycleTrophySpeed()
 		case "export":
-			g.triggerCompositionExport()
+			g.openExportModal()
 		default:
 			g.resetTrophySpeed()
 			g.sound.stopAllVO()
@@ -1328,7 +1332,7 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 		spdBg = color.RGBA{198, 138, 24, 244}
 	}
 	drawTrophyButton(screen, lblFace, 504, worldH-74, 230, 52, spdLbl, spdBg)
-	if len(g.l8Composition.Events) > 0 {
+	if g.hasExportableMusic() {
 		expLbl := "EXPORT .MP3"
 		expBg := color.RGBA{42, 126, 78, 235}
 		if g.exportBusy {
@@ -1363,7 +1367,11 @@ func (g *game) getSoundFont() (*meltysynth.SoundFont, error) {
 		g.cachedSF2 = g.sound.quartet.sf
 		return g.cachedSF2, nil
 	}
-	sf, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+	raw := getQuartetSF2Bytes()
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("soundfont not loaded yet")
+	}
+	sf, err := meltysynth.NewSoundFont(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -1371,11 +1379,242 @@ func (g *game) getSoundFont() (*meltysynth.SoundFont, error) {
 	return sf, nil
 }
 
+func (g *game) levelCompEvents(idx int) []chamber.RecordedEvent {
+	if idx < 0 || idx >= len(g.levelComps) {
+		return nil
+	}
+	if len(g.levelComps[idx].Events) > 0 {
+		return g.levelComps[idx].Events
+	}
+	// Legacy fallback: if all 4 per-level buffers are empty but l8Composition has events, expose under LV 10.
+	if idx == 3 && len(g.l8Composition.Events) > 0 {
+		anyPerLevel := false
+		for i := 0; i < 4; i++ {
+			if len(g.levelComps[i].Events) > 0 {
+				anyPerLevel = true
+				break
+			}
+		}
+		if !anyPerLevel {
+			return g.l8Composition.Events
+		}
+	}
+	return nil
+}
+
+func (g *game) levelCompTotalTicks(idx int) int {
+	if idx < 0 || idx >= len(g.levelComps) {
+		return 0
+	}
+	if len(g.levelComps[idx].Events) > 0 {
+		t := g.levelComps[idx].TotalTicks
+		for _, ev := range g.levelComps[idx].Events {
+			if ev.Tick+ev.DurTicks > t {
+				t = ev.Tick + ev.DurTicks
+			}
+		}
+		return t
+	}
+	if idx == 3 && len(g.l8Composition.Events) > 0 {
+		anyPerLevel := false
+		for i := 0; i < 4; i++ {
+			if len(g.levelComps[i].Events) > 0 {
+				anyPerLevel = true
+				break
+			}
+		}
+		if !anyPerLevel {
+			return g.l8Composition.TotalTicks
+		}
+	}
+	return 0
+}
+
+func (g *game) hasExportableMusic() bool {
+	for i := 0; i < 4; i++ {
+		if len(g.levelCompEvents(i)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *game) openExportModal() {
+	g.exportModalOpen = true
+	g.exportStatus = ""
+	g.exportProgress = 0
+	for i := 0; i < 4; i++ {
+		g.exportSel[i] = len(g.levelCompEvents(i)) > 0
+	}
+}
+
+func (g *game) buildCombinedExportComp() chamber.Composition {
+	var combined chamber.Composition
+	var names []string
+	cursor := 0
+	levelLabels := [4]string{"LV7", "LV8", "LV9", "LV10"}
+	for i := 0; i < 4; i++ {
+		if !g.exportSel[i] {
+			continue
+		}
+		evs := g.levelCompEvents(i)
+		if len(evs) == 0 {
+			continue
+		}
+		if len(names) > 0 {
+			cursor += 60 // 1.0s breath gap between stitched levels
+		}
+		names = append(names, levelLabels[i])
+		minTick := evs[0].Tick
+		for _, ev := range evs[1:] {
+			if ev.Tick < minTick {
+				minTick = ev.Tick
+			}
+		}
+		if minTick < 0 {
+			minTick = 0
+		}
+		maxLocal := 0
+		for _, ev := range evs {
+			rel := ev.Tick - minTick
+			if rel < 0 {
+				rel = 0
+			}
+			combined.Events = append(combined.Events, chamber.RecordedEvent{
+				Tick:     cursor + rel,
+				Inst:     ev.Inst,
+				Midi:     ev.Midi,
+				Vel:      ev.Vel,
+				DurTicks: ev.DurTicks,
+				Slurred:  ev.Slurred,
+			})
+			if rel+ev.DurTicks > maxLocal {
+				maxLocal = rel + ev.DurTicks
+			}
+		}
+		if tt := g.levelCompTotalTicks(i) - minTick; tt > maxLocal {
+			maxLocal = tt
+		}
+		cursor += maxLocal
+	}
+	combined.TotalTicks = cursor
+	if len(names) == 0 {
+		combined.Title = "Donkey Suite"
+	} else {
+		combined.Title = "Donkey Suite (" + strings.Join(names, "+") + ")"
+	}
+	return combined
+}
+
+func (g *game) startSelectedCompositionExport() {
+	if g.exportBusy {
+		return
+	}
+	comp := g.buildCombinedExportComp()
+	if len(comp.Events) == 0 {
+		g.exportStatus = "SELECT AT LEAST ONE RECORDED LEVEL"
+		g.exportStatusTicks = 240
+		return
+	}
+	// Check if any selected event requires SF2 (pure-Go DSP levels export without SF2!).
+	needsSF2 := false
+	for _, ev := range comp.Events {
+		if int(ev.Inst) < int(chamber.InstIslandBass) {
+			needsSF2 = true
+			break
+		}
+	}
+	if needsSF2 && len(getQuartetSF2Bytes()) == 0 {
+		prioritizePack("sf2")
+		g.exportStatus = "LOADING SOUNDFONT — TRY AGAIN IN A MOMENT"
+		g.exportStatusTicks = 240
+		return
+	}
+	g.exportComp = comp
+	g.exportBusy = true
+	g.exportPrepTicks = 2
+	g.exportProgress = 0
+	g.exportPhase = "PREPARING .MP3 EXPORT..."
+	g.exportWorker = nil
+	g.exportSpinnerTicks = 0
+	g.exportSuccessTicks = 0
+	g.exportStatus = "SAVING .MP3 — PLEASE WAIT..."
+	g.exportStatusTicks = 600
+	g.exportPausedAudio = false
+	if g.l8Player != nil && g.l8Player.IsPlaying() {
+		g.l8Player.Pause()
+		g.exportPausedAudio = true
+	}
+}
+
+func (g *game) updateExportModal() {
+	if g.exportBusy {
+		return
+	}
+	// Keyboard shortcuts: 7/8/9/0 toggle LV 7..10; Enter exports; Esc cancels with no save.
+	keys := [4]ebiten.Key{ebiten.Key7, ebiten.Key8, ebiten.Key9, ebiten.Key0}
+	for i, k := range keys {
+		if inpututil.IsKeyJustPressed(k) && len(g.levelCompEvents(i)) > 0 {
+			g.exportSel[i] = !g.exportSel[i]
+			g.exportStatus = ""
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		g.exportModalOpen = false
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		g.startSelectedCompositionExport()
+		return
+	}
+	const (
+		bw = float32(640)
+		bh = float32(436)
+	)
+	bx := float32(worldW/2) - bw/2
+	by := float32(worldH/2) - bh/2
+	check := func(x, y int) bool {
+		fx, fy := float32(x), float32(y)
+		// 4 level checkbox rows
+		for i := 0; i < 4; i++ {
+			ry := by + 84 + float32(i)*50
+			if fx >= bx+36 && fx <= bx+bw-36 && fy >= ry && fy <= ry+42 {
+				if len(g.levelCompEvents(i)) > 0 {
+					g.exportSel[i] = !g.exportSel[i]
+					g.exportStatus = ""
+				}
+				return true
+			}
+		}
+		// Bottom buttons: EXPORT .MP3 (left) & CANCEL/CLOSE (right)
+		btnY := by + bh - 68
+		if fy >= btnY && fy <= btnY+46 {
+			if fx >= bx+64 && fx <= bx+304 {
+				g.startSelectedCompositionExport()
+				return true
+			}
+			if fx >= bx+336 && fx <= bx+576 {
+				g.exportModalOpen = false
+				return true
+			}
+		}
+		return false
+	}
+	for _, id := range inpututil.AppendJustPressedTouchIDs(nil) {
+		if check(ebiten.TouchPosition(id)) {
+			return
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		check(ebiten.CursorPosition())
+	}
+}
+
 func (g *game) triggerCompositionExport() {
 	if g.exportBusy {
 		return
 	}
-	if len(g.l8Composition.Events) == 0 || len(quartetSF2) == 0 {
+	if len(g.l8Composition.Events) == 0 || len(getQuartetSF2Bytes()) == 0 {
 		g.exportStatus = "NO COMPOSITION TO EXPORT"
 		g.exportStatusTicks = 240
 		return
@@ -1417,16 +1656,27 @@ func (g *game) pollCompositionExport() {
 		return
 	}
 	if g.exportWorker == nil {
-		sf, err := g.getSoundFont()
-		if err != nil {
-			g.exportBusy = false
-			if g.exportPausedAudio && g.l8Player != nil {
-				g.l8Player.Play()
+		needsSF2 := false
+		for _, ev := range g.exportComp.Events {
+			if int(ev.Inst) < int(chamber.InstIslandBass) {
+				needsSF2 = true
+				break
 			}
-			g.exportPausedAudio = false
-			g.exportStatus = "SAVE FAILED: " + err.Error()
-			g.exportStatusTicks = 360
-			return
+		}
+		var sf *meltysynth.SoundFont
+		if needsSF2 {
+			var err error
+			sf, err = g.getSoundFont()
+			if err != nil {
+				g.exportBusy = false
+				if g.exportPausedAudio && g.l8Player != nil {
+					g.l8Player.Play()
+				}
+				g.exportPausedAudio = false
+				g.exportStatus = "SAVE FAILED: " + err.Error()
+				g.exportStatusTicks = 360
+				return
+			}
 		}
 		g.exportWorker = chamber.NewMP3Exporter(sf, g.exportComp)
 		g.exportPhase = "ENCODING STEREO .MP3..."
@@ -1455,6 +1705,130 @@ func (g *game) pollCompositionExport() {
 	g.exportStatus = msg
 	g.exportStatusTicks = 600
 	g.exportSuccessTicks = 180
+}
+
+func (g *game) drawExportModal(screen *ebiten.Image) {
+	if !g.exportModalOpen {
+		g.drawExportProcessingModal(screen)
+		return
+	}
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(10, 14, 18, 192), false)
+	const (
+		bw = float32(640)
+		bh = float32(436)
+	)
+	bx := float32(worldW/2) - bw/2
+	by := float32(worldH/2) - bh/2
+	vector.DrawFilledRect(screen, bx-4, by-4, bw+8, bh+8, straightRGBA(218, 182, 92, 245), false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, straightRGBA(34, 24, 18, 250), false)
+	vector.StrokeRect(screen, bx+2, by+2, bw-4, bh-4, 1.5, straightRGBA(146, 112, 54, 215), false)
+
+	var titleF, hudF *text.GoTextFace
+	if g.fonts != nil {
+		titleF = g.fonts.subtitle
+		hudF = g.fonts.hudLabel
+	}
+	drawCenteredText(screen, titleF, "SAVE .MP3 — WHICH LEVEL?", worldW/2, float64(by)+40, roosterYellow)
+	drawCenteredText(screen, hudF, "COMBINES CHECKED LEVELS INTO ONE STEREO .MP3", worldW/2, float64(by)+66, creamColor)
+
+	labels := [4]string{
+		"LV 7  ·  CLASSIC QUARTET",
+		"LV 8  ·  SUNLIT TROPICAL",
+		"LV 9  ·  COSMIC MOOG",
+		"LV 10 ·  GRAND SYMPHONY",
+	}
+	anySel := false
+	estTicks := 0
+	for i := 0; i < 4; i++ {
+		ry := by + 84 + float32(i)*50
+		hasData := len(g.levelCompEvents(i)) > 0
+		sel := g.exportSel[i] && hasData
+		if sel {
+			if anySel {
+				estTicks += 60
+			}
+			anySel = true
+			estTicks += g.levelCompTotalTicks(i)
+		}
+		rowBg := straightRGBA(26, 20, 16, 225)
+		rowBd := straightRGBA(98, 82, 58, 180)
+		fg := color.Color(straightRGBA(146, 136, 124, 200))
+		if sel {
+			rowBg = straightRGBA(36, 72, 62, 244)
+			rowBd = straightRGBA(136, 236, 214, 240)
+			fg = color.White
+		} else if hasData {
+			rowBg = straightRGBA(44, 34, 26, 238)
+			rowBd = straightRGBA(198, 162, 86, 220)
+			fg = creamColor
+		}
+		vector.DrawFilledRect(screen, bx+36, ry, bw-72, 42, rowBg, false)
+		vector.StrokeRect(screen, bx+36, ry, bw-72, 42, 1.8, rowBd, false)
+		mark := "[ ]"
+		if sel {
+			mark = "[X]"
+		} else if !hasData {
+			mark = "[-]"
+		}
+		drawCenteredText(screen, hudF, mark, float64(bx+68), float64(ry+21), fg)
+		drawCenteredText(screen, hudF, labels[i], float64(bx+256), float64(ry+21), fg)
+		durTxt := "NOT RECORDED"
+		if hasData {
+			sec := g.levelCompTotalTicks(i) / 60
+			durTxt = fmt.Sprintf("%d:%02d", sec/60, sec%60)
+		}
+		drawCenteredText(screen, hudF, durTxt, float64(bx+bw-106), float64(ry+21), fg)
+	}
+
+	// Embedded progress / status band inside the dialog
+	midY := by + 306
+	if g.exportBusy {
+		scx := bx + 112
+		scy := midY + 4
+		for i := 0; i < 8; i++ {
+			ang := float64(g.exportSpinnerTicks)*0.16 + float64(i)*math.Pi/4.0
+			a := uint8(60 + (i*190)/7)
+			drawFillCircleFast(screen, scx+float32(math.Cos(ang))*10, scy+float32(math.Sin(ang))*10, 2.8, straightRGBA(255, 232, 138, a))
+		}
+		drawCenteredText(screen, hudF, g.exportPhase, worldW/2+12, float64(scy), color.White)
+		prog := math.Max(0, math.Min(1, g.exportProgress))
+		barW, barH := float32(480), float32(20)
+		barX, barY := float32(worldW/2)-barW/2, midY+22
+		vector.DrawFilledRect(screen, barX, barY, barW, barH, straightRGBA(18, 14, 12, 240), false)
+		if fw := barW * float32(prog); fw > 1 {
+			vector.DrawFilledRect(screen, barX+2, barY+2, float32(math.Max(0, float64(fw-4))), barH-4, straightRGBA(236, 192, 68, 250), false)
+		}
+		vector.StrokeRect(screen, barX, barY, barW, barH, 1.8, straightRGBA(222, 186, 102, 235), false)
+		drawShadowedText(screen, hudF, fmt.Sprintf("%d%%", int(math.Round(prog*100))), worldW/2, float64(barY+barH/2-1), color.White)
+	} else if g.exportStatus != "" {
+		clr := color.Color(roosterYellow)
+		if g.exportSuccessTicks > 0 {
+			clr = color.RGBA{136, 246, 184, 255}
+		}
+		drawCenteredText(screen, hudF, g.exportStatus, worldW/2, float64(midY+16), clr)
+	} else if anySel {
+		sec := estTicks / 60
+		drawCenteredText(screen, hudF, fmt.Sprintf("1 COMBINED .MP3  ·  TOTAL %d:%02d", sec/60, sec%60), worldW/2, float64(midY+16), roosterYellow)
+	} else {
+		drawCenteredText(screen, hudF, "CHECK AT LEAST ONE LEVEL TO EXPORT", worldW/2, float64(midY+16), straightRGBA(226, 152, 132, 240))
+	}
+
+	btnY := by + bh - 68
+	expBg := color.RGBA{42, 126, 78, 240}
+	if g.exportBusy || !anySel {
+		expBg = color.RGBA{64, 68, 66, 210}
+	}
+	drawTrophyButton(screen, hudF, bx+64, btnY, 240, 46, "EXPORT .MP3", expBg)
+	cancelLbl := "CANCEL"
+	cancelBg := color.RGBA{138, 48, 52, 236}
+	if g.exportSuccessTicks > 0 {
+		cancelLbl = "CLOSE"
+		cancelBg = color.RGBA{52, 74, 96, 238}
+	}
+	if g.exportBusy {
+		cancelBg = color.RGBA{64, 60, 60, 190}
+	}
+	drawTrophyButton(screen, hudF, bx+336, btnY, 240, 46, cancelLbl, cancelBg)
 }
 
 func (g *game) drawExportProcessingModal(screen *ebiten.Image) {
@@ -1553,7 +1927,7 @@ func (g *game) trophyButtonHit() (bool, string) {
 			if fx >= 502 && fx <= 736 {
 				return true, "speed"
 			}
-			if len(g.l8Composition.Events) > 0 && fx >= 752 && fx <= 986 {
+			if g.hasExportableMusic() && fx >= 752 && fx <= 986 {
 				return true, "export"
 			}
 			if fx >= 1074 && fx <= 1258 {

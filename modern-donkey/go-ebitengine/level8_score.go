@@ -82,6 +82,60 @@ func (s *level8State) rearrangeFromNextMeasure(doubleBar bool, label string) {
 	}
 }
 
+// rearrangeQueuedRosterInBars keeps the current in-progress bar and upcoming barsAhead-1 bars intact,
+// stamps the barsAhead-th barline to apply s.queuedVoices, and regenerates lookahead notes from there onward.
+func (s *level8State) rearrangeQueuedRosterInBars(barsAhead int) {
+	if s == nil || !s.hasQueuedRoster {
+		return
+	}
+	if barsAhead < 1 {
+		barsAhead = 1
+	}
+	var futureXs []float64
+	for _, bl := range s.barLines {
+		if bl.x > l8PlayheadX+48 {
+			futureXs = append(futureXs, bl.x)
+		}
+	}
+	var cutX float64
+	if len(futureXs) >= barsAhead {
+		cutX = futureXs[barsAhead-1]
+	} else if len(futureXs) > 0 {
+		cutX = futureXs[len(futureXs)-1] + l8BarPx*float64(barsAhead-len(futureXs))
+	} else {
+		cutX = l8PlayheadX + l8BarPx*float64(barsAhead)
+	}
+	for i := range s.songNotes {
+		nt := &s.songNotes[i]
+		if nt.x >= cutX-2 && !nt.played && !nt.dying && !nt.isChoirMel {
+			nt.dying = true
+		}
+	}
+	keptBL := s.barLines[:0]
+	for _, bl := range s.barLines {
+		if bl.x < cutX-10 {
+			keptBL = append(keptBL, bl)
+		}
+	}
+	s.barLines = keptBL
+	lbl := "ROSTER: " + queuedRosterLabel(s.queuedVoices)
+	s.nextBarX = cutX
+	for i := 0; i < 3; i++ {
+		s.spawnMovementBarWithRoster(s.queuedVoices)
+		if i == 0 && len(s.barLines) > 0 {
+			for j := len(s.barLines) - 1; j >= 0; j-- {
+				if math.Abs(s.barLines[j].x-cutX) < 4 {
+					s.barLines[j].isDouble = true
+					s.barLines[j].label = lbl
+					s.barLines[j].applyRoster = true
+					s.barLines[j].roster = s.queuedVoices
+					break
+				}
+			}
+		}
+	}
+}
+
 func (s *level8State) transposeQueuedNotes(delta int32) {
 	if delta == 0 {
 		return
@@ -181,9 +235,9 @@ func (s *level8State) applyLiveMix(ens *chamber.Ensemble) {
 			ens.SetVolume(slots[i].inst, vols[i])
 		}
 		if s.level == 9 {
-			choirV := int32(118)
+			choirV := int32(100)
 			if s.choirSurgeTicks > 0 {
-				choirV = 126
+				choirV = 110
 			}
 			ens.SetVolume(chamber.InstChoir, choirV)
 			boost := 0.0
@@ -203,27 +257,21 @@ func (s *level8State) applyLiveMix(ens *chamber.Ensemble) {
 		return
 	}
 	if s.usesQueuedInstrumentation() {
-		// Level 10: play strictly the active movement's locked roster.
-		bassV, celloV, violaV, violinV, pizzV := int32(36), int32(36), int32(36), int32(36), int32(36)
-		if s.playingVoices[l8SlotBass] {
-			bassV = 124
+		// Level 10: active voices play full; dropped voices drop to TRUE silence (0) with soft release.
+		setVoice := func(on bool, inst chamber.InstrumentID, vol int32) {
+			if on {
+				ens.SetVolume(inst, vol)
+			} else {
+				ens.SetVolume(inst, 0)
+				ens.ReleaseSoft(inst)
+			}
 		}
-		if s.playingVoices[l8SlotCello] {
-			celloV = 124
-			violaV = 112
-		}
-		if s.playingVoices[l8SlotViolin] {
-			violinV = 124
-		}
-		if s.playingVoices[l8SlotPerc] {
-			pizzV = 124
-		}
-		ens.SetVolume(chamber.InstContrabass, bassV)
-		ens.SetVolume(chamber.InstCello, celloV)
-		ens.SetVolume(chamber.InstViola, violaV)
-		ens.SetVolume(chamber.InstViolin, violinV)
-		ens.SetVolume(chamber.InstPizzicato, pizzV)
-		ens.SetVolume(chamber.InstChoir, 118)
+		setVoice(s.playingVoices[l8SlotBass], chamber.InstContrabass, 124)
+		setVoice(s.playingVoices[l8SlotCello], chamber.InstCello, 124)
+		setVoice(s.playingVoices[l8SlotCello], chamber.InstViola, 112)
+		setVoice(s.playingVoices[l8SlotViolin], chamber.InstViolin, 124)
+		setVoice(s.playingVoices[l8SlotPerc], chamber.InstPizzicato, 124)
+		ens.SetVolume(chamber.InstChoir, 100)
 		ens.SetVolume(chamber.InstPiano, 118)
 		ens.SetVolume(chamber.InstTimpani, 118)
 		return
@@ -747,6 +795,22 @@ func (s *level8State) emitSpaceRockBar(bx float64, chd chamber.Chord, barIn16, b
 }
 
 func (s *level8State) spawnMovementBar() {
+	roster := s.playingVoices
+	if s.usesQueuedInstrumentation() && s.hasQueuedRoster {
+		futureBars := 0
+		for _, bl := range s.barLines {
+			if bl.x > l8PlayheadX+48 {
+				futureBars++
+			}
+		}
+		if futureBars >= s.queuedBarsLeft {
+			roster = s.queuedVoices
+		}
+	}
+	s.spawnMovementBarWithRoster(roster)
+}
+
+func (s *level8State) spawnMovementBarWithRoster(roster [l8NumSlots]bool) {
 	mv := s.movement
 	barIn16 := s.barIndex % 16
 	phraseHalf := (s.barIndex / 8) % 2
@@ -786,7 +850,7 @@ func (s *level8State) spawnMovementBar() {
 	allPlaying := true
 	if s.usesQueuedInstrumentation() {
 		for i := 0; i < int(l8NumSlots); i++ {
-			if !s.playingVoices[i] {
+			if !roster[i] {
 				allPlaying = false
 				break
 			}
@@ -794,7 +858,7 @@ func (s *level8State) spawnMovementBar() {
 	}
 	if s.usesQueuedInstrumentation() && !allPlaying {
 		for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
-			if s.playingVoices[i] {
+			if roster[i] {
 				s.emitSoloVoiceBar(i, bx, chd, mv, barInSec, shift)
 			}
 		}
@@ -1029,21 +1093,24 @@ func (g *game) syncL8PlayerVolume() {
 }
 
 func (g *game) ensureL8Ensemble() {
-	if g.l8Ensemble != nil {
-		return
-	}
 	var sf *meltysynth.SoundFont
 	if g.sound != nil && g.sound.quartet != nil && g.sound.quartet.sf != nil {
 		sf = g.sound.quartet.sf
-	} else if len(quartetSF2) > 0 {
-		parsed, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
-		if err != nil {
-			return
+	} else if g.cachedSF2 != nil {
+		sf = g.cachedSF2
+	} else if raw := getQuartetSF2Bytes(); len(raw) > 0 {
+		if parsed, err := meltysynth.NewSoundFont(bytes.NewReader(raw)); err == nil {
+			sf = parsed
+			g.cachedSF2 = parsed
 		}
-		sf = parsed
-	} else {
+	}
+	if g.l8Ensemble != nil {
+		if sf != nil && !g.l8Ensemble.HasSoundFont() {
+			g.l8Ensemble.SetSoundFont(sf)
+		}
 		return
 	}
+	// Allow creating the ensemble with sf == nil for pure-Go DSP Level 8.
 	g.l8Ensemble = chamber.NewEnsemble(sf, g.controls().isMobile())
 	if g.sound != nil && g.sound.ctx != nil {
 		if p, err := g.sound.ctx.NewPlayer(g.l8Ensemble); err == nil {

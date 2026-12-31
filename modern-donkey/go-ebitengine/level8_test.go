@@ -54,9 +54,15 @@ func TestLevel8FixedFourVoicesAndHarpFirst(t *testing.T) {
 		t.Fatalf("expected rich string arrangement (violin>=6 viola>=3 total>=12), got violin=%d viola=%d total=%d", violinCount, violaCount, stringNotes)
 	}
 
+	// All 4 voices start playing on Level 10; first tap on Pizzicato queues it to DROP in 2 bars,
+	// second tap toggles it back ON to JOIN.
 	g.setLevel8Spotlight(l8SlotPerc)
-	if !g.l8.hasQueuedRoster || !g.l8.queuedVoices[l8SlotPerc] || !g.run.l8LeadUsed[l8SlotPerc] {
-		t.Fatalf("expected Pizzicato queued for next movement and trophy flag set")
+	if !g.l8.hasQueuedRoster || g.l8.queuedVoices[l8SlotPerc] || g.l8.queuedBarsLeft != 2 {
+		t.Fatalf("expected Pizzicato queued to DROP in 2 bars, hasQueued=%v voices=%v bars=%d", g.l8.hasQueuedRoster, g.l8.queuedVoices, g.l8.queuedBarsLeft)
+	}
+	g.setLevel8Spotlight(l8SlotPerc)
+	if !g.l8.queuedVoices[l8SlotPerc] || !g.run.l8LeadUsed[l8SlotPerc] {
+		t.Fatalf("expected second toggle to re-queue Pizzicato ON and set trophy flag")
 	}
 }
 
@@ -2838,14 +2844,14 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	if len(s.birds) != 0 {
 		t.Fatalf("expected 0 chorus birds in L10, got %d", len(s.birds))
 	}
-	// Queued instrumentation must NOT alter playingVoices mid-movement; applies only on advanceMovement.
+	// Queued instrumentation must NOT alter playingVoices immediately; applies in 2 bars or on advanceMovement.
 	origPlaying := s.playingVoices
 	g.catchSoloRelic(&l8SoloRelic{x: 300, y: 240, slot: l8SlotCello})
 	if s.playingVoices != origPlaying {
-		t.Fatalf("expected playingVoices unchanged mid-movement, got %v vs %v", s.playingVoices, origPlaying)
+		t.Fatalf("expected playingVoices unchanged immediately, got %v vs %v", s.playingVoices, origPlaying)
 	}
-	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] {
-		t.Fatalf("expected Cello queued for next movement, hasQueued=%v voices=%v", s.hasQueuedRoster, s.queuedVoices)
+	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] || s.queuedBarsLeft != 2 {
+		t.Fatalf("expected Cello queued with 2 bars left, hasQueued=%v voices=%v bars=%d", s.hasQueuedRoster, s.queuedVoices, s.queuedBarsLeft)
 	}
 	// Passive body collision with Movement Rooster must NOT catch it in L10.
 	r := l8Rooster{x: s.donkeyX(), y: l8DonkeyBaseY + s.donkeyY, vx: -158, combo: [2]byte{'D', 'O'}, inRange: true}
@@ -2861,7 +2867,7 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	if s.movement != 0 {
 		t.Fatalf("expected out-of-range key combo NOT to advance movement")
 	}
-	// In-range desktop 2-letter combo advances movement AND applies queued roster!
+	// In-range desktop 2-letter combo advances movement AND applies queued roster immediately!
 	s.roosters[0].inRange = true
 	g.tryTriggerL10RoosterKey('D')
 	g.tryTriggerL10RoosterKey('O')
@@ -2904,26 +2910,101 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	if !seenFeint || !seenPincer {
 		t.Fatalf("expected L10 to spawn both Feint (%v) and Pincer (%v) goats", seenFeint, seenPincer)
 	}
-	// Verify medallion toggle queuing (setLevel8Spotlight) on L10.
+	// Verify medallion toggle queuing starts from playingVoices (currently Cello-only) and applies in 2 bars!
 	origM1Playing := s.playingVoices
 	g.setLevel8Spotlight(l8SlotBass)
 	if s.playingVoices != origM1Playing {
-		t.Fatalf("expected setLevel8Spotlight NOT to alter playingVoices mid-movement")
+		t.Fatalf("expected setLevel8Spotlight NOT to alter playingVoices immediately")
 	}
-	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotBass] || s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected Bass-only queued after first toggle, got %v", s.queuedVoices)
+	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] || !s.queuedVoices[l8SlotBass] || s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected Cello+Bass queued to join after toggling Bass on, got %v", s.queuedVoices)
 	}
 	g.setLevel8Spotlight(l8SlotViolin)
-	if !s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected Bass+Violin queued after second toggle, got %v", s.queuedVoices)
+	if !s.queuedVoices[l8SlotCello] || !s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected Cello+Bass+Violin queued after toggling Violin on, got %v", s.queuedVoices)
 	}
+	g.setLevel8Spotlight(l8SlotCello)
 	g.setLevel8Spotlight(l8SlotBass)
-	if s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected Bass toggled off leaving Violin queued, got %v", s.queuedVoices)
+	if s.queuedVoices[l8SlotCello] || s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected only Violin left queued, got %v", s.queuedVoices)
 	}
 	g.setLevel8Spotlight(l8SlotViolin)
 	if !s.queuedVoices[l8SlotViolin] {
 		t.Fatalf("expected last queued voice Violin to remain true (cannot leave 0 voices queued), got %v", s.queuedVoices)
+	}
+	// Passing 2 barlines applies the queued roster automatically!
+	s.barLines = []l8BarLine{
+		{x: l8PlayheadX + 2, passed: false},
+		{x: l8PlayheadX + 3, passed: false, applyRoster: true, roster: s.queuedVoices},
+	}
+	g.updateL8BarlinesAndNotes(s)
+	if s.hasQueuedRoster || !s.playingVoices[l8SlotViolin] || s.playingVoices[l8SlotCello] {
+		t.Fatalf("expected 2-bar transition to apply Violin-only roster, hasQueued=%v playing=%v", s.hasQueuedRoster, s.playingVoices)
+	}
+}
+
+func TestHighScoreSyncAndExportModalStitching(t *testing.T) {
+	g := newGame()
+	g.highScore = 777
+	g.score = 15957
+	g.enterFinale(true)
+	if g.highScore != 15957 {
+		t.Fatalf("expected enterFinale to sync highScore to 15957, got %d", g.highScore)
+	}
+
+	// Verify multi-level L7..L10 MP3 stitching combines checked levels in order with 60-tick gaps.
+	ge := newGame()
+	ge.levelComps[0] = chamber.Composition{Title: "L7", TotalTicks: 100, Events: []chamber.RecordedEvent{{Tick: 10, Inst: chamber.InstViolin, Midi: 69, Vel: 100, DurTicks: 30}}}
+	ge.levelComps[1] = chamber.Composition{Title: "L8", TotalTicks: 120, Events: []chamber.RecordedEvent{{Tick: 0, Inst: chamber.InstSteelPan, Midi: 71, Vel: 96, DurTicks: 40}}}
+	ge.levelComps[2] = chamber.Composition{Title: "L9", TotalTicks: 90, Events: []chamber.RecordedEvent{{Tick: 5, Inst: chamber.InstMoogLead, Midi: 64, Vel: 96, DurTicks: 30}}}
+	ge.levelComps[3] = chamber.Composition{Title: "L10", TotalTicks: 150, Events: []chamber.RecordedEvent{{Tick: 0, Inst: chamber.InstCello, Midi: 50, Vel: 100, DurTicks: 50}}}
+	ge.openExportModal()
+	if !ge.exportModalOpen {
+		t.Fatalf("expected exportModalOpen=true")
+	}
+	for i := 0; i < 4; i++ {
+		if !ge.exportSel[i] {
+			t.Fatalf("expected level %d auto-selected", i+7)
+		}
+	}
+	ge.exportSel[2] = false // uncheck L9
+	comp := ge.buildCombinedExportComp()
+	if len(comp.Events) != 3 {
+		t.Fatalf("expected 3 stitched events (L7+L8+L10), got %d", len(comp.Events))
+	}
+	if comp.Events[0].Tick >= comp.Events[1].Tick || comp.Events[1].Tick >= comp.Events[2].Tick {
+		t.Fatalf("expected strictly ascending stitched ticks, got %+v", comp.Events)
+	}
+	// Cancel leaves exportBusy false and closes modal cleanly.
+	ge.exportModalOpen = false
+	if ge.exportBusy {
+		t.Fatalf("expected cancel not to start export")
+	}
+}
+
+func TestLogSpeedCurveAndL7FloatBlend(t *testing.T) {
+	if effectiveSpeedFactor(0) != 0 || effectiveSpeedFactor(1) != 1 {
+		t.Fatalf("expected exact effectiveSpeedFactor at 0 and 1")
+	}
+	if eff := effectiveSpeedFactor(31); eff > 6.81 || eff <= 4.0 {
+		t.Fatalf("expected damped logarithmic speed factor at 31 in (4.0, 6.8], got %.2f", eff)
+	}
+	g := newGame()
+	g.level = 7
+	g.classicFlip = true
+	for i := 0; i < 40; i++ {
+		g.updatePlaying()
+	}
+	if g.l7FloatBlend < 0.95 {
+		t.Fatalf("expected l7FloatBlend near 1.0 in classicFlip, got %.3f", g.l7FloatBlend)
+	}
+	g.classicFlip = false
+	prev := g.l7FloatBlend
+	for i := 0; i < 120; i++ {
+		g.updatePlaying()
+	}
+	if g.l7FloatBlend >= prev || g.l7FloatBlend <= 0.1 {
+		t.Fatalf("expected slow smooth bleed-back of l7FloatBlend after exiting classicFlip, prev=%.3f now=%.3f", prev, g.l7FloatBlend)
 	}
 }
 

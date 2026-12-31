@@ -218,7 +218,7 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 		g.theme.zenFocusTicks--
 	}
 
-	scrollSpd := (groundBaseSpeed*g.levelSpeedScale() + float64(g.factor)*groundFactorSpeed) * stepSec
+	scrollSpd := (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * stepSec
 	px, py := g.pinkiePos()
 	lv := g.curLv()
 
@@ -527,48 +527,93 @@ func (g *game) drawLevelThemeBack(screen *ebiten.Image, ox, oy float64) {
 		}
 
 	case 6:
-		// Deep Snowy Alpine Cliff Chasm & Wooden Ski-Jump Ramp
+		// Deep Snowy Alpine Cliff Chasm & Wooden Ski-Jump Ramp (flush with Layer 8 path top edge)
 		for _, cl := range g.theme.cliffs {
 			rx := float32(cl.x + ox)
 			rw := float32(cl.rampW)
 			rh := float32(cl.rampH)
 			gw := float32(cl.gapW)
 			gy := float32(groundY + oy)
+			pathTop := float32(layer8PathY - 6 + oy)
 			gStart := rx + rw
 			gEnd := gStart + gw
 
-			// 1. Deep alpine-blue misty gorge cutting through ground strip
-			vector.DrawFilledRect(screen, gStart, gy-6, gw, worldH-gy+16, straightRGBA(24, 48, 86, 252), false)
-			vector.DrawFilledRect(screen, gStart+12, gy+26, gw-24, worldH-gy, straightRGBA(14, 30, 58, 255), false)
-			// Jagged icy rock walls on both sides of chasm
+			// 1. Deep high-contrast dark abyssal pit cut flush with the path strip top edge
+			vector.DrawFilledRect(screen, gStart, pathTop, gw, worldH-pathTop+16, straightRGBA(12, 23, 44, 255), false)
+			vector.DrawFilledRect(screen, gStart+8, pathTop+18, gw-16, worldH-pathTop, straightRGBA(8, 16, 34, 255), false)
+			vector.DrawFilledRect(screen, gStart+18, pathTop+44, gw-36, worldH-pathTop, straightRGBA(5, 11, 24, 255), false)
+
+			// Subtle vertical rock striations fading into the abyss for depth cue
+			for k := 1; k <= 5; k++ {
+				sx := gStart + gw*float32(k)/6.0
+				vector.StrokeLine(screen, sx, pathTop+20, sx+float32((k%2)*4-2), worldH+6, 1.5, straightRGBA(36, 58, 92, 64), false)
+			}
+
+			// 2. Jagged vertical fractured rock/ice cliff walls flush against BOTH cut ends
 			var lw, rwP vector.Path
-			lw.MoveTo(gStart-6, gy-6)
-			lw.LineTo(gStart+18, gy-6)
-			lw.LineTo(gStart+12, gy+24)
-			lw.LineTo(gStart+26, gy+54)
-			lw.LineTo(gStart-6, worldH)
+			lw.MoveTo(gStart-4, pathTop)
+			lw.LineTo(gStart+14, pathTop)
+			lw.LineTo(gStart+19, pathTop+16)
+			lw.LineTo(gStart+11, pathTop+34)
+			lw.LineTo(gStart+22, pathTop+56)
+			lw.LineTo(gStart+14, pathTop+76)
+			lw.LineTo(gStart+20, worldH+8)
+			lw.LineTo(gStart-4, worldH+8)
 			lw.Close()
-			fillPath(screen, &lw, straightRGBA(76, 94, 122, 255))
-			rwP.MoveTo(gEnd+6, gy-6)
-			rwP.LineTo(gEnd-18, gy-6)
-			rwP.LineTo(gEnd-10, gy+28)
-			rwP.LineTo(gEnd-24, gy+56)
-			rwP.LineTo(gEnd+6, worldH)
+			fillPath(screen, &lw, straightRGBA(64, 78, 102, 255))
+			// Lighter icy bevel highlight along left cliff face
+			vector.StrokeLine(screen, gStart+14, pathTop, gStart+19, pathTop+16, 2.0, straightRGBA(156, 184, 214, 150), false)
+			vector.StrokeLine(screen, gStart+19, pathTop+16, gStart+11, pathTop+34, 2.0, straightRGBA(126, 156, 190, 120), false)
+
+			rwP.MoveTo(gEnd+4, pathTop)
+			rwP.LineTo(gEnd-14, pathTop)
+			rwP.LineTo(gEnd-20, pathTop+18)
+			rwP.LineTo(gEnd-12, pathTop+38)
+			rwP.LineTo(gEnd-23, pathTop+60)
+			rwP.LineTo(gEnd-15, worldH+8)
+			rwP.LineTo(gEnd+4, worldH+8)
 			rwP.Close()
-			fillPath(screen, &rwP, straightRGBA(76, 94, 122, 255))
-			// Hanging misty valley fog inside gorge
-			vector.DrawFilledRect(screen, gStart, gy+36, gw, 26, straightRGBA(198, 228, 248, 92), false)
-			// Tapered snowbank cap on landing lip
-			var lip vector.Path
-			lip.MoveTo(gEnd-12, gy+2)
-			lip.LineTo(gEnd-4, gy-7)
-			lip.LineTo(gEnd+26, gy-6)
-			lip.LineTo(gEnd+34, gy+2)
-			lip.Close()
-			fillPath(screen, &lip, straightRGBA(244, 250, 255, 255))
+			fillPath(screen, &rwP, straightRGBA(54, 68, 92, 255))
+			vector.StrokeLine(screen, gEnd-14, pathTop, gEnd-20, pathTop+18, 2.0, straightRGBA(138, 168, 198, 130), false)
+			vector.StrokeLine(screen, gEnd-20, pathTop+18, gEnd-12, pathTop+38, 2.0, straightRGBA(108, 138, 170, 105), false)
+
+			// Low misty valley glow near bottom of chasm
+			vector.DrawFilledRect(screen, gStart+6, gy+22, gw-12, 28, straightRGBA(182, 216, 242, 48), false)
+
+			// 3. Cast under-lip shadow & crisp overhanging snow-crust lips on both cut edges
+			vector.DrawFilledRect(screen, gStart-2, pathTop+11, 20, 8, straightRGBA(12, 22, 42, 160), false)
+			vector.DrawFilledRect(screen, gEnd-18, pathTop+11, 20, 8, straightRGBA(12, 22, 42, 160), false)
+
+			var rightLip vector.Path
+			rightLip.MoveTo(gEnd-10, pathTop+11)
+			rightLip.LineTo(gEnd-3, pathTop-2)
+			rightLip.LineTo(gEnd+24, pathTop-2)
+			rightLip.LineTo(gEnd+30, pathTop+10)
+			rightLip.LineTo(gEnd+12, pathTop+12)
+			rightLip.Close()
+			fillPath(screen, &rightLip, straightRGBA(246, 251, 255, 255))
+			vector.StrokeLine(screen, gEnd-3, pathTop-2, gEnd+24, pathTop-2, 2.0, straightRGBA(255, 255, 255, 255), false)
+
+			// Hanging icicles on right & left lips
+			for _, off := range []float32{-4, 4, 10} {
+				var ic vector.Path
+				ic.MoveTo(gEnd+off-3, pathTop+10)
+				ic.LineTo(gEnd+off+3, pathTop+10)
+				ic.LineTo(gEnd+off, pathTop+24+float32((int(off)+12)%7))
+				ic.Close()
+				fillPath(screen, &ic, straightRGBA(206, 236, 255, 225))
+			}
+			for _, off := range []float32{-8, 0, 7} {
+				var ic vector.Path
+				ic.MoveTo(gStart+off-3, pathTop+10)
+				ic.LineTo(gStart+off+3, pathTop+10)
+				ic.LineTo(gStart+off, pathTop+23+float32((int(off)+12)%6))
+				ic.Close()
+				fillPath(screen, &ic, straightRGBA(206, 236, 255, 225))
+			}
 
 			if cl.hasRamp {
-				// 2. Curved snow-topped wooden ski-jump trestle ramp
+				// 4. Curved snow-topped wooden ski-jump trestle ramp meeting the cut edge flush
 				var ramp, snowCap vector.Path
 				ramp.MoveTo(rx, gy+4)
 				snowCap.MoveTo(rx, gy-2)
@@ -587,29 +632,32 @@ func (g *game) drawLevelThemeBack(screen *ebiten.Image, ox, oy float64) {
 				}
 				snowCap.Close()
 				fillPath(screen, &ramp, straightRGBA(104, 66, 38, 255))
-				// Timber cross-beams
 				for k := 1; k <= 4; k++ {
 					u := float32(k) / 5.0
 					bx := rx + u*rw
 					vector.StrokeLine(screen, bx, gy, bx, gy-rh*u*u+4, 3.0, straightRGBA(68, 42, 22, 255), false)
 				}
 				fillPath(screen, &snowCap, straightRGBA(244, 250, 255, 255))
-				// Red/white alpine slalom pole on ramp lip
-				vector.StrokeLine(screen, gStart-4, gy-rh-4, gStart-4, gy-rh-46, 3.0, straightRGBA(218, 48, 48, 255), true)
-				vector.DrawFilledRect(screen, gStart-4, gy-rh-46, 18, 11, straightRGBA(228, 48, 48, 255), false)
+				// Red/white striped alpine slalom pole on ramp lip
+				vector.StrokeLine(screen, gStart-4, gy-rh-4, gStart-4, gy-rh-48, 3.2, straightRGBA(244, 248, 252, 255), true)
+				vector.StrokeLine(screen, gStart-4, gy-rh-16, gStart-4, gy-rh-30, 3.2, straightRGBA(224, 46, 46, 255), true)
+				vector.DrawFilledRect(screen, gStart-4, gy-rh-48, 18, 11, straightRGBA(228, 48, 48, 255), false)
 				drawPillBadge(screen, g.labelFace(), "SKI JUMP!", float64(rx+rw*0.52), float64(gy-20), color.RGBA{26, 48, 78, 236}, color.RGBA{222, 246, 255, 255})
 			} else {
-				// Pure manual/apex-jump snowy Alpine cliff edge (no ramp)
+				// Pure manual/apex-jump snowy Alpine cliff edge (flush snow lip & hazard pole)
 				var leftLip vector.Path
-				leftLip.MoveTo(gStart-34, gy+2)
-				leftLip.LineTo(gStart-26, gy-6)
-				leftLip.LineTo(gStart+4, gy-7)
-				leftLip.LineTo(gStart+12, gy+2)
+				leftLip.MoveTo(gStart-30, pathTop+10)
+				leftLip.LineTo(gStart-24, pathTop-2)
+				leftLip.LineTo(gStart+3, pathTop-2)
+				leftLip.LineTo(gStart+10, pathTop+11)
+				leftLip.LineTo(gStart-10, pathTop+12)
 				leftLip.Close()
-				fillPath(screen, &leftLip, straightRGBA(244, 250, 255, 255))
-				vector.StrokeLine(screen, gStart-14, gy-6, gStart-14, gy-42, 3.0, straightRGBA(218, 48, 48, 255), true)
-				vector.DrawFilledRect(screen, gStart-14, gy-42, 16, 10, straightRGBA(238, 162, 46, 255), false)
-				drawPillBadge(screen, g.labelFace(), "ALPINE GAP!", float64(gStart+gw*0.5), float64(gy+22), color.RGBA{26, 48, 78, 236}, color.RGBA{255, 224, 152, 255})
+				fillPath(screen, &leftLip, straightRGBA(246, 251, 255, 255))
+				vector.StrokeLine(screen, gStart-24, pathTop-2, gStart+3, pathTop-2, 2.0, straightRGBA(255, 255, 255, 255), false)
+				vector.StrokeLine(screen, gStart-14, pathTop-2, gStart-14, pathTop-46, 3.2, straightRGBA(244, 248, 252, 255), true)
+				vector.StrokeLine(screen, gStart-14, pathTop-16, gStart-14, pathTop-30, 3.2, straightRGBA(224, 46, 46, 255), true)
+				vector.DrawFilledRect(screen, gStart-14, pathTop-46, 18, 11, straightRGBA(238, 162, 46, 255), false)
+				drawPillBadge(screen, g.labelFace(), "ALPINE GAP!", float64(gStart+gw*0.5), float64(pathTop-20), color.RGBA{26, 48, 78, 236}, color.RGBA{255, 224, 152, 255})
 			}
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+	"modern-donkey/chamber"
 )
 
 // Level power-ups: 1-3 times per level a themed orb floats in on a wobbly path. Touching it grants
@@ -379,12 +380,53 @@ func (g *game) defeatGoatWithKind(idx int, kind powerKind) {
 		g.roundGoatPts += 25
 	}
 	if g.isFinalLevel() {
+		var recInst chamber.InstrumentID
+		var recMidi, recVel int32
+		var recDur int
 		if idx >= 0 && idx < len(g.extraGoats) && g.extraGoats[idx].midi > 0 && g.classicFlip && g.sound != nil && g.sound.quartet != nil {
 			eg := g.extraGoats[idx]
 			g.sound.quartet.playNote(eg.ch, eg.midi, eg.vel, eg.dur)
+			switch eg.ch {
+			case 1:
+				recInst = chamber.InstViola
+			case 2:
+				recInst = chamber.InstCello
+			case 3:
+				recInst = chamber.InstContrabass
+			case 4:
+				recInst = chamber.InstPizzicato
+			default:
+				recInst = chamber.InstViolin
+			}
+			recMidi, recVel, recDur = eg.midi, eg.vel, eg.dur
 		} else {
 			deg := int(math.Max(0, math.Min(23, math.Round((637-y)/20.0))))
 			g.events = append(g.events, fmt.Sprintf("symph_%02d", deg))
+			switch {
+			case deg <= 5:
+				recInst, recMidi = chamber.InstContrabass, int32(28+deg*2)
+			case deg <= 11:
+				recInst, recMidi = chamber.InstCello, int32(48+(deg-6)*2)
+			case deg <= 17:
+				recInst, recMidi = chamber.InstViola, int32(57+(deg-12)*2)
+			default:
+				recInst, recMidi = chamber.InstViolin, int32(64+(deg-18)*2)
+			}
+			recVel, recDur = 114, 36
+		}
+		if len(g.levelComps[0].Events) == 0 {
+			g.l7CompStartFrame = g.frames
+			g.levelComps[0].Title = "Level 7 · Classic Quartet"
+		}
+		relTick := g.frames - g.l7CompStartFrame
+		if relTick < 0 {
+			relTick = 0
+		}
+		g.levelComps[0].Events = append(g.levelComps[0].Events, chamber.RecordedEvent{
+			Tick: relTick, Inst: recInst, Midi: recMidi, Vel: recVel, DurTicks: recDur,
+		})
+		if endTick := relTick + recDur; endTick > g.levelComps[0].TotalTicks {
+			g.levelComps[0].TotalTicks = endTick
 		}
 	} else {
 		if g.isFinalLevel() && !g.classicFlip {
@@ -1450,10 +1492,10 @@ func drawEighthNote(screen *ebiten.Image, cx, cy, sc float32, clr color.RGBA) {
 // to the left of Donkey across Levels 1-7 (matching Level 8's instrument tube aesthetic).
 func (g *game) drawPowerMeter(screen *ebiten.Image) {
 	const (
-		cx    = float32(44)
-		x0    = float32(32)
-		x1    = float32(56)
-		inner = x1 - x0 // 24 px glass column
+		cx    = float32(36)
+		x0    = float32(26)
+		x1    = float32(46)
+		inner = x1 - x0 // 20 px glass column
 		yTop  = float32(188)
 		yBot  = float32(532)
 		tubeH = yBot - yTop // 344 px
@@ -1644,6 +1686,88 @@ func (g *game) drawPowerMeter(screen *ebiten.Image) {
 		}
 	}
 	face := g.hudLabelFace()
-	drawRoundedPill(screen, face, topTxt, float64(cx), 148, 78, 22, color.RGBA{34, 24, 18, 242}, bdClr, color.RGBA{252, 242, 214, 255})
-	drawRoundedPill(screen, face, botTxt, float64(cx), 558, 78, 22, color.RGBA{34, 24, 18, 242}, bdClr, botFg)
+	drawRoundedPill(screen, face, topTxt, float64(cx), 148, 66, 22, color.RGBA{34, 24, 18, 242}, bdClr, color.RGBA{252, 242, 214, 255})
+	drawRoundedPill(screen, face, botTxt, float64(cx), 558, 66, 22, color.RGBA{34, 24, 18, 242}, bdClr, botFg)
+}
+
+// drawSpeedMeter renders a second vertical brushed-walnut & antique-gold logarithmic speed tube
+// beside the power meter on Levels 1-6 so rooster-driven speed escalation is immediately legible.
+func (g *game) drawSpeedMeter(screen *ebiten.Image) {
+	const (
+		cx    = float32(94)
+		x0    = float32(84)
+		x1    = float32(104)
+		inner = x1 - x0 // 20 px glass column
+		yTop  = float32(188)
+		yBot  = float32(532)
+		tubeH = yBot - yTop // 344 px
+	)
+	t := float64(g.frames) * stepSec
+	frac := 0.0
+	if g.factor > 0 {
+		frac = math.Min(1.0, math.Log2(1.0+float64(g.factor))/5.0)
+	}
+	eff := effectiveSpeedFactor(g.factor)
+	mult := 1.0 + eff*0.18
+	fillH := float32(frac) * tubeH
+	fillY := yBot - fillH
+
+	ensureUITextures()
+	vector.DrawFilledRect(screen, x0-4, yTop-2, inner+14, tubeH+14, straightRGBA(10, 6, 4, 118), false)
+	vector.DrawFilledRect(screen, x0-7, yTop-6, inner+14, tubeH+12, straightRGBA(38, 24, 16, 246), false)
+	drawGrainOverlay(screen, uiBrushedGrain, x0-7, yTop-6, inner+14, tubeH+12, 0.32)
+	bdClr := color.RGBA{128, 212, 198, 242}
+	if frac >= 0.72 {
+		bdClr = color.RGBA{242, 118, 86, 246}
+	} else if frac >= 0.42 {
+		bdClr = color.RGBA{242, 196, 92, 244}
+	}
+	vector.StrokeRect(screen, x0-7, yTop-6, inner+14, tubeH+12, 2.2, withAlpha(bdClr, bdClr.A), false)
+	vector.StrokeRect(screen, x0-2, yTop-2, inner+4, tubeH+4, 1.2, straightRGBA(136, 102, 52, 210), false)
+	// Dark chamber & logarithmic guide ticks (factor = 1, 3, 7, 15)
+	vector.DrawFilledRect(screen, x0, yTop, inner, tubeH, straightRGBA(18, 18, 22, 232), false)
+	for _, lvTick := range [4]float64{0.2, 0.4, 0.6, 0.8} {
+		ty := yBot - float32(lvTick)*tubeH
+		vector.StrokeLine(screen, x0+1, ty, x0+8, ty, 1.2, straightRGBA(198, 188, 156, 112), false)
+		vector.StrokeLine(screen, x1-8, ty, x1-1, ty, 1.2, straightRGBA(198, 188, 156, 112), false)
+	}
+	// Logarithmic liquid gradient: teal-emerald -> amber -> flame coral
+	lerpU8 := func(a, b uint8, u float64) uint8 {
+		return uint8(float64(a) + (float64(b)-float64(a))*u)
+	}
+	if fillH > 2 {
+		const bandH = float32(6)
+		for by := yBot; by > fillY; by -= bandH {
+			topY := by - bandH
+			if topY < fillY {
+				topY = fillY
+			}
+			u := float64(yBot-topY) / float64(tubeH)
+			var c color.RGBA
+			if u < 0.5 {
+				k := u * 2.0
+				c = color.RGBA{lerpU8(42, 240, k), lerpU8(198, 194, k), lerpU8(178, 74, k), 240}
+			} else {
+				k := (u - 0.5) * 2.0
+				c = color.RGBA{lerpU8(240, 238, k), lerpU8(194, 84, k), lerpU8(74, 72, k), 242}
+			}
+			vector.DrawFilledRect(screen, x0, topY, inner, by-topY, withAlpha(c, c.A), false)
+		}
+		// Subtle shimmer band
+		sweepY := yBot - float32(math.Mod(t*0.7+frac*0.4, 1.0))*fillH
+		if sweepY >= fillY+4 && sweepY <= yBot-4 {
+			vector.DrawFilledRect(screen, x0, sweepY-5, inner, 10, straightRGBA(255, 248, 226, 42), false)
+		}
+		vector.StrokeLine(screen, x0, fillY, x1, fillY, 2.0, straightRGBA(255, 250, 232, 220), vecAA())
+	}
+	vector.DrawFilledRect(screen, x0, yTop+2, 3, tubeH-4, straightRGBA(8, 6, 12, 85), false)
+	vector.DrawFilledRect(screen, x0+3, yTop+4, 2.5, tubeH-8, straightRGBA(255, 252, 240, 52), false)
+	for _, ey := range []float32{yTop - 7, yBot} {
+		vector.DrawFilledRect(screen, x0-8, ey, inner+16, 7, straightRGBA(186, 142, 62, 248), false)
+		vector.DrawFilledRect(screen, x0-8, ey, inner+16, 2.5, straightRGBA(248, 222, 144, 242), false)
+		vector.DrawFilledRect(screen, x0-8, ey+4.5, inner+16, 2.5, straightRGBA(92, 62, 24, 235), false)
+	}
+	face := g.hudLabelFace()
+	drawRoundedPill(screen, face, "SPEED", float64(cx), 148, 60, 22, color.RGBA{34, 24, 18, 242}, bdClr, color.RGBA{252, 242, 214, 255})
+	drawRoundedPill(screen, face, fmt.Sprintf("%.1fx", mult), float64(cx), 558, 60, 22, color.RGBA{34, 24, 18, 242}, bdClr, bdClr)
 }

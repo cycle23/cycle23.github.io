@@ -76,12 +76,29 @@ type stickerState struct {
 	hidden       bool // on screen when the round started: stays invisible until it scrolls round again
 }
 
-func (g *game) addScore(pts int) {
-	g.score += pts
+// effectiveSpeedFactor damps high streak factors logarithmically so Levels 1-6 accelerate
+// perceptibly without exploding exponentially near the ceiling.
+// Preserves exact linear behavior at 0 and 1.
+func effectiveSpeedFactor(raw int) float64 {
+	if raw <= 0 {
+		return 0.0
+	}
+	if raw == 1 {
+		return 1.0
+	}
+	return math.Min(6.8, 1.0+1.35*math.Log2(float64(raw)))
+}
+
+func (g *game) syncHighScore() {
 	if g.score > g.highScore {
 		g.highScore = g.score
 		saveHighScore(g.highScore)
 	}
+}
+
+func (g *game) addScore(pts int) {
+	g.score += pts
+	g.syncHighScore()
 }
 
 func collectionPoints(n int) int {
@@ -174,6 +191,8 @@ type trophyState struct {
 }
 
 type mp3ExportState struct {
+	exportModalOpen    bool
+	exportSel          [4]bool
 	exportStatus       string
 	exportStatusTicks  int
 	exportBusy         bool
@@ -246,9 +265,14 @@ type game struct {
 	exitHoldTicks     int
 	outroTicks        int
 	swirlIntensity    float64
+	l7FloatBlend      float64 // 0=normal L7 gravity, 1=floaty classic-mode air (bleeds back slowly)
 	achievements      map[string]string
 	runAchievements   map[string]bool
 	l7Events          []l7Event
+	l7CompStartFrame  int
+	levelComps        [4]chamber.Composition // 0=L7 Classic Quartet, 1=L8 Tropical, 2=L9 Cosmic Moog, 3=L10 Symphony
+	pendingPackLevel  int
+	pendingPackMode   string // "", "start", "next", "skip"
 	l7ReplayIdx       int
 	l7ReplayTick      int
 	signBoardCache    map[string]*ebiten.Image
@@ -296,13 +320,15 @@ func newGame() *game {
 }
 
 func newHater(factor int) entity {
-	return entity{x: 1600, y: 637, vx: haterBaseVX + float64(factor)*haterFactorVX}
+	return entity{x: 1600, y: 637, vx: haterBaseVX + effectiveSpeedFactor(factor)*haterFactorVX}
 }
 
 func newCoin(points int) entity {
 	vx := roosterBaseVX
-	if points > 0 {
+	if points > 0 && points <= 3 {
 		vx = roosterBaseVX * float64(points+1) / 2.0
+	} else if points > 3 {
+		vx = roosterBaseVX * math.Min(3.1, 2.0+0.50*math.Log2(float64(points)/3.0))
 	}
 	return entity{x: 1600, y: 355, vx: vx}
 }
@@ -316,6 +342,13 @@ func (g *game) resetRound(resetRun bool) {
 		g.goatScale = 1
 		g.run = runStats{}
 		g.l8CompTickOffset = 0
+		g.l7CompStartFrame = 0
+		g.levelComps = [4]chamber.Composition{}
+		g.exportModalOpen = false
+		g.exportSel = [4]bool{}
+		g.pendingPackLevel = 0
+		g.pendingPackMode = ""
+		g.l7FloatBlend = 0
 		g.goatPile = nil
 		g.goatPileTicks = 0
 		g.goatPileEchoTicks = 0

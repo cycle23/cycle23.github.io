@@ -255,21 +255,58 @@ func (s *level8State) makeChoiceSign(idx int, x, y, vx float64, cid int) l8SignA
 	var fl l8FlourishMode
 	var slot l8VoiceSlot
 	hasSlot := false
-	switch idx % 7 {
-	case 0:
-		txt, mod = "VELVET ECHO", l8ModEcho
-	case 1:
-		txt, mod = "KEY SHIFT +5", l8ModKeyShift
-	case 2:
-		txt, mod = "PIZZICATO RUSH", l8ModHarpRiver
-	case 3:
-		txt, fl, slot, hasSlot = "SOLO VIOLIN", l8BreakSoloCut, l8SlotViolin, true
-	case 4:
-		txt, fl, slot, hasSlot = "SOLO CELLO", l8BreakSoloCut, l8SlotCello, true
-	case 5:
-		txt, fl, slot, hasSlot = "SOLO BASS", l8BreakSoloCut, l8SlotBass, true
+	switch s.level {
+	case 8:
+		switch idx % 7 {
+		case 0:
+			txt, mod = "TRADE WIND", l8ModTradeWind
+		case 1:
+			txt, mod = "CALYPSO LIFT +2", l8ModCalypsoLift
+		case 2:
+			txt, mod = "LAGOON DRIFT", l8ModLagoonDrift
+		case 3:
+			txt, fl, slot, hasSlot = "SOLO STEEL PAN", l8BreakSoloCut, l8SlotViolin, true
+		case 4:
+			txt, fl, slot, hasSlot = "SOLO UKULELE", l8BreakSoloCut, l8SlotCello, true
+		case 5:
+			txt, fl, slot, hasSlot = "SOLO ISLAND BASS", l8BreakSoloCut, l8SlotBass, true
+		default:
+			txt, fl, slot, hasSlot = "SOLO MARIMBA", l8BreakSoloCut, l8SlotPerc, true
+		}
+	case 9:
+		switch idx % 7 {
+		case 0:
+			txt, mod = "TAPE DELAY", l8ModTapeDelay
+		case 1:
+			txt, mod = "FILTER SWEEP", l8ModFilterSweep
+		case 2:
+			txt, mod = "WARP OCTAVE", l8ModWarpOctave
+		case 3:
+			txt, fl, slot, hasSlot = "SOLO MOOG LEAD", l8BreakSoloCut, l8SlotViolin, true
+		case 4:
+			txt, fl, slot, hasSlot = "SOLO SPACE PAD", l8BreakSoloCut, l8SlotCello, true
+		case 5:
+			txt, fl, slot, hasSlot = "SOLO MOOG BASS", l8BreakSoloCut, l8SlotBass, true
+		default:
+			txt, fl, slot, hasSlot = "SOLO COSMIC ARP", l8BreakSoloCut, l8SlotPerc, true
+		}
 	default:
-		txt, fl = "SOLO CUT", l8BreakSoloCut
+		switch idx % 7 {
+		case 0:
+			txt, mod = "VELVET ECHO", l8ModEcho
+		case 1:
+			txt, mod = "KEY SHIFT +5", l8ModKeyShift
+		case 2:
+			txt, mod = "PIZZICATO RUSH", l8ModHarpRiver
+		case 3:
+			txt, fl, slot, hasSlot = "SOLO VIOLIN", l8BreakSoloCut, l8SlotViolin, true
+		case 4:
+			txt, fl, slot, hasSlot = "SOLO CELLO", l8BreakSoloCut, l8SlotCello, true
+		case 5:
+			txt, fl, slot, hasSlot = "SOLO BASS", l8BreakSoloCut, l8SlotBass, true
+		default:
+			txt, fl = "SOLO CUT", l8BreakSoloCut
+		}
 	}
 	lv := s.level
 	if lv < 8 || lv > 10 {
@@ -285,7 +322,7 @@ func (s *level8State) makeMeasureStyleSign(st l8MeasureStyle, x, y, vx float64, 
 	if lv < 8 || lv > 10 {
 		lv = 8
 	}
-	prop := sceneProp{kind: propSign, text: measureStyleLabel(st), styleIdx: styleIdx, fontIdx: styleIdx, level: lv, fromL8: true}
+	prop := sceneProp{kind: propSign, text: measureStyleLabelForLevel(lv, st), styleIdx: styleIdx, fontIdx: styleIdx, level: lv, fromL8: true}
 	return l8SignActor{x: x, y: y, vx: vx, prop: prop, measStyle: st, choiceID: cid}
 }
 
@@ -325,13 +362,19 @@ func (s *level8State) spawnHighLowChoice() {
 			s.makeMeasureStyleSign(l8StyleDark, x, lowY, vx, cid),
 		)
 	case 1:
-		// Duo vs. Duo chamber strings choice.
+		// Duo vs. Duo choice using the active level's ensemble names.
+		dHi, dLo := "VIOLIN CELLO DUO", "BASS PIZZ DUO"
+		if s.level == 8 {
+			dHi, dLo = "PAN & UKE DUO", "BASS & MARIMBA"
+		} else if s.level == 9 {
+			dHi, dLo = "LEAD & PAD DUO", "BASS & ARP DUO"
+		}
 		s.signs = append(s.signs,
-			s.makeDuoSign(l8SlotViolin, l8SlotCello, "VIOLIN CELLO DUO", 1, x, highY, vx, cid),
-			s.makeDuoSign(l8SlotBass, l8SlotPerc, "BASS PIZZ DUO", 2, x, lowY, vx, cid),
+			s.makeDuoSign(l8SlotViolin, l8SlotCello, dHi, 1, x, highY, vx, cid),
+			s.makeDuoSign(l8SlotBass, l8SlotPerc, dLo, 2, x, lowY, vx, cid),
 		)
 	case 2:
-		// Solo vs. Solo: pick High string or Low string.
+		// Solo vs. Solo: pick High voice or Low voice.
 		hs := highSlots[(c/5)%2]
 		ls := lowSlots[(c/5)%2]
 		s.relics = append(s.relics,
@@ -339,7 +382,7 @@ func (s *level8State) spawnHighLowChoice() {
 			s.makeChoiceRelic(ls, x, lowY, vx, cid),
 		)
 	case 3:
-		// Next-Measure choice: Spiccato Dance vs. Waltz Sway.
+		// Next-Measure choice: Spiccato Dance vs. Waltz Sway (level-themed labels).
 		s.signs = append(s.signs,
 			s.makeMeasureStyleSign(l8StyleSpiccato, x, highY, vx, cid),
 			s.makeMeasureStyleSign(l8StyleWaltz, x, lowY, vx, cid),
@@ -347,9 +390,15 @@ func (s *level8State) spawnHighLowChoice() {
 	default:
 		if (c/5)%2 == 0 {
 			// Alternate Duo vs. Duo choice.
+			dHi, dLo := "VIOLIN PIZZ DUO", "CELLO BASS DUO"
+			if s.level == 8 {
+				dHi, dLo = "PAN & MARIMBA", "UKE & BASS DUO"
+			} else if s.level == 9 {
+				dHi, dLo = "LEAD & ARP DUO", "PAD & BASS DUO"
+			}
 			s.signs = append(s.signs,
-				s.makeDuoSign(l8SlotViolin, l8SlotPerc, "VIOLIN PIZZ DUO", 0, x, highY, vx, cid),
-				s.makeDuoSign(l8SlotCello, l8SlotBass, "CELLO BASS DUO", 3, x, lowY, vx, cid),
+				s.makeDuoSign(l8SlotViolin, l8SlotPerc, dHi, 0, x, highY, vx, cid),
+				s.makeDuoSign(l8SlotCello, l8SlotBass, dLo, 3, x, lowY, vx, cid),
 			)
 		} else {
 			ls := lowSlots[(c/5)%2]
@@ -375,24 +424,76 @@ func queuedRosterLabel(voices [l8NumSlots]bool) string {
 	return strings.Join(names, " + ")
 }
 
+func (g *game) recordComposerEvent(lv int, tick int, inst chamber.InstrumentID, midi, vel int32, dur int, slur bool) {
+	g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
+		Tick: g.l8CompTickOffset + tick, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
+	})
+	if lv >= 8 && lv <= 10 {
+		idx := lv - 7
+		g.levelComps[idx].Events = append(g.levelComps[idx].Events, chamber.RecordedEvent{
+			Tick: tick, Inst: inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
+		})
+		if tick+dur > g.levelComps[idx].TotalTicks {
+			g.levelComps[idx].TotalTicks = tick + dur
+		}
+	}
+}
+
 func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) {
 	s := g.l8
 	if s == nil {
 		return
 	}
+	prev := s.playingVoices
+	if s.hasQueuedRoster {
+		prev = s.queuedVoices
+	}
 	s.queuedVoices = voices
 	s.hasQueuedRoster = true
-	s.queuedBannerFlash = 45
+	s.queuedBarsLeft = 2
+	s.queuedBannerFlash = 50
+	previewSlot := l8SlotViolin
+	foundPreview := false
 	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
 		if voices[i] {
 			s.slotPulse[i] = 1.0
 			g.run.l8LeadUsed[i] = true
+			if !prev[i] && !foundPreview {
+				previewSlot = i
+				foundPreview = true
+			}
 		}
 	}
+	if !foundPreview {
+		for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+			if voices[i] {
+				previewSlot = i
+				break
+			}
+		}
+	}
+	// Immediate unrecorded confirmation note on the queued voice so toggling feels tactile.
+	slots := s.levelSlots()
+	chd := s.currentChord()
+	sh := s.keyShift
+	var pm int32
+	switch previewSlot {
+	case l8SlotBass:
+		pm = chd.Bass + sh
+	case l8SlotCello:
+		pm = chd.Cello + sh
+	case l8SlotPerc:
+		pm = pitchInRange(chd.Tones[1]+sh, 55, 74)
+	default:
+		pm = pitchInRange(chd.Tones[2]+sh, 64, 79)
+	}
+	s.queueFlourish(0, slots[previewSlot].inst, pm, 82, 26, false, previewSlot)
+	s.rearrangeQueuedRosterInBars(2)
+
 	lbl := queuedRosterLabel(voices)
 	cyan := color.RGBA{134, 244, 224, 255}
-	s.setBanner("NEXT MOVEMENT QUEUED: " + lbl + "!")
-	s.emitImpact(ix, iy, "QUEUED NEXT: "+lbl, cyan, cyan)
+	s.setBanner("IN 2 BARS: " + lbl)
+	s.emitImpact(ix, iy, "IN 2 BARS: "+lbl, cyan, cyan)
 	if g.sound != nil {
 		g.sound.playEvents([]string{"l8_soft_ping"}, 8)
 	}
@@ -603,7 +704,7 @@ func (g *game) triggerNextMeasureStyle(style l8MeasureStyle, ix, iy float64) {
 	s.schedFlourishBars = 0
 	s.rearrangeFromNextMeasure(false, "")
 
-	lbl := measureStyleLabel(style)
+	lbl := measureStyleLabelForLevel(s.level, style)
 	pearl := color.RGBA{242, 232, 206, 255}
 	s.setBanner("NEXT MEASURE: " + lbl + "!")
 	s.emitImpact(ix, iy, "NEXT: "+lbl, pearl, pearl)
@@ -612,22 +713,31 @@ func (g *game) triggerNextMeasureStyle(style l8MeasureStyle, ix, iy float64) {
 	}
 	chd := s.currentChord()
 	shift := s.keyShift
+	slots := s.levelSlots()
+	bassInst := slots[l8SlotBass].inst
+	midInst := slots[l8SlotCello].inst
+	leadInst := slots[l8SlotViolin].inst
+	percInst := slots[l8SlotPerc].inst
+	hiMidInst := midInst
+	if s.level >= 10 || s.level < 8 {
+		hiMidInst = chamber.InstViola
+	}
 	switch style {
 	case l8StyleRising:
-		s.queueFlourish(0, chamber.InstCello, pitchInRange(chd.Tones[0]+shift, 45, 62), 104, 34, true, l8SlotCello)
-		s.queueFlourish(4, chamber.InstViola, pitchInRange(chd.Tones[1]+shift, 55, 69), 106, 36, true, l8SlotCello)
-		s.queueFlourish(8, chamber.InstViolin, pitchInRange(chd.Tones[2]+shift, 67, 81), 112, 46, true, l8SlotViolin)
+		s.queueFlourish(0, midInst, pitchInRange(chd.Tones[0]+shift, 45, 62), 104, 34, true, l8SlotCello)
+		s.queueFlourish(4, hiMidInst, pitchInRange(chd.Tones[1]+shift, 55, 69), 106, 36, true, l8SlotCello)
+		s.queueFlourish(8, leadInst, pitchInRange(chd.Tones[2]+shift, 67, 81), 112, 46, true, l8SlotViolin)
 	case l8StyleWaltz:
-		s.queueFlourish(0, chamber.InstContrabass, chd.Bass+shift, 108, 42, false, l8SlotBass)
-		s.queueFlourish(6, chamber.InstViola, chd.Viola+shift, 96, 28, true, l8SlotCello)
-		s.queueFlourish(12, chamber.InstCello, chd.Cello+shift, 96, 28, true, l8SlotCello)
+		s.queueFlourish(0, bassInst, chd.Bass+shift, 108, 42, false, l8SlotBass)
+		s.queueFlourish(6, hiMidInst, chd.Viola+shift, 96, 28, true, l8SlotCello)
+		s.queueFlourish(12, midInst, chd.Cello+shift, 96, 28, true, l8SlotCello)
 	case l8StyleDark:
-		s.queueFlourish(0, chamber.InstContrabass, chd.Bass+shift, 114, 56, false, l8SlotBass)
-		s.queueFlourish(4, chamber.InstCello, chd.Cello+shift, 110, 52, true, l8SlotCello)
+		s.queueFlourish(0, bassInst, chd.Bass+shift, 114, 56, false, l8SlotBass)
+		s.queueFlourish(4, midInst, chd.Cello+shift, 110, 52, true, l8SlotCello)
 	case l8StyleSpiccato:
-		s.queueFlourish(0, chamber.InstPizzicato, pitchInRange(chd.Tones[0]+shift, 58, 72), 108, 22, false, l8SlotPerc)
-		s.queueFlourish(4, chamber.InstViolin, pitchInRange(chd.Tones[2]+shift, 66, 79), 108, 22, false, l8SlotViolin)
-		s.queueFlourish(8, chamber.InstPizzicato, pitchInRange(chd.Tones[1]+shift, 58, 74), 108, 22, false, l8SlotPerc)
+		s.queueFlourish(0, percInst, pitchInRange(chd.Tones[0]+shift, 58, 72), 108, 22, false, l8SlotPerc)
+		s.queueFlourish(4, leadInst, pitchInRange(chd.Tones[2]+shift, 66, 79), 108, 22, false, l8SlotViolin)
+		s.queueFlourish(8, percInst, pitchInRange(chd.Tones[1]+shift, 58, 74), 108, 22, false, l8SlotPerc)
 	}
 }
 
@@ -700,21 +810,20 @@ func (g *game) setLevel8Spotlight(slot l8VoiceSlot) {
 	}
 	if s.usesQueuedInstrumentation() {
 		xs, cy, _ := s.medallionLayout()
-		var voices [l8NumSlots]bool
+		base := s.playingVoices
 		if s.hasQueuedRoster {
-			voices = s.queuedVoices
-			voices[slot] = !voices[slot]
-			anyOn := false
-			for _, on := range voices {
-				if on {
-					anyOn = true
-					break
-				}
+			base = s.queuedVoices
+		}
+		voices := base
+		voices[slot] = !voices[slot]
+		anyOn := false
+		for _, on := range voices {
+			if on {
+				anyOn = true
+				break
 			}
-			if !anyOn {
-				voices[slot] = true
-			}
-		} else {
+		}
+		if !anyOn {
 			voices[slot] = true
 		}
 		g.queueNextMovementVoices(voices, xs[slot], cy-16)
@@ -846,7 +955,7 @@ func (g *game) catchSongbird(b *l8Songbird) {
 	}
 	// Queue vocal harmony onto the living score at exact beat X.
 	// skipScrollOnce prevents double-scrolling later in the same tick after updateL8Actors scrolled b.x.
-	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, b.x, cm, dur, 124, true, true, false)
+	s.addSongNoteEx(l8SlotViolin, chamber.InstChoir, b.x, cm, dur, 104, true, true, false)
 	nt := &s.songNotes[len(s.songNotes)-1]
 	nt.isChoirMel = true
 	nt.played = false
@@ -921,11 +1030,19 @@ func (g *game) catchSoloRelic(rel *l8SoloRelic) {
 		s.celebrateTicks = 44
 	}
 	if s.usesQueuedInstrumentation() {
-		var voices [l8NumSlots]bool
+		base := s.playingVoices
 		if s.hasQueuedRoster {
-			voices = s.queuedVoices
+			base = s.queuedVoices
 		}
-		voices[rel.slot] = true
+		var voices [l8NumSlots]bool
+		if !base[rel.slot] {
+			// Silent voice: queue it to JOIN in 2 bars.
+			voices = base
+			voices[rel.slot] = true
+		} else {
+			// Already playing: queue a dramatic SOLO spotlight in 2 bars.
+			voices[rel.slot] = true
+		}
 		g.queueNextMovementVoices(voices, rel.x, ry)
 		return
 	}
@@ -991,6 +1108,7 @@ func (g *game) advanceMovement(ix, iy float64) {
 			s.playingVoices = [l8NumSlots]bool{true, true, true, true}
 		}
 		s.hasQueuedRoster = false
+		s.queuedBarsLeft = 0
 		s.queuedVoices = [l8NumSlots]bool{}
 		s.applyLiveMix(g.l8Ensemble)
 	}
@@ -1214,6 +1332,8 @@ func (g *game) enterComposerLevel(lv int) {
 	} else {
 		g.l8CompTickOffset = g.l8Composition.TotalTicks + 60
 	}
+	titles := [3]string{"Level 8 · Sunlit Tropical", "Level 9 · Cosmic Moog", "Level 10 · Grand Symphony"}
+	g.levelComps[lv-7] = chamber.Composition{Title: titles[lv-8]}
 	g.level = lv
 	g.l8 = newComposerState(lv, g.controls().isMobile())
 	g.l8.preIntroTicks = 195
@@ -1302,6 +1422,7 @@ func (g *game) updateLevel8() {
 		return
 	}
 	g.frames++
+	g.syncHighScore()
 	if s.bannerTick > 0 {
 		s.bannerTick--
 	}
@@ -1585,9 +1706,7 @@ func (g *game) flushL8Flourish(s *level8State) {
 			}
 			s.slotPulse[fn.slot] = math.Max(s.slotPulse[fn.slot], 0.92)
 			if fn.recordInSong {
-				g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-					Tick: s.ticks, Inst: fn.inst, Midi: fn.midi, Vel: fn.vel, DurTicks: fn.durTicks, Slurred: fn.slurred,
-				})
+				g.recordComposerEvent(s.level, s.ticks, fn.inst, fn.midi, fn.vel, fn.durTicks, fn.slurred)
 			}
 		} else {
 			fn.delay--
@@ -2842,6 +2961,40 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 			if bl.style != s.activeStyle {
 				s.activeStyle = bl.style
 			}
+			if s.usesQueuedInstrumentation() && s.hasQueuedRoster {
+				if bl.applyRoster || s.queuedBarsLeft <= 1 {
+					next := s.queuedVoices
+					if bl.applyRoster {
+						next = bl.roster
+					}
+					anyOn := false
+					for _, on := range next {
+						if on {
+							anyOn = true
+							break
+						}
+					}
+					if !anyOn {
+						next = [l8NumSlots]bool{true, true, true, true}
+					}
+					prev := s.playingVoices
+					s.playingVoices = next
+					s.hasQueuedRoster = false
+					s.queuedBarsLeft = 0
+					s.queuedVoices = [l8NumSlots]bool{}
+					s.applyLiveMix(g.l8Ensemble)
+					for k := l8VoiceSlot(0); k < l8NumSlots; k++ {
+						if next[k] && !prev[k] {
+							s.slotPulse[k] = 1.0
+						}
+					}
+					lbl := queuedRosterLabel(s.playingVoices)
+					s.setBanner("NOW PLAYING: " + lbl)
+					s.emitImpact(l8PlayheadX+80, 148, "NOW: "+lbl, color.RGBA{255, 224, 114, 255}, color.RGBA{134, 244, 224, 255})
+				} else {
+					s.queuedBarsLeft--
+				}
+			}
 			if bl.flourish != s.flourishMode ||
 				(bl.flourish == l8BreakSoloCut && bl.soloCut != s.soloCutSlot) ||
 				(bl.flourish == l8BreakDuoCut && (bl.soloCut != s.soloCutSlot || bl.duoCut != s.duoCutSlot)) {
@@ -2962,9 +3115,7 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 			}
 			s.slotPulse[nt.slot] = math.Max(s.slotPulse[nt.slot], 0.72)
 			s.lastPulseVel = math.Min(1.0, float64(vel)/100.0)
-			g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-				Tick: g.l8CompTickOffset + s.ticks, Inst: nt.inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
-			})
+			g.recordComposerEvent(s.level, s.ticks, nt.inst, midi, vel, dur, slur)
 		}
 		if nt.x > -90 {
 			aliveN = append(aliveN, *nt)

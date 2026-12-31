@@ -33,7 +33,7 @@ func loadFaceSource(ttf []byte, fallback *text.GoTextFaceSource, name string) *t
 }
 
 func loadEmbeddedFontSource(path string, fallback *text.GoTextFaceSource, name string) *text.GoTextFaceSource {
-	data, err := embeddedAssets.ReadFile(path)
+	data, err := readAssetBytes(path)
 	if err != nil {
 		log.Printf("fonts: read %s failed: %v", name, err)
 		return fallback

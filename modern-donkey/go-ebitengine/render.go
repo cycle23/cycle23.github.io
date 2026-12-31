@@ -40,8 +40,11 @@ func (g *game) Draw(screen *ebiten.Image) {
 			vector.StrokeRect(screen, rx, ry, rw, rh, 2.5, roosterYellow, false)
 			drawCenteredText(screen, titleF, "RESUME", float64(rx+rw/2), float64(ry+rh/2), color.White)
 		}
-		if g.exportBusy && !g.exitConfirm {
-			g.drawExportProcessingModal(screen)
+		if (g.exportModalOpen || g.exportBusy) && !g.exitConfirm {
+			g.drawExportModal(screen)
+		}
+		if g.pendingPackLevel > 0 && !g.exitConfirm {
+			g.drawPackLoadingModal(screen)
 		}
 		g.controls().drawOverlayChrome(g, screen)
 		if g.exitConfirm {
@@ -404,13 +407,10 @@ func (g *game) drawHater(screen *ebiten.Image, ox, oy float64) {
 		screen.DrawImage(g.assets.haterFrame(animFrames), op)
 		if inClassicGiant {
 			drawPillBadge(screen, g.labelFace(), "JUMP! DONK!", x, y+52, terracottaColor, roosterYellow)
-		} else {
-			drawPillBadge(screen, g.labelFace(), strconv.Itoa(g.factor), x, y+52, terracottaColor, color.White)
 		}
 		return
 	}
 	vector.DrawFilledRect(screen, float32(x-42*sc), float32(y-36*sc), float32(84*sc), float32(72*sc), terracottaColor, false)
-	drawCenteredText(screen, g.labelFace(), strconv.Itoa(g.factor), x, y, color.White)
 }
 
 func (g *game) pickPinkieFrame() *ebiten.Image {
@@ -514,9 +514,9 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	stats := [5]stat{
 		{"SCORE", strconv.Itoa(g.score), mossColor},
 		{"HIGH", strconv.Itoa(g.highScore), inkColor},
-		{"LEVEL", fmt.Sprintf("%d/8", g.level), inkColor},
+		{"LEVEL", fmt.Sprintf("%d/10", g.level), inkColor},
 		{"LIVES", strconv.Itoa(g.lives), terracottaColor},
-		{"FACTOR", strconv.Itoa(g.factor), terracottaColor},
+		{"ROOSTER", fmt.Sprintf("+%d", g.roosterValue()), mossColor},
 	}
 
 	if g.assets != nil && g.assets.scoreboard != nil {
@@ -537,8 +537,8 @@ func (g *game) drawHud(screen *ebiten.Image) {
 			drawCenteredText(screen, valFace, st.value, cx, by+boardH*0.61, st.clr)
 		}
 	} else {
-		msg := fmt.Sprintf("Score: %d  High: %d  Level: %d  Lives: %d  Factor: %d",
-			g.score, g.highScore, g.level, g.lives, g.factor)
+		msg := fmt.Sprintf("Score: %d  High: %d  Level: %d/10  Lives: %d  Rooster: +%d",
+			g.score, g.highScore, g.level, g.lives, g.roosterValue())
 		drawPillBadge(screen, g.labelFace(), msg, worldW/2, 32, creamColor, inkColor)
 	}
 
@@ -552,9 +552,12 @@ func (g *game) drawHud(screen *ebiten.Image) {
 	if !g.classicFlip && (g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear) {
 		g.drawCollectionHud(screen, badgeFace)
 	}
-	// Vertical Power Duration Meter on the left across all Levels 1-7 (including L7 classic mode).
+	// Vertical Power Duration Meter (+ Logarithmic Speed Meter on L1-L6) on the left.
 	if g.phase == phasePlaying || g.phase == phaseIntro || g.phase == phaseLevelClear || g.phase == phaseHit {
 		g.drawPowerMeter(screen)
+		if !g.isFinalLevel() {
+			g.drawSpeedMeter(screen)
+		}
 	}
 
 	// Non-blocking level theme banner for Levels 2-6 right after advancing.
@@ -1082,6 +1085,25 @@ func (g *game) drawLevelMiniIntro(screen *ebiten.Image) {
 		}
 	}
 	drawRoundedPill(screen, face, "SPACE / TAP TO START", float64(cx), float64(by+ch+34), 240, 30, color.RGBA{26, 20, 16, 236}, borderClr, color.RGBA{252, 242, 214, 255})
+}
+
+func (g *game) drawPackLoadingModal(screen *ebiten.Image) {
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 20, 18, 210), false)
+	const (
+		bw = float32(480)
+		bh = float32(148)
+	)
+	bx := float32(worldW/2) - bw/2
+	by := float32(worldH/2) - bh/2
+	vector.DrawFilledRect(screen, bx-3, by-3, bw+6, bh+6, roosterYellow, false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 30, 28, 250}, false)
+	var titleF, hudF *text.GoTextFace
+	if g.fonts != nil {
+		titleF = g.fonts.subtitle
+		hudF = g.fonts.hudLabel
+	}
+	drawCenteredText(screen, titleF, fmt.Sprintf("LOADING LEVEL %d...", g.pendingPackLevel), worldW/2, float64(by)+56, roosterYellow)
+	drawCenteredText(screen, hudF, "STREAMING ASSETS — JUST A MOMENT", worldW/2, float64(by)+102, creamColor)
 }
 
 func (g *game) drawOverlay(screen *ebiten.Image) {

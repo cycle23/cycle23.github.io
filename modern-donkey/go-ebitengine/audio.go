@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
@@ -126,23 +127,21 @@ type gameAudio struct {
 }
 
 func loadVorbisBytes(path string) []byte {
-	f, err := embeddedAssets.Open(path)
+	data, err := readAssetBytes(path)
 	if err != nil {
-		log.Printf("audio: open %s failed: %v", path, err)
 		return nil
 	}
-	defer f.Close()
-	stream, err := vorbis.DecodeWithSampleRate(sampleRate, f)
+	stream, err := vorbis.DecodeWithSampleRate(sampleRate, bytes.NewReader(data))
 	if err != nil {
 		log.Printf("audio: decode %s failed: %v", path, err)
 		return nil
 	}
-	data, err := io.ReadAll(stream)
+	out, err := io.ReadAll(stream)
 	if err != nil {
 		log.Printf("audio: read %s failed: %v", path, err)
 		return nil
 	}
-	return data
+	return out
 }
 
 func newLoopPlayer(ctx *audio.Context, path string) (*varSpeedPCMStream, *audio.Player) {
@@ -167,6 +166,31 @@ func loadVO45(prefix string) [][]byte {
 		clips = append(clips, loadVorbisBytes(path))
 	}
 	return clips
+}
+
+func (a *gameAudio) ensureVO45Loaded(prefix string, idx int) {
+	if a == nil || idx < 0 || idx >= 15 {
+		return
+	}
+	var dst *[][]byte
+	switch prefix {
+	case "jump":
+		dst = &a.jumpVariety
+	case "coin":
+		dst = &a.coinVariety
+	case "hit":
+		dst = &a.hitVariety
+	default:
+		return
+	}
+	if len(*dst) < 15 {
+		grown := make([][]byte, 15)
+		copy(grown, *dst)
+		*dst = grown
+	}
+	if len((*dst)[idx]) == 0 {
+		(*dst)[idx] = loadVorbisBytes(fmt.Sprintf("assets/audio/vo45/%s_%02d.ogg", prefix, idx+1))
+	}
 }
 
 // levelClipPool returns 5 clips per level for levels 1-3, then all 15 for level 4+.
@@ -196,38 +220,172 @@ func loadLevelVO(lv int) levelVoiceBank {
 	}
 }
 
+func (a *gameAudio) ensureLevelVOLoaded(lv int) {
+	if a == nil || lv < 1 || lv > 7 {
+		return
+	}
+	b := &a.levelVO[lv-1]
+	if len(b.clear) == 0 && len(b.jump) == 0 {
+		*b = loadLevelVO(lv)
+	}
+}
+
+func (a *gameAudio) ensureLevelAnnounceLoaded(lv int) {
+	if a == nil || lv < 1 || lv > len(a.levelAnnounceVO) {
+		return
+	}
+	if len(a.levelAnnounceVO[lv-1]) == 0 {
+		a.levelAnnounceVO[lv-1] = loadVorbisBytes(fmt.Sprintf("assets/audio/level_announce_%d.ogg", lv))
+	}
+}
+
+func (a *gameAudio) ensureMusicLoaded(idx int) {
+	if a == nil || idx < 0 || idx >= len(a.music) {
+		return
+	}
+	if a.music[idx].player == nil && a.music[idx].path != "" {
+		st, pl := newLoopPlayer(a.ctx, a.music[idx].path)
+		a.music[idx].stream = st
+		a.music[idx].player = pl
+	}
+}
+
+func (a *gameAudio) ensureAmbienceLoaded(idx int) {
+	if a == nil || idx < 0 || idx >= len(a.ambience) {
+		return
+	}
+	if a.ambience[idx].player == nil && a.ambience[idx].path != "" {
+		st, pl := newLoopPlayer(a.ctx, a.ambience[idx].path)
+		a.ambience[idx].stream = st
+		a.ambience[idx].player = pl
+	}
+}
+
+func (a *gameAudio) ensureSFXLoaded(idx int) {
+	if a == nil || idx < 0 || idx >= len(a.sfx) {
+		return
+	}
+	s := &a.sfx[idx]
+	if len(s.jump) > 0 || len(s.coin) > 0 {
+		return
+	}
+	switch s.label {
+	case "Synth":
+		s.hoof = loadVorbisBytes("assets/audio/hoof.ogg")
+		s.coin = loadVorbisBytes("assets/audio/coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/gameover.ogg")
+	case "AudioGen":
+		s.hoof = loadVorbisBytes("assets/audio/ag_hoof.ogg")
+		s.coin = loadVorbisBytes("assets/audio/ag_coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/ag_jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/ag_gameover.ogg")
+	case "Original":
+		s.coin = loadVorbisBytes("assets/audio/orig_coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/orig_jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/orig_gameover.ogg")
+	case "Hybrid":
+		s.hoof = loadVorbisBytes("assets/audio/hyb_hoof.ogg")
+		s.coin = loadVorbisBytes("assets/audio/hyb_coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/hyb_jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/hyb_gameover.ogg")
+	case "CartoonFX":
+		s.hoof = loadVorbisBytes("assets/audio/toons_hoof.ogg")
+		s.coin = loadVorbisBytes("assets/audio/toons_coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/toons_jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/toons_gameover.ogg")
+	case "BarnLoFi":
+		s.hoof = loadVorbisBytes("assets/audio/lofi_hoof.ogg")
+		s.coin = loadVorbisBytes("assets/audio/lofi_coin.ogg")
+		s.jump = loadVorbisBytes("assets/audio/lofi_jump.ogg")
+		s.gameover = loadVorbisBytes("assets/audio/lofi_gameover.ogg")
+	}
+}
+
+func (a *gameAudio) ensureVoiceLoaded(idx int) {
+	if a == nil || idx < 0 || idx >= len(a.voices) {
+		return
+	}
+	v := &a.voices[idx]
+	if v.label == "Off" || len(v.coin) > 0 || len(v.jump) > 0 {
+		return
+	}
+	switch v.label {
+	case "Miner":
+		v.coin = loadVorbisBytes("assets/audio/miner_custom_coin.ogg")
+		v.jump = loadVorbisBytes("assets/audio/miner_custom_jump.ogg")
+		v.gameover = loadVorbisBytes("assets/audio/miner_custom_gameover.ogg")
+	case "Algenib":
+		v.coin = loadVorbisBytes("assets/audio/miner_algenib_coin.ogg")
+		v.jump = loadVorbisBytes("assets/audio/miner_algenib_jump.ogg")
+		v.gameover = loadVorbisBytes("assets/audio/miner_algenib_gameover.ogg")
+	case "Squeak":
+		v.coin = loadVorbisBytes("assets/audio/vo_squeak_coin.ogg")
+		v.jump = loadVorbisBytes("assets/audio/vo_squeak_jump.ogg")
+		v.gameover = loadVorbisBytes("assets/audio/vo_squeak_gameover.ogg")
+	case "Radio":
+		v.coin = loadVorbisBytes("assets/audio/vo_radio_coin.ogg")
+		v.jump = loadVorbisBytes("assets/audio/vo_radio_jump.ogg")
+		v.gameover = loadVorbisBytes("assets/audio/vo_radio_gameover.ogg")
+	case "Fenrir":
+		v.coin = loadVorbisBytes("assets/audio/vo_fenrir_coin.ogg")
+		v.jump = loadVorbisBytes("assets/audio/vo_fenrir_jump.ogg")
+		v.gameover = loadVorbisBytes("assets/audio/vo_fenrir_gameover.ogg")
+	}
+}
+
+func (a *gameAudio) ensureQuartet() {
+	if a == nil || a.quartet != nil || a.ctx == nil {
+		return
+	}
+	a.quartet = newQuartetEngine(a.ctx)
+}
+
+func (a *gameAudio) ensureFinaleVOs() {
+	if a == nil {
+		return
+	}
+	if len(a.goatPileVO) == 0 {
+		a.goatPileVO = loadVorbisBytes("assets/audio/goatpile_killed.ogg")
+	}
+	if len(a.finaleWonVO) == 0 {
+		a.finaleWonVO = loadVorbisBytes("assets/audio/finale_won.ogg")
+	}
+	if len(a.finaleLostVO) == 0 {
+		a.finaleLostVO = loadVorbisBytes("assets/audio/finale_lost.ogg")
+	}
+}
+
 // buildCountdownTone blends from a crisp beep (stage 0 = "5") to a deep, loud stadium horn (stage 4 = "1").
 
 func loadAudio() *gameAudio {
 	ctx := audio.NewContext(sampleRate)
 	var lvlVO [7]levelVoiceBank
-	for lv := 1; lv <= 7; lv++ {
-		lvlVO[lv-1] = loadLevelVO(lv)
-	}
+	lvlVO[0] = loadLevelVO(1) // Boot loads Level 1 VO only; L2..L7 load lazily.
 	defaultJump := loadVorbisBytes("assets/audio/toons_jump.ogg")
-	return &gameAudio{
-		ctx:                ctx,
-		voiceIdx:           5, // Default to Fenrir fallback.
-		volume:             1.0,
-		volumeInit:         true,
-		roosterCrow:        loadVorbisBytes("assets/audio/rooster_crow.ogg"),
-		introVO:            loadVorbisBytes("assets/audio/f_intro.ogg"),
-		levelClearVO:       loadVorbisBytes("assets/audio/f_level_clear.ogg"),
-		jumpVariety:        loadVO45("jump"),
-		coinVariety:        loadVO45("coin"),
-		hitVariety:         loadVO45("hit"),
-		levelVO:            lvlVO,
-		countdown:          buildCountdownBank(),
-		l8CountBeepA:       buildL8CountBeepSFX(440.0, 0.11, 0.62),
-		l8CountBeepD:       buildL8CountBeepSFX(587.33, 0.16, 0.68),
-		l8GoatWhooshSFX:    buildL8GoatWhooshSFX(),
-		l8GoatGrazeSFX:     buildL8GoatGrazeSFX(),
-		l8FWLaunchSFX:      buildL8FireworkLaunchSFX(),
-		l8FWBurstBank:      buildL8FireworkBurstBank(),
-		l8ShieldUpSFX:      buildL8ShieldUpSFX(),
-		l8ShieldDeflectSFX: buildL8ShieldDeflectSFX(),
-		l4RagSpringSFX:     buildL4RagSpringSFX(),
-		l5ZenBowlSFX:       buildL5ZenBowlSFX(),
+	a := &gameAudio{
+		ctx:                     ctx,
+		voiceIdx:                5, // Default to Fenrir fallback.
+		volume:                  1.0,
+		volumeInit:              true,
+		roosterCrow:             loadVorbisBytes("assets/audio/rooster_crow.ogg"),
+		introVO:                 loadVorbisBytes("assets/audio/f_intro.ogg"),
+		levelClearVO:            loadVorbisBytes("assets/audio/f_level_clear.ogg"),
+		jumpVariety:             make([][]byte, 15),
+		coinVariety:             make([][]byte, 15),
+		hitVariety:              make([][]byte, 15),
+		levelVO:                 lvlVO,
+		countdown:               buildCountdownBank(),
+		l8CountBeepA:            buildL8CountBeepSFX(440.0, 0.11, 0.62),
+		l8CountBeepD:            buildL8CountBeepSFX(587.33, 0.16, 0.68),
+		l8GoatWhooshSFX:         buildL8GoatWhooshSFX(),
+		l8GoatGrazeSFX:          buildL8GoatGrazeSFX(),
+		l8FWLaunchSFX:           buildL8FireworkLaunchSFX(),
+		l8FWBurstBank:           buildL8FireworkBurstBank(),
+		l8ShieldUpSFX:           buildL8ShieldUpSFX(),
+		l8ShieldDeflectSFX:      buildL8ShieldDeflectSFX(),
+		l4RagSpringSFX:          buildL4RagSpringSFX(),
+		l5ZenBowlSFX:            buildL5ZenBowlSFX(),
 		l6SkiLaunchSFX:          buildL6SkiLaunchSFX(),
 		l6CliffFallSFX:          buildL6CliffFallSFX(),
 		l8FailTrumpetStabSFX:    buildL8FailTrumpetStabSFX(),
@@ -235,89 +393,59 @@ func loadAudio() *gameAudio {
 		l8FailTrumpetSplatSFX:   buildL8FailTrumpetSplatSFX(),
 		l8GoatLaughSFX:          buildL8GoatLaughSFX(0),
 		l8GoatLaugh2SFX:         buildL8GoatLaughSFX(1),
-		buzzerSFX:          buildBuzzerSFX(),
-		goatWindupSFX:      buildGoatWindupSFX(),
-		goatChargeSFX:      buildGoatChargeSFX(),
-		goatHopSFX:         buildGoatHopSFX(),
-		goatPileVO:         loadVorbisBytes("assets/audio/goatpile_killed.ogg"),
-		levelAnnounceVO: [10][]byte{
-			loadVorbisBytes("assets/audio/level_announce_1.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_2.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_3.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_4.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_5.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_6.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_7.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_8.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_9.ogg"),
-			loadVorbisBytes("assets/audio/level_announce_10.ogg"),
+		buzzerSFX:               buildBuzzerSFX(),
+		goatWindupSFX:           buildGoatWindupSFX(),
+		goatChargeSFX:           buildGoatChargeSFX(),
+		goatHopSFX:              buildGoatHopSFX(),
+		levelAnnounceVO:         [10][]byte{0: loadVorbisBytes("assets/audio/level_announce_1.ogg")},
+		trophyVO:                make(map[string][]byte),
+		trophySpeed:             1.0,
+		trophyVoiceSpeed:        1.0,
+		doubleJumpSFX:           pitchShiftPCM(defaultJump, 1.28),
+		pingSFX:                 buildPingSFX(),
+		pingGoldSFX:             buildPingGoldSFX(),
+		pingBank:                buildPingBank(),
+		tallyPopSFX:             buildTallyPopSFX(),
+		tallyRowSFX:             buildTallyRowSFX(),
+		tallyDoneSFX:            buildTallyDoneSFX(),
+		casinoBellSFX:           buildCasinoBellSFX(),
+		oneUpSFX:                buildOneUpSFX(),
+		powerUpSFX:              buildSweepSFX(330, 1320, 0.35, 0),
+		pwZapSFX:                buildExaggeratedLaserSFX(),
+		pwBoingSFX:              buildSweepSFX(180, 520, 0.28, 2),
+		pwCrashSFX:              buildNoiseThudSFX(),
+		pwFreezeSFX:             buildIceFreezeSFX(),
+		pwLassoSFX:              buildLassoSFX(),
+		pwShieldSFX:             buildHayBaleBounceSFX(),
+		pwYodelSFX:              buildYodelSFX(),
+		pwYodelGetVO:            loadVorbisBytes("assets/audio/pw_yodel_get.ogg"),
+		pwYodelHitVO:            loadVorbisBytes("assets/audio/pw_yodel_hit.ogg"),
+		pwPianoCrashVO:          loadVorbisBytes("assets/audio/pw_piano_crash.ogg"),
+		pwFiddleShockVO:         loadVorbisBytes("assets/audio/pw_fiddle_shock.ogg"),
+		pwSwirlBank:             buildSwirlBank(),
+		symphNotes:              buildSymphonicNoteBank(),
+		classicBongSFX:          buildClassicBongSFX(),
+		quartet:                 newQuartetEngine(ctx), // nil if sf2.pack not yet loaded; initialized lazily later
+		pwSwirlMidSFX:           buildMidSwirlSFX(),
+		tinklySwirlSFX:          buildTinklySwirlSFX(),
+		music: []musicTrack{
+			{label: "Default", path: "assets/audio/music_folk.ogg"},
+			{label: "Synth", path: "assets/audio/coldwet.ogg"},
+			{label: "GoldRush", path: "assets/audio/music_goldrush.ogg"},
+			{label: "Ragtime", path: "assets/audio/music_ragtime.ogg"},
+			{label: "FiddleHyb", path: "assets/audio/music_fiddle_hybrid.ogg"},
+			{label: "Polka", path: "assets/audio/music_polka.ogg"},
+			{label: "Original", path: "assets/audio/orig_coldwet.ogg"},
 		},
-		finaleWonVO:      loadVorbisBytes("assets/audio/finale_won.ogg"),
-		finaleLostVO:     loadVorbisBytes("assets/audio/finale_lost.ogg"),
-		trophyVO:         make(map[string][]byte),
-		trophySpeed:      1.0,
-		trophyVoiceSpeed: 1.0,
-		doubleJumpSFX:    pitchShiftPCM(defaultJump, 1.28),
-		pingSFX:          buildPingSFX(),
-		pingGoldSFX:      buildPingGoldSFX(),
-		pingBank:         buildPingBank(),
-		tallyPopSFX:      buildTallyPopSFX(),
-		tallyRowSFX:      buildTallyRowSFX(),
-		tallyDoneSFX:     buildTallyDoneSFX(),
-		casinoBellSFX:    buildCasinoBellSFX(),
-		oneUpSFX:         buildOneUpSFX(),
-		powerUpSFX:       buildSweepSFX(330, 1320, 0.35, 0),
-		pwZapSFX:         buildExaggeratedLaserSFX(),
-		pwBoingSFX:       buildSweepSFX(180, 520, 0.28, 2),
-		pwCrashSFX:       buildNoiseThudSFX(),
-		pwFreezeSFX:      buildIceFreezeSFX(),
-		pwLassoSFX:       buildLassoSFX(),
-		pwShieldSFX:      buildHayBaleBounceSFX(),
-		pwYodelSFX:       buildYodelSFX(),
-		pwYodelGetVO:     loadVorbisBytes("assets/audio/pw_yodel_get.ogg"),
-		pwYodelHitVO:     loadVorbisBytes("assets/audio/pw_yodel_hit.ogg"),
-		pwPianoCrashVO:   loadVorbisBytes("assets/audio/pw_piano_crash.ogg"),
-		pwFiddleShockVO:  loadVorbisBytes("assets/audio/pw_fiddle_shock.ogg"),
-		pwSwirlBank:      buildSwirlBank(),
-		symphNotes:       buildSymphonicNoteBank(),
-		classicBongSFX:   buildClassicBongSFX(),
-		quartet:          newQuartetEngine(ctx),
-		pwSwirlMidSFX:    buildMidSwirlSFX(),
-		tinklySwirlSFX:   buildTinklySwirlSFX(),
-		music: func() []musicTrack {
-			specs := []struct{ label, path string }{
-				{"Default", "assets/audio/music_folk.ogg"},
-				{"Synth", "assets/audio/coldwet.ogg"},
-				{"GoldRush", "assets/audio/music_goldrush.ogg"},
-				{"Ragtime", "assets/audio/music_ragtime.ogg"},
-				{"FiddleHyb", "assets/audio/music_fiddle_hybrid.ogg"},
-				{"Polka", "assets/audio/music_polka.ogg"},
-				{"Original", "assets/audio/orig_coldwet.ogg"},
-			}
-			out := make([]musicTrack, len(specs))
-			for i, sp := range specs {
-				st, pl := newLoopPlayer(ctx, sp.path)
-				out[i] = musicTrack{label: sp.label, path: sp.path, stream: st, player: pl}
-			}
-			return out
-		}(),
-		ambience: func() []musicTrack {
-			specs := []struct{ label, path string }{
-				{"Farm", "assets/audio/amb_l1_farm.ogg"},
-				{"Meadow", "assets/audio/amb_l2_meadow.ogg"},
-				{"Canyon", "assets/audio/amb_l3_canyon.ogg"},
-				{"Town", "assets/audio/amb_l5_town.ogg"},
-				{"Forest", "assets/audio/amb_l6_forest.ogg"},
-				{"Alpine", "assets/audio/amb_l7_alpine.ogg"},
-				{"Original", "assets/audio/amb_l4_psyched.ogg"},
-			}
-			out := make([]musicTrack, len(specs))
-			for i, sp := range specs {
-				st, pl := newLoopPlayer(ctx, sp.path)
-				out[i] = musicTrack{label: sp.label, path: sp.path, stream: st, player: pl}
-			}
-			return out
-		}(),
+		ambience: []musicTrack{
+			{label: "Farm", path: "assets/audio/amb_l1_farm.ogg"},
+			{label: "Meadow", path: "assets/audio/amb_l2_meadow.ogg"},
+			{label: "Canyon", path: "assets/audio/amb_l3_canyon.ogg"},
+			{label: "Town", path: "assets/audio/amb_l5_town.ogg"},
+			{label: "Forest", path: "assets/audio/amb_l6_forest.ogg"},
+			{label: "Alpine", path: "assets/audio/amb_l7_alpine.ogg"},
+			{label: "Original", path: "assets/audio/amb_l4_psyched.ogg"},
+		},
 		sfx: []sfxSet{
 			{
 				label:    "Default",
@@ -326,74 +454,19 @@ func loadAudio() *gameAudio {
 				jump:     loadVorbisBytes("assets/audio/toons_jump.ogg"),
 				gameover: loadVorbisBytes("assets/audio/hyb_gameover.ogg"),
 			},
-			{
-				label:    "Synth",
-				hoof:     loadVorbisBytes("assets/audio/hoof.ogg"),
-				coin:     loadVorbisBytes("assets/audio/coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/gameover.ogg"),
-			},
-			{
-				label:    "AudioGen",
-				hoof:     loadVorbisBytes("assets/audio/ag_hoof.ogg"),
-				coin:     loadVorbisBytes("assets/audio/ag_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/ag_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/ag_gameover.ogg"),
-			},
-			{
-				label:    "Original",
-				coin:     loadVorbisBytes("assets/audio/orig_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/orig_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/orig_gameover.ogg"),
-			},
-			{
-				label:    "Hybrid",
-				hoof:     loadVorbisBytes("assets/audio/hyb_hoof.ogg"),
-				coin:     loadVorbisBytes("assets/audio/hyb_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/hyb_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/hyb_gameover.ogg"),
-			},
-			{
-				label:    "CartoonFX",
-				hoof:     loadVorbisBytes("assets/audio/toons_hoof.ogg"),
-				coin:     loadVorbisBytes("assets/audio/toons_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/toons_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/toons_gameover.ogg"),
-			},
-			{
-				label:    "BarnLoFi",
-				hoof:     loadVorbisBytes("assets/audio/lofi_hoof.ogg"),
-				coin:     loadVorbisBytes("assets/audio/lofi_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/lofi_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/lofi_gameover.ogg"),
-			},
+			{label: "Synth"},
+			{label: "AudioGen"},
+			{label: "Original"},
+			{label: "Hybrid"},
+			{label: "CartoonFX"},
+			{label: "BarnLoFi"},
 		},
 		voices: []voiceSet{
 			{label: "Off"},
-			{
-				label:    "Miner",
-				coin:     loadVorbisBytes("assets/audio/miner_custom_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/miner_custom_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/miner_custom_gameover.ogg"),
-			},
-			{
-				label:    "Algenib",
-				coin:     loadVorbisBytes("assets/audio/miner_algenib_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/miner_algenib_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/miner_algenib_gameover.ogg"),
-			},
-			{
-				label:    "Squeak",
-				coin:     loadVorbisBytes("assets/audio/vo_squeak_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/vo_squeak_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/vo_squeak_gameover.ogg"),
-			},
-			{
-				label:    "Radio",
-				coin:     loadVorbisBytes("assets/audio/vo_radio_coin.ogg"),
-				jump:     loadVorbisBytes("assets/audio/vo_radio_jump.ogg"),
-				gameover: loadVorbisBytes("assets/audio/vo_radio_gameover.ogg"),
-			},
+			{label: "Miner"},
+			{label: "Algenib"},
+			{label: "Squeak"},
+			{label: "Radio"},
 			{
 				label:    "Fenrir",
 				coin:     loadVorbisBytes("assets/audio/vo_fenrir_coin.ogg"),
@@ -402,6 +475,15 @@ func loadAudio() *gameAudio {
 			},
 		},
 	}
+	// Boot loads only L1 music/ambience and vo45 1..5.
+	a.ensureMusicLoaded(0)
+	a.ensureAmbienceLoaded(0)
+	for i := 0; i < 5; i++ {
+		a.ensureVO45Loaded("jump", i)
+		a.ensureVO45Loaded("coin", i)
+		a.ensureVO45Loaded("hit", i)
+	}
+	return a
 }
 
 func (a *gameAudio) activeMusic() *audio.Player {
@@ -492,6 +574,17 @@ func (a *gameAudio) setMusicForLevel(level int) {
 		return
 	}
 	next := wrapIdx(level-1, 0, len(a.music))
+	a.ensureMusicLoaded(next)
+	a.ensureAmbienceLoaded(next)
+	a.ensureLevelVOLoaded(level)
+	a.ensureLevelAnnounceLoaded(level)
+	if level >= 1 && level <= 3 {
+		for i := (level - 1) * 5; i < level*5; i++ {
+			a.ensureVO45Loaded("jump", i)
+			a.ensureVO45Loaded("coin", i)
+			a.ensureVO45Loaded("hit", i)
+		}
+	}
 	if next == a.musicIdx {
 		return
 	}
@@ -523,6 +616,7 @@ func (a *gameAudio) cycleMusic(delta int) {
 		_ = prev.Rewind()
 	}
 	a.musicIdx = wrapIdx(a.musicIdx, delta, len(a.music))
+	a.ensureMusicLoaded(a.musicIdx)
 	if wasPlaying {
 		a.playMusic()
 	}
@@ -533,6 +627,7 @@ func (a *gameAudio) cycleSFX(delta int) {
 		return
 	}
 	a.sfxIdx = wrapIdx(a.sfxIdx, delta, len(a.sfx))
+	a.ensureSFXLoaded(a.sfxIdx)
 }
 
 func (a *gameAudio) cycleVoice(delta int) {
@@ -540,6 +635,7 @@ func (a *gameAudio) cycleVoice(delta int) {
 		return
 	}
 	a.voiceIdx = wrapIdx(a.voiceIdx, delta, len(a.voices))
+	a.ensureVoiceLoaded(a.voiceIdx)
 }
 
 func (a *gameAudio) setClassicMode(on bool) {
@@ -547,6 +643,9 @@ func (a *gameAudio) setClassicMode(on bool) {
 		return
 	}
 	a.classicMode = on
+	if on {
+		a.ensureQuartet()
+	}
 	if !on && a.quartet != nil {
 		a.quartet.stopAll()
 	}
@@ -563,6 +662,8 @@ func (a *gameAudio) playMusic() {
 	if a == nil {
 		return
 	}
+	a.ensureMusicLoaded(a.musicIdx)
+	a.ensureAmbienceLoaded(a.musicIdx)
 	if p := a.activeMusic(); p != nil {
 		if a.muted {
 			p.SetVolume(0)
@@ -608,18 +709,24 @@ func (a *gameAudio) playEvents(events []string, level int) {
 	if a == nil || a.muted || len(a.sfx) == 0 {
 		return
 	}
+	a.ensureSFXLoaded(a.sfxIdx % len(a.sfx))
 	sfx := a.sfx[a.sfxIdx%len(a.sfx)]
 	if a.classicMode {
-		for _, s := range a.sfx {
-			if s.label == "Original" {
-				sfx = s
+		for idx := range a.sfx {
+			if a.sfx[idx].label == "Original" {
+				a.ensureSFXLoaded(idx)
+				sfx = a.sfx[idx]
 				break
 			}
 		}
 	}
 	var vo voiceSet
 	if len(a.voices) > 0 {
+		a.ensureVoiceLoaded(a.voiceIdx % len(a.voices))
 		vo = a.voices[a.voiceIdx%len(a.voices)]
+	}
+	if level >= 1 && level <= 7 {
+		a.ensureLevelVOLoaded(level)
 	}
 	lvBank := a.levelVO[wrapIdx(level-1, 0, len(a.levelVO))]
 	pickNonEmpty := func(pool [][]byte) []byte {
@@ -802,6 +909,7 @@ func (a *gameAudio) playEvents(events []string, level int) {
 				a.goatPileSounds = append(a.goatPileSounds, p)
 			}
 		case "goat_pile_vo":
+			a.ensureFinaleVOs()
 			a.activeVOPlayer = a.playOneShot(a.goatPileVO, 0.95)
 		case "level_announce":
 			idx := level - 1
@@ -810,13 +918,16 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			} else if idx >= len(a.levelAnnounceVO) {
 				idx = len(a.levelAnnounceVO) - 1
 			}
+			a.ensureLevelAnnounceLoaded(idx + 1)
 			if len(a.levelAnnounceVO[idx]) > 0 {
 				stopPlayer(&a.activeVOPlayer)
 				a.activeVOPlayer = a.playOneShot(a.levelAnnounceVO[idx], 0.92)
 			}
 		case "finale_won":
+			a.ensureFinaleVOs()
 			a.activeVOPlayer = a.playOneShot(a.finaleWonVO, 0.95)
 		case "finale_lost":
+			a.ensureFinaleVOs()
 			a.activeVOPlayer = a.playOneShot(a.finaleLostVO, 0.95)
 		case "hoof":
 			if !a.classicMode {

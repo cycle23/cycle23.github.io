@@ -439,8 +439,66 @@ func drawTiledAlpha(screen, img *ebiten.Image, offset, y, ox, oy float64, alpha 
 	}
 }
 
-// drawTiledPairStage scrolls two consecutive horizontal halves (a, b) with an optional silhouette drop shadow.
+// drawSubXRange draws only horizontal screen spans of img that do not overlap any gap in gaps.
+func drawImageWithGapCutouts(screen, img *ebiten.Image, dstX, dstY float64, gaps [][2]float64, shadowAlpha float32) {
+	b := img.Bounds()
+	w := float64(b.Dx())
+	h := b.Dy()
+	// Start with single solid segment [dstX, dstX+w] and subtract each gap [g0, g1].
+	segs := [][2]float64{{dstX, dstX + w}}
+	for _, g := range gaps {
+		g0, g1 := g[0], g[1]
+		if g1 <= g0 {
+			continue
+		}
+		var next [][2]float64
+		for _, sg := range segs {
+			if g1 <= sg[0] || g0 >= sg[1] {
+				next = append(next, sg)
+				continue
+			}
+			if g0 > sg[0] {
+				next = append(next, [2]float64{sg[0], g0})
+			}
+			if g1 < sg[1] {
+				next = append(next, [2]float64{g1, sg[1]})
+			}
+		}
+		segs = next
+		if len(segs) == 0 {
+			return
+		}
+	}
+	for _, sg := range segs {
+		sx0 := int(math.Round(sg[0] - dstX))
+		sx1 := int(math.Round(sg[1] - dstX))
+		if sx0 < 0 {
+			sx0 = 0
+		}
+		if sx1 > int(w) {
+			sx1 = int(w)
+		}
+		if sx1 <= sx0 {
+			continue
+		}
+		sub := img.SubImage(image.Rect(b.Min.X+sx0, b.Min.Y, b.Min.X+sx1, b.Min.Y+h)).(*ebiten.Image)
+		op := &ebiten.DrawImageOptions{}
+		op.Filter = ebiten.FilterLinear
+		if shadowAlpha > 0 {
+			op.ColorScale.Scale(0, 0, 0, shadowAlpha)
+		}
+		op.GeoM.Translate(dstX+float64(sx0), dstY)
+		screen.DrawImage(sub, op)
+	}
+}
+
+// drawTiledPairStage scrolls two consecutive horizontal halves (a, b) with an optional silhouette drop shadow
+// and optional horizontal gap cutouts (used on Level 6 so alpine cliff chasms cut cleanly through the path).
 func drawTiledPairStage(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32) {
+	drawTiledPairStageCutouts(screen, imgs, offset, y, ox, oy, shadowDX, shadowDY, shadowAlpha, nil)
+}
+
+func drawTiledPairStageCutouts(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, ox, oy, shadowDX, shadowDY float64, shadowAlpha float32, gaps [][2]float64) {
 	if imgs[0] == nil || imgs[1] == nil {
 		if imgs[0] != nil {
 			drawTiledStage(screen, imgs[0], offset, y, 1.0, ox, oy, shadowDX, shadowDY, shadowAlpha)
@@ -457,31 +515,62 @@ func drawTiledPairStage(screen *ebiten.Image, imgs [2]*ebiten.Image, offset, y, 
 	if shadowAlpha > 0 {
 		for base := -shift; base < worldW+span; base += span {
 			if base+wa > -24 && base < worldW+24 {
-				sop := &ebiten.DrawImageOptions{}
-				sop.Filter = ebiten.FilterLinear
-				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
-				sop.GeoM.Translate(base+ox+shadowDX, y+oy+shadowDY)
-				screen.DrawImage(imgs[0], sop)
+				if len(gaps) == 0 {
+					sop := &ebiten.DrawImageOptions{}
+					sop.Filter = ebiten.FilterLinear
+					sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+					sop.GeoM.Translate(base+ox+shadowDX, y+oy+shadowDY)
+					screen.DrawImage(imgs[0], sop)
+				} else {
+					drawImageWithGapCutouts(screen, imgs[0], base+ox+shadowDX, y+oy+shadowDY, gaps, shadowAlpha)
+				}
 			}
 			bx := base + wa
 			if bx+wb > -24 && bx < worldW+24 {
-				sop := &ebiten.DrawImageOptions{}
-				sop.Filter = ebiten.FilterLinear
-				sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
-				sop.GeoM.Translate(bx+ox+shadowDX, y+oy+shadowDY)
-				screen.DrawImage(imgs[1], sop)
+				if len(gaps) == 0 {
+					sop := &ebiten.DrawImageOptions{}
+					sop.Filter = ebiten.FilterLinear
+					sop.ColorScale.Scale(0, 0, 0, shadowAlpha)
+					sop.GeoM.Translate(bx+ox+shadowDX, y+oy+shadowDY)
+					screen.DrawImage(imgs[1], sop)
+				} else {
+					drawImageWithGapCutouts(screen, imgs[1], bx+ox+shadowDX, y+oy+shadowDY, gaps, shadowAlpha)
+				}
 			}
 		}
 	}
 	for base := -shift; base < worldW+span; base += span {
 		if base+wa > -16 && base < worldW+16 {
-			drawAt(screen, imgs[0], base+ox, y+oy)
+			if len(gaps) == 0 {
+				drawAt(screen, imgs[0], base+ox, y+oy)
+			} else {
+				drawImageWithGapCutouts(screen, imgs[0], base+ox, y+oy, gaps, 0)
+			}
 		}
 		bx := base + wa
 		if bx+wb > -16 && bx < worldW+16 {
-			drawAt(screen, imgs[1], bx+ox, y+oy)
+			if len(gaps) == 0 {
+				drawAt(screen, imgs[1], bx+ox, y+oy)
+			} else {
+				drawImageWithGapCutouts(screen, imgs[1], bx+ox, y+oy, gaps, 0)
+			}
 		}
 	}
+}
+
+func (g *game) activeL6GapSpans(ox float64) [][2]float64 {
+	if g.curLv() != 6 || len(g.theme.cliffs) == 0 {
+		return nil
+	}
+	gaps := make([][2]float64, 0, len(g.theme.cliffs))
+	for _, cl := range g.theme.cliffs {
+		gStart := cl.x + cl.rampW + ox
+		gEnd := gStart + cl.gapW
+		if gEnd > -16 && gStart < worldW+16 {
+			gaps = append(gaps, [2]float64{gStart, gEnd})
+		}
+	}
+	return gaps
 }
 
 func (g *game) signFace(fontIdx int) *text.GoTextFace {
@@ -804,7 +893,9 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 		g.drawLifeTokenAtDepth(screen, 6, ox, oy)
 		g.drawScenicPiecesAtDepth(screen, layers, lv, 7, ox, oy)
 		// Layer 8 (1.00x): Seamless hand-painted rich themed path strip aligned under groundY = 673.
-		drawTiledPairStage(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY-6, ox, oy, 0, -4, 0.28)
+		// On Level 6, cut the path strip cleanly at every active alpine cliff gap so holes are flush.
+		l6Gaps := g.activeL6GapSpans(ox)
+		drawTiledPairStageCutouts(screen, layers.path, g.groundOffset*layer8PathSpeed, layer8PathY-6, ox, oy, 0, -4, 0.28, l6Gaps)
 	} else {
 		// Headless fallback if layers were not loaded.
 		vector.DrawFilledRect(screen, float32(ox), float32(640+oy), worldW, 14, pal.turf, false)
@@ -816,6 +907,7 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 
 	// Layer 9 (0.96x): 28 unique foreground stickers + 12 unique tilted multi-font wooden signs (zero repeats).
 	// Each sticker flips up between 1/3 and 2/3 across the screen with a shootable A-Z letter (or 2-letter golden combo).
+	l6GapSpans := g.activeL6GapSpans(ox)
 	for i, p := range props {
 		sx := wrapPos(p.x-g.groundOffset*layer9PropSpeed, parallaxSpan) - 180 + ox
 		if sx < -240 || sx > worldW+240 {
@@ -826,6 +918,19 @@ func (g *game) drawParallaxBackground(screen *ebiten.Image, ox, oy float64) {
 			st = &g.stickers[i]
 			if st.hidden || st.isGolden {
 				// Golden 2-letter stickers live in background depths 3-6, never front Layer 9.
+				continue
+			}
+		}
+		// Never draw grounded props floating over an open Level 6 cliff hole.
+		if len(l6GapSpans) > 0 && (st == nil || !st.knocked) {
+			overGap := false
+			for _, gp := range l6GapSpans {
+				if sx >= gp[0]-16 && sx <= gp[1]+16 {
+					overGap = true
+					break
+				}
+			}
+			if overGap {
 				continue
 			}
 		}

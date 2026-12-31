@@ -292,7 +292,7 @@ type levelSignMat struct {
 	grain  float32
 }
 
-var levelSignMaterials = [8]levelSignMat{
+var levelSignMaterials = [10]levelSignMat{
 	// L1 Folk: weathered cedar & red-painted barnwood
 	{color.RGBA{104, 72, 46, 255}, color.RGBA{148, 108, 72, 255}, [2]color.RGBA{{124, 82, 48, 255}, {146, 52, 44, 255}}, [2]color.RGBA{{236, 218, 186, 255}, {244, 228, 200, 255}}, [2]color.RGBA{{38, 26, 18, 255}, {58, 22, 18, 255}}, color.RGBA{64, 58, 56, 255}, color.RGBA{196, 152, 86, 255}, 0.36},
 	// L2 Synth: brushed twilight slate/mahogany with amber/cyan rim
@@ -307,7 +307,11 @@ var levelSignMaterials = [8]levelSignMat{
 	{color.RGBA{118, 86, 54, 255}, color.RGBA{168, 132, 92, 255}, [2]color.RGBA{{42, 82, 148, 255}, {152, 42, 44, 255}}, [2]color.RGBA{{246, 240, 224, 255}, {248, 240, 220, 255}}, [2]color.RGBA{{22, 44, 88, 255}, {84, 20, 24, 255}}, color.RGBA{232, 192, 78, 255}, color.RGBA{242, 206, 88, 255}, 0.26},
 	// L7 Psychedelic: groovy 60s festival painted double-rim
 	{color.RGBA{92, 52, 128, 255}, color.RGBA{148, 92, 198, 255}, [2]color.RGBA{{198, 56, 148, 255}, {24, 148, 168, 255}}, [2]color.RGBA{{252, 242, 192, 255}, {236, 248, 250, 255}}, [2]color.RGBA{{72, 22, 92, 255}, {18, 62, 78, 255}}, color.RGBA{255, 224, 72, 255}, color.RGBA{255, 118, 202, 255}, 0.22},
-	// L8 Composer: warm parchment & antique walnut conservatory plaque
+	// L8 Sunlit Tropical: turquoise-lagoon & coral-hibiscus driftwood plaque
+	{color.RGBA{148, 112, 72, 255}, color.RGBA{204, 168, 114, 255}, [2]color.RGBA{{24, 132, 126, 255}, {214, 96, 68, 255}}, [2]color.RGBA{{252, 244, 220, 255}, {252, 238, 214, 255}}, [2]color.RGBA{{18, 64, 58, 255}, {104, 34, 24, 255}}, color.RGBA{242, 198, 86, 255}, color.RGBA{238, 118, 92, 255}, 0.28},
+	// L9 Cosmic Moog: brushed deep-space obsidian/indigo synth chassis with neon-cyan/magenta text
+	{color.RGBA{46, 40, 68, 255}, color.RGBA{96, 86, 138, 255}, [2]color.RGBA{{42, 26, 76, 255}, {24, 48, 84, 255}}, [2]color.RGBA{{18, 16, 38, 255}, {16, 24, 44, 255}}, [2]color.RGBA{{118, 242, 238, 255}, {248, 146, 232, 255}}, color.RGBA{196, 212, 228, 255}, color.RGBA{232, 98, 216, 255}, 0.16},
+	// L10 Grand Symphony: warm parchment & antique walnut conservatory plaque
 	{color.RGBA{68, 46, 30, 255}, color.RGBA{122, 88, 58, 255}, [2]color.RGBA{{74, 48, 28, 255}, {52, 42, 54, 255}}, [2]color.RGBA{{248, 238, 212, 255}, {242, 232, 206, 255}}, [2]color.RGBA{{40, 26, 16, 255}, {36, 24, 34, 255}}, color.RGBA{226, 186, 94, 255}, color.RGBA{218, 178, 86, 255}, 0.30},
 }
 

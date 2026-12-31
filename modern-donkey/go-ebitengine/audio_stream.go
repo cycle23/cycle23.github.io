@@ -461,8 +461,7 @@ func (a *gameAudio) playTrophyVO(level int, key string) {
 			}
 		} else {
 			path := "assets/audio/trophyvo/" + key + ".ogg"
-			if f, err := embeddedAssets.Open(path); err == nil {
-				_ = f.Close()
+			if assetExists(path) {
 				clip := ensureLeadingSilence(loadVorbisBytes(path))
 				a.trophyVO[key] = clip
 				if len(clip) > 0 {

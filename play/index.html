@@ -2,114 +2,364 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Donkey Get Goat Got</title>
   <style>
+    @font-face {
+      font-family: "Fraunces";
+      src: url("fonts/Fraunces.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Outfit";
+      src: url("fonts/Outfit.ttf") format("truetype");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root {
+      --ink: #1d2421;
+      --cream: #f6f0dc;
+      --moss: #3a5c3a;
+      --yellow: #ffe600;
+      --orange: #d66018;
+      --track: #222c28;
+    }
+    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       background: #141a18;
-      color: #f6f0dc;
-      font-family: system-ui, -apple-system, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      color: var(--cream);
+      font-family: "Outfit", system-ui, -apple-system, sans-serif;
       overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
     }
-    #loading {
+    #landing {
       position: fixed;
       inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+      background: #141a18;
+      overflow: hidden;
+    }
+    #landing.hidden { display: none; }
+    .bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center bottom;
+      filter: saturate(1.04);
+      pointer-events: none;
+    }
+    .bg-veil {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 42%, rgba(20, 26, 24, 0.56) 0%, rgba(20, 26, 24, 0.78) 100%);
+      pointer-events: none;
+    }
+    .back-link {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 12;
+      color: rgba(246, 240, 220, 0.80);
+      text-decoration: none;
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(20, 26, 24, 0.58);
+      border: 1.5px solid rgba(246, 240, 220, 0.25);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .back-link:hover, .back-link:focus-visible {
+      background: rgba(29, 36, 33, 0.92);
+      border-color: var(--yellow);
+      color: var(--yellow);
+      outline: none;
+    }
+    .stage {
+      position: relative;
+      z-index: 11;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+      max-width: 920px;
+      width: 100%;
+    }
+    .logo {
+      width: min(320px, 68vw);
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+      user-select: none;
+    }
+    .title {
+      margin: 4px 0 0;
+      font-family: "Fraunces", Georgia, serif;
+      font-variation-settings: "wght" 800, "SOFT" 60, "WONK" 1;
+      font-weight: 800;
+      font-size: clamp(2.15rem, 6.4vw, 4.1rem);
+      line-height: 1.04;
+      letter-spacing: -0.01em;
+      color: var(--yellow);
+      -webkit-text-stroke: 2.5px var(--ink);
+      paint-order: stroke fill;
+      text-shadow:
+        -3px -3px 0 var(--ink),
+         3px -3px 0 var(--ink),
+        -3px  3px 0 var(--ink),
+         3px  3px 0 var(--ink),
+         2px  4px 0 var(--orange),
+         0px  7px 0 var(--ink),
+         0px 14px 28px rgba(0, 0, 0, 0.48);
+    }
+    .subtitle {
+      margin: 0;
+      font-family: "Fraunces", Georgia, serif;
+      font-variation-settings: "wght" 700, "SOFT" 50, "WONK" 1;
+      font-weight: 700;
+      font-size: clamp(0.95rem, 2.2vw, 1.3rem);
+      color: var(--cream);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+      letter-spacing: 0.02em;
+    }
+    .play-wrap {
+      margin-top: 12px;
+      min-height: 92px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 12px;
-      background: #141a18;
-      z-index: 10;
+      width: 100%;
     }
-    #loading.hidden { display: none; }
+    #play-btn {
+      appearance: none;
+      cursor: pointer;
+      font-family: "Fraunces", Georgia, serif;
+      font-variation-settings: "wght" 800, "SOFT" 60, "WONK" 1;
+      font-weight: 800;
+      font-size: clamp(1.45rem, 3.6vw, 2.05rem);
+      letter-spacing: 0.14em;
+      color: var(--ink);
+      background: linear-gradient(180deg, #fff04d 0%, #ffe600 58%, #f2c400 100%);
+      border: 4px solid var(--ink);
+      border-radius: 18px;
+      padding: 16px 58px;
+      box-shadow:
+        0 6px 0 var(--orange),
+        0 10px 0 var(--ink),
+        0 18px 34px rgba(0, 0, 0, 0.46);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.12s ease;
+    }
+    #play-btn:hover, #play-btn:focus-visible {
+      filter: brightness(1.05);
+      transform: translateY(-2px);
+      box-shadow:
+        0 8px 0 var(--orange),
+        0 12px 0 var(--ink),
+        0 22px 38px rgba(0, 0, 0, 0.50);
+      outline: none;
+    }
+    #play-btn:active {
+      transform: translateY(4px);
+      box-shadow:
+        0 2px 0 var(--orange),
+        0 6px 0 var(--ink),
+        0 10px 18px rgba(0, 0, 0, 0.45);
+    }
+    #progress-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: min(360px, 84vw);
+    }
+    #progress-box.active { display: flex; }
+    #status {
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: var(--cream);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+    }
     .bar-wrap {
-      width: 280px;
-      height: 12px;
-      background: #222c28;
-      border: 2px solid #ffe600;
-      border-radius: 6px;
+      width: 100%;
+      height: 15px;
+      background: var(--track);
+      border: 2.5px solid var(--yellow);
+      border-radius: 999px;
       overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
     }
     .bar {
       height: 100%;
       width: 0%;
-      background: #ffe600;
-      transition: width 0.15s ease;
+      background: linear-gradient(90deg, #f5c400 0%, #ffe600 100%);
+      transition: width 0.12s linear;
+    }
+    .hint {
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: rgba(246, 240, 220, 0.72);
+      text-transform: uppercase;
+    }
+    .version {
+      position: fixed;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(14px, env(safe-area-inset-bottom));
+      z-index: 12;
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 11.5px;
+      letter-spacing: 0.06em;
+      color: rgba(230, 224, 200, 0.68);
+      pointer-events: none;
     }
   </style>
 </head>
 <body>
-  <div id="loading">
-    <div id="status">Loading Donkey Get Goat Got...</div>
-    <div class="bar-wrap"><div id="bar" class="bar"></div></div>
+  <div id="landing">
+    <img class="bg-img" src="landing/bg_l1_folk.jpg" alt="">
+    <div class="bg-veil"></div>
+    <a class="back-link" href="https://cycle23.unobservable.actor/">&#8592; cycle23</a>
+    <div class="stage">
+      <img class="logo" src="landing/logo.png" alt="Donkey Get Goat Got">
+      <h1 class="title">DONKEY GET GOAT GOT</h1>
+      <p class="subtitle">10 Levels &middot; Roosters, Goats, Tropical Pan, Cosmic Moog &amp; Grand Symphony</p>
+      <div class="play-wrap">
+        <button id="play-btn" type="button">PLAY</button>
+        <div id="progress-box">
+          <div id="status">Loading Level 1...</div>
+          <div class="bar-wrap"><div id="bar" class="bar"></div></div>
+        </div>
+        <div class="hint" id="hint">Fast startup &middot; later levels stream in background while you play</div>
+      </div>
+    </div>
+    <div class="version" id="version">v20261231-1500</div>
   </div>
+
   <script src="wasm_exec.js"></script>
   <script>
-    (async () => {
+    (() => {
+      const BUILD_ID = "20261231-1500";
+      const playBtn = document.getElementById("play-btn");
+      const progressBox = document.getElementById("progress-box");
       const statusEl = document.getElementById("status");
       const barEl = document.getElementById("bar");
-      const loadingEl = document.getElementById("loading");
-      const go = new Go();
-      const BUILD_ID = "20261230-2100";
-      statusEl.textContent = `Loading Donkey Get Goat Got (${BUILD_ID})...`;
-
-      const resp = await fetch("donkey-get-goat-got.wasm?v=" + BUILD_ID, { cache: "no-store" });
-      if (!resp.ok) {
-        statusEl.textContent = "Failed to load donkey-get-goat-got.wasm (" + resp.status + ")";
-        return;
-      }
-
-      const total = Number(resp.headers.get("Content-Length") || 0);
-      const reader = resp.body.getReader();
-      const chunks = [];
-      let loaded = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        loaded += value.length;
-        if (total > 0) {
-          const pct = Math.min(100, Math.round((loaded / total) * 100));
-          barEl.style.width = pct + "%";
-          statusEl.textContent = `Loading Donkey Get Goat Got (${BUILD_ID})... ${pct}%`;
-        }
-      }
-
-      const bytes = new Uint8Array(loaded);
-      let offset = 0;
-      for (const c of chunks) {
-        bytes.set(c, offset);
-        offset += c.length;
-      }
-
-      statusEl.textContent = "Starting...";
-      const { instance } = await WebAssembly.instantiate(bytes.buffer, go.importObject);
-      loadingEl.classList.add("hidden");
-      go.run(instance).then(async () => {
-        try {
-          if (screen.orientation && screen.orientation.unlock) {
-            screen.orientation.unlock();
-          }
-          if (document.fullscreenElement && document.exitFullscreen) {
-            await document.exitFullscreen();
-          }
-        } catch (_) {}
-        const exitTarget = location.protocol === "file:" ? "../index.html" : "../";
-        location.assign(exitTarget);
-      });
-
-      // Auto-enter fullscreen and lock landscape on mobile (requires a user gesture).
+      const hintEl = document.getElementById("hint");
+      const landingEl = document.getElementById("landing");
       const isTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
       if (isTouch) {
-        const tryLandscapeFS = async () => {
+        document.getElementById("version").textContent = `v${BUILD_ID} · MOBILE`;
+      }
+
+      let started = false;
+
+      async function fetchWithProgress(url, onBytes) {
+        const resp = await fetch(url, { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+        const headerTotal = Number(resp.headers.get("Content-Length") || 0);
+        if (!resp.body || !resp.body.getReader) {
+          const buf = new Uint8Array(await resp.arrayBuffer());
+          if (onBytes) onBytes(buf.byteLength, buf.byteLength);
+          return buf;
+        }
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loaded += value.length;
+          if (onBytes) onBytes(loaded, headerTotal);
+        }
+        const out = new Uint8Array(loaded);
+        let off = 0;
+        for (const c of chunks) { out.set(c, off); off += c.length; }
+        return out;
+      }
+
+      function makeBackgroundLoader(manifest) {
+        const order = (manifest && Array.isArray(manifest.order)) ? manifest.order : [];
+        const queue = order.filter((n) => n !== "boot");
+        const completed = new Set(["boot"]);
+        const inflight = new Set();
+        let running = false;
+
+        async function drain() {
+          if (running) return;
+          running = true;
+          while (queue.length > 0) {
+            const name = queue.shift();
+            if (!name || completed.has(name) || inflight.has(name)) continue;
+            inflight.add(name);
+            try {
+              const bytes = await fetchWithProgress(`packs/${name}.pack?v=${BUILD_ID}`);
+              // Wait until Go registers window.__donkeyRegisterPack (almost instant after boot).
+              for (let i = 0; i < 60 && typeof window.__donkeyRegisterPack !== "function"; i++) {
+                await new Promise((r) => setTimeout(r, 100));
+              }
+              if (typeof window.__donkeyRegisterPack === "function") {
+                const ok = window.__donkeyRegisterPack(name, bytes);
+                if (ok) completed.add(name);
+              }
+            } catch (err) {
+              console.warn("[pack-loader] failed", name, err);
+            } finally {
+              inflight.delete(name);
+            }
+            // Yield gently so gameplay stays smooth on mobile & desktop.
+            await new Promise((r) => setTimeout(r, 350));
+          }
+          running = false;
+        }
+
+        return {
+          startBackground() {
+            drain();
+          },
+          prioritize(name) {
+            if (!name || completed.has(name) || inflight.has(name)) return;
+            const idx = queue.indexOf(name);
+            if (idx > 0) queue.splice(idx, 1);
+            if (idx !== 0) queue.unshift(name);
+            drain();
+          }
+        };
+      }
+
+      async function launchGame() {
+        if (started) return;
+        started = true;
+        window.__donkeyAutoStart = true;
+
+        playBtn.style.display = "none";
+        progressBox.classList.add("active");
+        hintEl.textContent = "Streaming engine + Level 1 in parallel";
+
+        // Attempt mobile fullscreen + landscape lock inside the PLAY click gesture.
+        if (isTouch) {
           try {
             if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
               await document.documentElement.requestFullscreen();
@@ -118,10 +368,76 @@
               await screen.orientation.lock("landscape");
             }
           } catch (_) {}
-        };
-        window.addEventListener("pointerdown", tryLandscapeFS, { passive: true });
-        window.addEventListener("touchend", tryLandscapeFS, { passive: true });
+        }
+
+        try {
+          statusEl.textContent = "Checking manifest...";
+          const manifestResp = await fetch(`packs/manifest.json?v=${BUILD_ID}`, { cache: "no-store" });
+          if (!manifestResp.ok) throw new Error(`HTTP ${manifestResp.status} for packs/manifest.json`);
+          const manifest = await manifestResp.json();
+
+          const bootExpected = (manifest.sizes && manifest.sizes.boot) ? Number(manifest.sizes.boot) : 7800000;
+          const wasmExpected = 21000000; // raw WASM bytes (~5.0 MB gzipped over HTTPS)
+          let wasmLoaded = 0, wasmTotal = wasmExpected;
+          let bootLoaded = 0, bootTotal = bootExpected;
+
+          const updateBar = () => {
+            const tot = Math.max(1, wasmTotal + bootTotal);
+            const cur = wasmLoaded + bootLoaded;
+            const pct = Math.min(100, Math.round((cur / tot) * 100));
+            barEl.style.width = pct + "%";
+            statusEl.textContent = `Loading Level 1... ${pct}%`;
+          };
+
+          const [wasmBytes, bootBytes] = await Promise.all([
+            fetchWithProgress(`donkey-get-goat-got.wasm?v=${BUILD_ID}`, (n, t) => {
+              wasmLoaded = n;
+              if (t > 0) wasmTotal = t;
+              updateBar();
+            }),
+            fetchWithProgress(`packs/boot.pack?v=${BUILD_ID}`, (n, t) => {
+              bootLoaded = n;
+              if (t > 0) bootTotal = t;
+              updateBar();
+            }),
+          ]);
+
+          barEl.style.width = "100%";
+          statusEl.textContent = "Starting...";
+
+          window.__donkeyBootPack = bootBytes;
+          window.__donkeyPackLoader = makeBackgroundLoader(manifest);
+
+          const go = new Go();
+          const { instance } = await WebAssembly.instantiate(wasmBytes.buffer, go.importObject);
+          landingEl.classList.add("hidden");
+
+          go.run(instance).then(async () => {
+            try {
+              if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+              if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+            } catch (_) {}
+            const exitTarget = (location.hostname === "donkey.unobservable.actor")
+              ? "https://cycle23.unobservable.actor/"
+              : (location.protocol === "file:" ? "../index.html" : "../");
+            location.assign(exitTarget);
+          });
+        } catch (err) {
+          console.error(err);
+          started = false;
+          playBtn.style.display = "";
+          progressBox.classList.remove("active");
+          hintEl.textContent = "Load failed: " + (err && err.message ? err.message : String(err));
+        }
       }
+
+      playBtn.addEventListener("click", launchGame);
+      window.addEventListener("keydown", (e) => {
+        if (!started && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          launchGame();
+        }
+      });
     })();
   </script>
 </body>

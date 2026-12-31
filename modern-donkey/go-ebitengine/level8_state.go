@@ -294,6 +294,34 @@ func measureStyleLabel(st l8MeasureStyle) string {
 	}
 }
 
+func measureStyleLabelForLevel(level int, st l8MeasureStyle) string {
+	switch level {
+	case 8:
+		switch st {
+		case l8StyleRising:
+			return "SUNRISE SWELL"
+		case l8StyleWaltz:
+			return "ISLAND SWAY"
+		case l8StyleDark:
+			return "MONSOON DRIFT"
+		case l8StyleSpiccato:
+			return "CALYPSO BOUNCE"
+		}
+	case 9:
+		switch st {
+		case l8StyleRising:
+			return "ORBITAL ASCENT"
+		case l8StyleWaltz:
+			return "ZERO-G DRIFT"
+		case l8StyleDark:
+			return "NEBULA PULSE"
+		case l8StyleSpiccato:
+			return "LASER STACCATO"
+		}
+	}
+	return measureStyleLabel(st)
+}
+
 type l8EnsembleTexture int
 
 const (
@@ -548,17 +576,19 @@ type l8SongNote struct {
 
 // l8BarLine marks measure boundaries and double-bar movement transitions on the staff.
 type l8BarLine struct {
-	x        float64
-	barNum   int
-	isDouble bool
-	label    string
-	flourish l8FlourishMode
-	soloCut  l8VoiceSlot
-	duoCut   l8VoiceSlot
-	style    l8MeasureStyle
-	texture  l8EnsembleTexture
-	chord    chamber.Chord
-	passed   bool
+	x           float64
+	barNum      int
+	isDouble    bool
+	label       string
+	flourish    l8FlourishMode
+	soloCut     l8VoiceSlot
+	duoCut      l8VoiceSlot
+	style       l8MeasureStyle
+	texture     l8EnsembleTexture
+	chord       chamber.Chord
+	passed      bool
+	applyRoster bool
+	roster      [l8NumSlots]bool
 }
 
 // l8Songbird represents one beat-locked choral harmony note inside a measure's melodic phrase.
@@ -781,10 +811,11 @@ type level8State struct {
 	scrollX           float64
 	scrollVX          float64
 
-	// Level 10 queued next-movement instrumentation roster
+	// Level 10 queued instrumentation roster (applies in 2 measures or on Movement Rooster)
 	playingVoices     [l8NumSlots]bool
 	queuedVoices      [l8NumSlots]bool
 	hasQueuedRoster   bool
+	queuedBarsLeft    int
 	queuedBannerFlash int
 	roosterComboCycle int
 

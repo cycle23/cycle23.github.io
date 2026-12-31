@@ -206,6 +206,7 @@ func (g *game) runSpecials() []specialItem {
 
 func (g *game) enterFinale(won bool) {
 	g.commitRoundToRun()
+	g.syncHighScore()
 	g.phase = phaseFinale
 	g.finaleWon = won
 	g.finaleTicks = 0

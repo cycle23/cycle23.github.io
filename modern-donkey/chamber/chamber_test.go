@@ -138,8 +138,8 @@ func TestMovementsAndPercussiveGain(t *testing.T) {
 		t.Fatalf("expected boosted Pizzicato/Timpani gain >= 4.0, got pizz=%.2f timp=%.2f",
 			Catalog[InstPizzicato].Gain, Catalog[InstTimpani].Gain)
 	}
-	if Catalog[InstPiano].Gain < 5.0 || Catalog[InstChoir].Gain < 6.0 || Catalog[InstChoir].MaxMidi < 84 {
-		t.Fatalf("expected boosted Piano/Choir presence (piano>=5, choir>=6, choirMax>=84), got piano=%.2f choir=%.2f max=%d",
+	if Catalog[InstPiano].Gain < 5.0 || Catalog[InstChoir].Gain < 3.0 || Catalog[InstChoir].Gain > 4.5 || Catalog[InstChoir].MaxMidi < 84 {
+		t.Fatalf("expected balanced Piano/Choir presence (piano>=5, choir 3.0..4.5, choirMax>=84), got piano=%.2f choir=%.2f max=%d",
 			Catalog[InstPiano].Gain, Catalog[InstChoir].Gain, Catalog[InstChoir].MaxMidi)
 	}
 	for i := 0; i < 5; i++ {

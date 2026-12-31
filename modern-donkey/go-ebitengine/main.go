@@ -27,6 +27,18 @@ func main() {
 	g.sound = loadAudio()
 	g.fonts = loadFonts()
 
+	if shouldAutoStartFromLanding() {
+		g.stopTitleMusic()
+		g.resetRound(true)
+		g.syncClassicMode()
+		g.assets.setLevelTheme(g.level)
+		g.sound.setMusicForLevel(g.level)
+		g.phase = phaseIntro
+		g.phaseTimer = l1IntroDurTicks
+		g.sound.playEvents([]string{"level_announce"}, g.level)
+		g.sound.playMusic()
+	}
+
 	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)
 	}
