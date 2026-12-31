@@ -439,10 +439,43 @@ func (g *game) recordComposerEvent(lv int, tick int, inst chamber.InstrumentID, 
 	}
 }
 
+func (s *level8State) activeVoiceCount() int {
+	if s == nil {
+		return 0
+	}
+	n := 0
+	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+		if s.playingVoices[i] {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *level8State) spawnL10OpeningWall() {
+	if s == nil {
+		return
+	}
+	s.nextChoiceID++
+	cid := s.nextChoiceID
+	order := [4]l8VoiceSlot{l8SlotViolin, l8SlotPerc, l8SlotCello, l8SlotBass}
+	ys := [4]float64{144, 258, 372, 486}
+	for i := 0; i < 4; i++ {
+		s.relics = append(s.relics, s.makeChoiceRelic(order[i], worldW-80, ys[i], -124, cid))
+	}
+}
+
 func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) {
+	g.queueNextMovementVoicesInBars(voices, 2, ix, iy)
+}
+
+func (g *game) queueNextMovementVoicesInBars(voices [l8NumSlots]bool, bars int, ix, iy float64) {
 	s := g.l8
 	if s == nil {
 		return
+	}
+	if bars < 1 {
+		bars = 1
 	}
 	prev := s.playingVoices
 	if s.hasQueuedRoster {
@@ -450,7 +483,7 @@ func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) 
 	}
 	s.queuedVoices = voices
 	s.hasQueuedRoster = true
-	s.queuedBarsLeft = 2
+	s.queuedBarsLeft = bars
 	s.queuedBannerFlash = 50
 	previewSlot := l8SlotViolin
 	foundPreview := false
@@ -472,7 +505,7 @@ func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) 
 			}
 		}
 	}
-	// Immediate unrecorded confirmation note on the queued voice so toggling feels tactile.
+	// Immediate unrecorded confirmation note on the queued voice so joining feels tactile.
 	slots := s.levelSlots()
 	chd := s.currentChord()
 	sh := s.keyShift
@@ -487,13 +520,18 @@ func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) 
 	default:
 		pm = pitchInRange(chd.Tones[2]+sh, 64, 79)
 	}
-	s.queueFlourish(0, slots[previewSlot].inst, pm, 82, 26, false, previewSlot)
-	s.rearrangeQueuedRosterInBars(2)
+	s.queueFlourish(0, slots[previewSlot].inst, pm, 86, 28, false, previewSlot)
+	s.rearrangeQueuedRosterInBars(bars)
 
 	lbl := queuedRosterLabel(voices)
+	barWord := "BARS"
+	if bars == 1 {
+		barWord = "BAR"
+	}
 	cyan := color.RGBA{134, 244, 224, 255}
-	s.setBanner("IN 2 BARS: " + lbl)
-	s.emitImpact(ix, iy, "IN 2 BARS: "+lbl, cyan, cyan)
+	msg := fmt.Sprintf("IN %d %s: %s", bars, barWord, lbl)
+	s.setBanner(msg)
+	s.emitImpact(ix, iy, msg, cyan, cyan)
 	if g.sound != nil {
 		g.sound.playEvents([]string{"l8_soft_ping"}, 8)
 	}
@@ -755,12 +793,6 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 	if soloSlot < 0 || soloSlot >= l8NumSlots {
 		soloSlot = l8SlotViolin
 	}
-	if s.usesQueuedInstrumentation() {
-		var voices [l8NumSlots]bool
-		voices[soloSlot] = true
-		g.queueNextMovementVoices(voices, ix, iy)
-		return
-	}
 	s.flourishMode = mode
 	s.schedFlourishMode = mode
 	s.schedFlourishBars = bars
@@ -784,22 +816,29 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 	shift := s.keyShift
 	slots := s.levelSlots()
 	pearl := color.RGBA{242, 232, 206, 255}
-	lbl := "SOLO CUT: " + strings.ToUpper(slots[soloSlot].name)
+	lbl := "VIRTUOSO SOLO: " + strings.ToUpper(slots[soloSlot].name)
 	if bars > 1 {
 		s.setBanner(fmt.Sprintf("%s (%d BARS)!", lbl, bars))
 	} else {
 		s.setBanner(lbl + "!")
 	}
 	s.emitImpact(ix, iy, lbl, pearl, pearl)
+	// Big immediate 4-note rising chord-tone entry arpeggio on the solo instrument.
+	lo, hi := int32(55), int32(81)
 	switch soloSlot {
 	case l8SlotBass:
-		s.queueFlourish(0, slots[l8SlotBass].inst, pitchInRange(chd.Bass+shift, 31, 55), 84, 42, false, l8SlotBass)
+		lo, hi = 31, 55
 	case l8SlotCello:
-		s.queueFlourish(0, slots[l8SlotCello].inst, pitchInRange(chd.Cello+shift, 45, 66), 82, 46, true, l8SlotCello)
+		lo, hi = 43, 66
 	case l8SlotPerc:
-		s.queueFlourish(0, slots[l8SlotPerc].inst, pitchInRange(chd.Tones[1]+shift, 55, 74), 84, 24, false, l8SlotPerc)
-	default:
-		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2]+shift, 64, 79), 86, 48, true, l8SlotViolin)
+		lo, hi = 55, 76
+	}
+	arp := chordArpPitches(chd, shift, lo, hi)
+	if len(arp) > 0 {
+		for k := 0; k < 4; k++ {
+			idx := (k * (len(arp) - 1)) / 3
+			s.queueFlourish(k*4, slots[soloSlot].inst, arp[idx], int32(94+k*6), 34, soloSlot == l8SlotViolin || soloSlot == l8SlotCello, soloSlot)
+		}
 	}
 }
 
@@ -809,24 +848,7 @@ func (g *game) setLevel8Spotlight(slot l8VoiceSlot) {
 		return
 	}
 	if s.usesQueuedInstrumentation() {
-		xs, cy, _ := s.medallionLayout()
-		base := s.playingVoices
-		if s.hasQueuedRoster {
-			base = s.queuedVoices
-		}
-		voices := base
-		voices[slot] = !voices[slot]
-		anyOn := false
-		for _, on := range voices {
-			if on {
-				anyOn = true
-				break
-			}
-		}
-		if !anyOn {
-			voices[slot] = true
-		}
-		g.queueNextMovementVoices(voices, xs[slot], cy-16)
+		// Level 10 bottom panel is strictly display-only; players build the ensemble in the sky!
 		return
 	}
 	s.spotlight = slot
@@ -1030,20 +1052,57 @@ func (g *game) catchSoloRelic(rel *l8SoloRelic) {
 		s.celebrateTicks = 44
 	}
 	if s.usesQueuedInstrumentation() {
-		base := s.playingVoices
-		if s.hasQueuedRoster {
-			base = s.queuedVoices
+		if s.activeVoiceCount() == 0 {
+			// Opening pick: immediately activate this single instrument and dismiss the other 3.
+			s.playingVoices = [l8NumSlots]bool{}
+			s.playingVoices[rel.slot] = true
+			s.hasQueuedRoster = false
+			s.queuedBarsLeft = 0
+			s.queuedVoices = [l8NumSlots]bool{}
+			s.slotPulse[rel.slot] = 1.0
+			g.run.l8LeadUsed[rel.slot] = true
+			s.l10NextJoinBar = s.barsCompleted + 2
+			s.l10JoinOffers = 0
+			s.applyLiveMix(g.l8Ensemble)
+			s.populateImmediateL10Entry()
+			slotName := strings.ToUpper(s.levelSlots()[rel.slot].name)
+			gold := color.RGBA{252, 224, 114, 255}
+			s.setBanner("OPENING VOICE: " + slotName + "!")
+			s.emitImpact(rel.x, ry, "PLAYING: "+slotName, gold, gold)
+			chd := s.currentChord()
+			shift := s.keyShift
+			slots := s.levelSlots()
+			lo, hi := int32(55), int32(79)
+			switch rel.slot {
+			case l8SlotBass:
+				lo, hi = 31, 52
+			case l8SlotCello:
+				lo, hi = 43, 64
+			}
+			arp := chordArpPitches(chd, shift, lo, hi)
+			if len(arp) > 0 {
+				for k := 0; k < 4; k++ {
+					idx := (k * (len(arp) - 1)) / 3
+					s.queueFlourish(k*4, slots[rel.slot].inst, arp[idx], int32(94+k*6), 34, rel.slot == l8SlotViolin || rel.slot == l8SlotCello, rel.slot)
+				}
+			}
+			if g.sound != nil {
+				g.sound.playEvents([]string{"l8_soft_ping"}, 8)
+			}
+			return
 		}
-		var voices [l8NumSlots]bool
-		if !base[rel.slot] {
-			// Silent voice: queue it to JOIN in 2 bars.
-			voices = base
-			voices[rel.slot] = true
-		} else {
-			// Already playing: queue a dramatic SOLO spotlight in 2 bars.
-			voices[rel.slot] = true
+		if !s.playingVoices[rel.slot] {
+			// New instrument joining: bring it in cleanly on the next downbeat (1 bar)!
+			base := s.playingVoices
+			if s.hasQueuedRoster {
+				base = s.queuedVoices
+			}
+			base[rel.slot] = true
+			g.queueNextMovementVoicesInBars(base, 1, rel.x, ry)
+			return
 		}
-		g.queueNextMovementVoices(voices, rel.x, ry)
+		// Already playing: unleash a 3-bar virtuoso Solo showcase (keeps earned roster afterward!).
+		g.triggerFlourish(l8BreakSoloCut, rel.slot, l8PlayerSoloBars, rel.x, ry, true)
 		return
 	}
 	g.triggerFlourish(l8BreakSoloCut, rel.slot, l8PlayerSoloBars, rel.x, ry, true)
@@ -1101,11 +1160,7 @@ func (g *game) advanceMovement(ix, iy float64) {
 			}
 			if anyOn {
 				s.playingVoices = s.queuedVoices
-			} else {
-				s.playingVoices = [l8NumSlots]bool{true, true, true, true}
 			}
-		} else {
-			s.playingVoices = [l8NumSlots]bool{true, true, true, true}
 		}
 		s.hasQueuedRoster = false
 		s.queuedBarsLeft = 0
@@ -2095,8 +2150,56 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			s.setBanner("BONUS ROOSTER! Trigger in range for Movement V bonus!")
 		}
 	}
-	// 4. Solo Relic or rarer High-vs-Low Choice fork
-	if s.ticks >= s.nextRelicTick && len(s.relics) == 0 && canSpawn() {
+	// 4. Solo Relic / L10 Instrument-Join Wall & Expanding Measure Cadence
+	if s.usesQueuedInstrumentation() {
+		if s.activeVoiceCount() == 0 && len(s.relics) == 0 {
+			s.spawnL10OpeningWall()
+		} else if s.activeVoiceCount() > 0 && len(s.relics) == 0 && s.barsCompleted >= s.l10NextJoinBar {
+			var missing []l8VoiceSlot
+			for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+				if !s.playingVoices[i] && !(s.hasQueuedRoster && s.queuedVoices[i]) {
+					missing = append(missing, i)
+				}
+			}
+			s.l10JoinOffers++
+			var gap int
+			switch {
+			case s.l10JoinOffers <= 2:
+				gap = 2
+			case s.l10JoinOffers == 3:
+				gap = 2 + rand.Intn(2)
+			case s.l10JoinOffers == 4:
+				gap = 3 + rand.Intn(3)
+			default:
+				gap = 4 + rand.Intn(5)
+			}
+			s.l10NextJoinBar = s.barsCompleted + gap
+			s.lastSpawnTick = s.ticks
+			if len(missing) > 0 {
+				if len(missing) >= 2 && s.l10JoinOffers%2 == 0 {
+					s.nextChoiceID++
+					cid := s.nextChoiceID
+					s.relics = append(s.relics,
+						s.makeChoiceRelic(missing[0], worldW+60, 168, -146, cid),
+						s.makeChoiceRelic(missing[1], worldW+60, 446, -146, cid),
+					)
+				} else {
+					pick := missing[rand.Intn(len(missing))]
+					s.relics = append(s.relics, s.makeChoiceRelic(pick, worldW+60, 185+rand.Float64()*245, -146, 0))
+				}
+			} else {
+				s.l10NextJoinBar = s.barsCompleted + 5 + rand.Intn(4)
+				if s.relicCycle%2 == 1 {
+					s.relicCycle++
+					s.spawnHighLowChoice()
+				} else {
+					slot := l8VoiceSlot(s.relicCycle % int(l8NumSlots))
+					s.relicCycle++
+					s.relics = append(s.relics, s.makeChoiceRelic(slot, worldW+60, 190+rand.Float64()*240, -152, 0))
+				}
+			}
+		}
+	} else if s.ticks >= s.nextRelicTick && len(s.relics) == 0 && canSpawn() {
 		s.nextRelicTick = s.ticks + relicCD
 		s.lastSpawnTick = s.ticks
 		if s.relicCycle%2 == 1 {
@@ -2170,7 +2273,13 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			x: worldW + 60, y: 165 + rand.Float64()*275, vx: -158, kind: kind,
 		})
 	}
-	// 6c. Subdued Collectible Letter Stickers (up to 3 on screen, disjoint from active L10 Rooster combos)
+	// 6c. Subdued Collectible Letter Stickers (higher density on Level 8, disjoint from active L10 Rooster combos)
+	maxActiveStickers := 4
+	minStickerGap := 180.0
+	if s.level == 8 {
+		maxActiveStickers = 5
+		minStickerGap = 145.0
+	}
 	activeStickers := 0
 	rightmostStX := -9999.0
 	for i := range s.letterStickers {
@@ -2181,8 +2290,12 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			}
 		}
 	}
-	if s.ticks >= s.nextStickerTick && activeStickers < 3 && (worldW+60)-rightmostStX >= 220 {
-		s.nextStickerTick = s.ticks + 3*60 + 24 + rand.Intn(72)
+	if s.ticks >= s.nextStickerTick && activeStickers < maxActiveStickers && (worldW+60)-rightmostStX >= minStickerGap {
+		if s.level == 8 {
+			s.nextStickerTick = s.ticks + 90 + rand.Intn(48)
+		} else {
+			s.nextStickerTick = s.ticks + 156 + rand.Intn(54)
+		}
 		used := [26]bool{}
 		for i := range s.letterStickers {
 			st := &s.letterStickers[i]

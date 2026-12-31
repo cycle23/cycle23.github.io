@@ -59,6 +59,7 @@ type gameAudio struct {
 	l4RagSpringSFX      []byte    // bouncy 1920s ragtime piano springboard chord
 	l5ZenBowlSFX        []byte    // resonant Tibetan singing bowl shimmer for meditation freeze
 	l6SkiLaunchSFX          []byte    // snowy ski-whoosh + alpine brass fifth fanfare
+	l6ApexWhooshSFX         []byte    // aerodynamic wind rush + crystalline chime on L6 apex super-jump
 	l6CliffFallSFX          []byte    // comical descending alpine slide-whistle
 	l8FailTrumpetStabSFX    []byte    // Harmon/plunger-muted brass "wah-waaah" stab
 	l8FailTrumpetCadenceSFX []byte    // classic 4-note descending fail trumpet cadence in D
@@ -387,6 +388,7 @@ func loadAudio() *gameAudio {
 		l4RagSpringSFX:          buildL4RagSpringSFX(),
 		l5ZenBowlSFX:            buildL5ZenBowlSFX(),
 		l6SkiLaunchSFX:          buildL6SkiLaunchSFX(),
+		l6ApexWhooshSFX:         buildL6ApexWhooshSFX(),
 		l6CliffFallSFX:          buildL6CliffFallSFX(),
 		l8FailTrumpetStabSFX:    buildL8FailTrumpetStabSFX(),
 		l8FailTrumpetCadenceSFX: buildL8FailTrumpetCadenceSFX(),
@@ -862,6 +864,8 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.l5ZenBowlSFX, 0.62)
 		case "l6_ski_launch":
 			a.playOneShot(a.l6SkiLaunchSFX, 0.58)
+		case "l6_apex_whoosh":
+			a.playOneShot(a.l6ApexWhooshSFX, 0.62)
 		case "l6_cliff_fall":
 			a.playOneShot(a.l6CliffFallSFX, 0.52)
 		case "l8_fail_trumpet_stab":

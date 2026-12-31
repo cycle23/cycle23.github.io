@@ -52,6 +52,21 @@ func (g *game) finishEnterLevel(target int, mode string) {
 	}
 }
 
+func (g *game) canTabPause() bool {
+	if g.paused {
+		return true
+	}
+	if g.exportModalOpen || g.exportBusy || g.pendingPackLevel > 0 {
+		return false
+	}
+	switch g.phase {
+	case phasePlaying, phaseIntro, phaseLevelClear, phaseHit, phaseLevelTally, phaseComposer:
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *game) setPaused(on bool) {
 	if g.paused == on {
 		return
@@ -106,7 +121,10 @@ func (g *game) Update() error {
 		g.exitConfirm = true
 		return nil
 	}
-	if (g.controls().isMobile() && isTopLeftPauseTapped()) || inpututil.IsKeyJustPressed(ebiten.KeyPause) || inpututil.IsKeyJustPressed(ebiten.KeyF9) {
+	if (g.controls().isMobile() && isTopLeftPauseTapped()) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyPause) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyF9) ||
+		(g.canTabPause() && inpututil.IsKeyJustPressed(ebiten.KeyTab)) {
 		g.setPaused(!g.paused)
 		return nil
 	}
@@ -311,7 +329,32 @@ func (g *game) Update() error {
 	}
 
 	if jumpPressed && g.phase == phasePlaying {
-		if g.pinkie.y < 0 && g.jumpsUsed == 2 && g.isFinalLevel() && g.l7FloatBlend > 0.35 {
+		if g.pinkie.y < 0 && g.isL6ApexWindow() {
+			prevVY := g.pinkie.vy
+			g.pinkie.vy = -520
+			g.jumpsUsed = 3
+			g.jumpBuffer = 0
+			g.theme.noJumpCut = true
+			g.theme.apexBoostActive = true
+			g.theme.apexSurgeTicks = 46
+			px, py := g.pinkiePos()
+			g.theme.apexBurstX = px
+			g.theme.apexBurstY = py
+			g.theme.apexBurstTicks = 26
+			g.scaleX = 1.24
+			g.scaleY = 0.84
+			g.theme.skiPitch = -0.24
+			g.events = append(g.events, "double_jump", "l6_apex_whoosh")
+			for k := 0; k < 18; k++ {
+				g.theme.snowTrail = append(g.theme.snowTrail, snowParticle{
+					x: px - 12, y: py - 24 + rand.Float64()*58,
+					vx: -340 - rand.Float64()*280, vy: (rand.Float64() - 0.5) * 95,
+					life: 24, maxLife: 24, size: float32(2.8 + rand.Float64()*2.6),
+				})
+			}
+			g.addThemePopup("APEX SUPER JUMP! >>", px, py-82, color.RGBA{176, 244, 255, 255})
+			debugLog("THEME", "L6 apex super jump surge at y=%.0f vy=%.0f", g.pinkie.y, prevVY)
+		} else if g.pinkie.y < 0 && g.jumpsUsed == 2 && g.isFinalLevel() && g.l7FloatBlend > 0.35 {
 			// Level 7 classic float mode grants a gentle 3rd midair float-hop.
 			g.pinkie.vy = jumpVY * (0.58 + 0.14*g.l7FloatBlend)
 			g.jumpsUsed = 3
@@ -320,36 +363,13 @@ func (g *game) Update() error {
 			g.scaleY = 1.18
 			g.events = append(g.events, "double_jump")
 		} else if g.pinkie.y < 0 && g.jumpsUsed == 1 {
-			if g.isL6ApexWindow() {
-				prevVY := g.pinkie.vy
-				g.pinkie.vy = -520
-				g.jumpsUsed = 2
-				g.jumpBuffer = 0
-				g.theme.noJumpCut = true
-				g.theme.apexBoostActive = true
-				g.scaleX = 0.80
-				g.scaleY = 1.28
-				g.events = append(g.events, "double_jump")
-				px, py := g.pinkiePos()
-				for k := 0; k < 12; k++ {
-					ang := float64(k) * 2 * math.Pi / 12
-					g.theme.snowTrail = append(g.theme.snowTrail, snowParticle{
-						x: px, y: py + 12,
-						vx: math.Cos(ang) * (95 + rand.Float64()*85), vy: math.Sin(ang) * (75 + rand.Float64()*65),
-						life: 26, maxLife: 26, size: float32(3.0 + rand.Float64()*2.4),
-					})
-				}
-				g.addThemePopup("APEX SUPER JUMP! ↑↑", px, py-82, color.RGBA{176, 244, 255, 255})
-				debugLog("THEME", "L6 apex super double-jump at y=%.0f vy=%.0f", g.pinkie.y, prevVY)
-			} else {
-				// Midair double jump: extra bounce for high-flying roosters.
-				g.pinkie.vy = jumpVY * 0.88
-				g.jumpsUsed = 2
-				g.jumpBuffer = 0
-				g.scaleX = 0.84
-				g.scaleY = 1.20
-				g.events = append(g.events, "double_jump")
-			}
+			// Midair double jump: extra bounce for high-flying roosters.
+			g.pinkie.vy = jumpVY * 0.88
+			g.jumpsUsed = 2
+			g.jumpBuffer = 0
+			g.scaleX = 0.84
+			g.scaleY = 1.20
+			g.events = append(g.events, "double_jump")
 		} else {
 			g.jumpBuffer = jumpBufferSec
 		}
@@ -526,7 +546,7 @@ func (g *game) updatePlaying() {
 	}
 	g.frames++
 	prevStride := int(g.groundOffset / dashStridePx)
-	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * stepSec
+	g.groundOffset += (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * g.l6ForwardSurgeMult() * stepSec
 	if g.pinkie.y == 0 && int(g.groundOffset/dashStridePx) != prevStride {
 		g.events = append(g.events, "hoof")
 	}
@@ -645,6 +665,7 @@ func (g *game) updatePinkie() {
 		g.jumpsUsed = 0
 		g.theme.noJumpCut = false
 		g.theme.apexBoostActive = false
+		g.theme.apexSurgeTicks = 0
 		if wasAirborne {
 			g.scaleX = 1.18
 			g.scaleY = 0.84

@@ -447,7 +447,11 @@ func (g *game) levelSpeedScale() float64 {
 }
 
 func (g *game) pinkiePos() (float64, float64) {
-	return pinkieBaseX + g.pinkie.x, pinkieBaseY + g.pinkie.y
+	lungeX := 0.0
+	if g.curLv() == 6 {
+		lungeX = g.theme.apexLungeX
+	}
+	return pinkieBaseX + g.pinkie.x + lungeX, pinkieBaseY + g.pinkie.y
 }
 
 func intersectsAABB(ax, ay float64, a hitbox, bx, by float64, b hitbox) bool {

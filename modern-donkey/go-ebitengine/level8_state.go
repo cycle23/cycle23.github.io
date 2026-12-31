@@ -938,6 +938,8 @@ type level8State struct {
 	nextRelicTick         int
 	nextSignTick          int
 	nextBarX              float64
+	l10NextJoinBar        int
+	l10JoinOffers         int
 	preIntroTicks         int
 	preIntroVoiced        bool
 	introTicks            int
@@ -1023,11 +1025,14 @@ func newComposerState(level int, mobile bool) *level8State {
 		s.nextOrbTick = 26 * 60
 		s.nextEncoreTick = 18 * 60
 		s.nextSkyTick = 12 * 60
-		s.nextStickerTick = 2 * 60
+		s.nextStickerTick = 60
 	case 10: // Level 10: Grand Symphony (5-Movement Chamber Strings, 150s)
 		s.totalTicks = l10FullDurTicks
 		s.movement = 0
 		s.naturalEndBars = 0
+		s.playingVoices = [l8NumSlots]bool{false, false, false, false} // Silent until player picks 1 of 4 opening voices!
+		s.l10NextJoinBar = 2
+		s.l10JoinOffers = 0
 		s.scrollVX = -chamber.Movement(0).ScrollSpeed
 		s.playingChord = chamber.Movement(0).Chords[0]
 		s.birdRunBars = 0
@@ -1059,10 +1064,14 @@ func newComposerState(level int, mobile bool) *level8State {
 		s.nextOrbTick = 26 * 60
 		s.nextEncoreTick = 18 * 60
 		s.nextSkyTick = 12 * 60
-		s.nextStickerTick = 2 * 60
+		s.nextStickerTick = 60
 	}
 	for i := 0; i < 3; i++ {
 		s.spawnMovementBar()
+	}
+	if level == 10 {
+		s.spawnL10OpeningWall()
+		s.setBanner("PICK 1 OF 4 INSTRUMENTS TO START THE SYMPHONY!")
 	}
 	return s
 }

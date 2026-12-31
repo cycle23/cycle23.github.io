@@ -1153,7 +1153,10 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	} else if g.assets != nil && tr.level >= 1 {
 		lvIdx := (tr.level - 1) % 7
 		var bgImg *ebiten.Image
-		if lvIdx < len(g.assets.themes) && g.assets.themes[lvIdx].sky != nil {
+		if lvIdx < len(g.assets.themes) {
+			if g.assets.themes[lvIdx].sky == nil {
+				g.assets.themes[lvIdx].sky = loadEmbeddedPNG(levelThemePaths[lvIdx])
+			}
 			bgImg = g.assets.themes[lvIdx].sky
 		}
 		layers := g.assets.levelLayers(lvIdx)

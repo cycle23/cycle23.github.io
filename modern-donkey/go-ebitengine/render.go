@@ -26,7 +26,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 	defer func() {
 		if g.paused && !g.exitConfirm {
 			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 18, 188}, false)
-			const bw, bh = float32(460), float32(184)
+			const bw, bh = float32(460), float32(204)
 			bx, by := float32(worldW/2)-bw/2, float32(worldH/2)-bh/2
 			vector.DrawFilledRect(screen, bx, by, bw, bh, color.RGBA{24, 30, 28, 250}, false)
 			vector.StrokeRect(screen, bx, by, bw, bh, 3.5, roosterYellow, false)
@@ -34,11 +34,16 @@ func (g *game) Draw(screen *ebiten.Image) {
 			if g.fonts != nil {
 				titleF = g.fonts.subtitle
 			}
-			drawCenteredText(screen, titleF, "PAUSED", worldW/2, float64(by)+46, roosterYellow)
-			rx, ry, rw, rh := float32(worldW/2-120), by+94, float32(240), float32(68)
+			drawCenteredText(screen, titleF, "PAUSED", worldW/2, float64(by)+44, roosterYellow)
+			rx, ry, rw, rh := float32(worldW/2-120), by+88, float32(240), float32(66)
 			vector.DrawFilledRect(screen, rx, ry, rw, rh, color.RGBA{46, 98, 78, 245}, false)
 			vector.StrokeRect(screen, rx, ry, rw, rh, 2.5, roosterYellow, false)
 			drawCenteredText(screen, titleF, "RESUME", float64(rx+rw/2), float64(ry+rh/2), color.White)
+			hint := "TAB / SPACE / ESC TO RESUME"
+			if g.controls().isMobile() {
+				hint = "TAP RESUME TO CONTINUE"
+			}
+			drawCenteredText(screen, g.labelFace(), hint, worldW/2, float64(by)+180, creamColor)
 		}
 		if (g.exportModalOpen || g.exportBusy) && !g.exitConfirm {
 			g.drawExportModal(screen)
@@ -427,9 +432,9 @@ func (g *game) pickPinkieFrame() *ebiten.Image {
 		return g.assets.skiDashFrame(g.groundOffset)
 	}
 	if g.celebrateTicks > 0 {
-		return g.assets.jumpFrame(g.frames * 2)
+		return g.assets.levelJumpFrame(g.level, g.frames*2)
 	}
-	return g.assets.dashFrame(g.groundOffset)
+	return g.assets.levelDashFrame(g.level, g.groundOffset)
 }
 
 func (g *game) drawClockBadge(screen *ebiten.Image, cx, cy float64) {
@@ -486,7 +491,6 @@ func (g *game) drawPinkie(screen *ebiten.Image, ox, oy float64) {
 		}
 		op.GeoM.Translate(x, y+48)
 		screen.DrawImage(frame, op)
-		g.drawDonkeyThemeOutfit(screen, op, frame, g.celebrateTicks > 0)
 		g.drawClockBadge(screen, x, y-78)
 		return
 	}
@@ -576,7 +580,7 @@ func (g *game) drawHud(screen *ebiten.Image) {
 		if g.levelBannerTicks < 30 {
 			alpha = float64(g.levelBannerTicks) / 30.0
 		}
-		bannerTxt := fmt.Sprintf("LEVEL %d / 8  ·  %s", g.level, nm)
+		bannerTxt := fmt.Sprintf("LEVEL %d / 10  ·  %s", g.level, nm)
 		bw, bh := float32(520), float32(34)
 		if lf := g.labelFace(); lf != nil {
 			tw, _ := text.Measure(bannerTxt, lf, 0)
@@ -736,7 +740,10 @@ func (g *game) drawBigDonkeyCutscene(screen *ebiten.Image) {
 	if g.assets == nil || g.assets.pinkieJump == nil {
 		return
 	}
-	frame := g.assets.jumpFrame(g.frames)
+	frame := g.assets.levelJumpFrame(g.level, g.frames)
+	if frame == nil {
+		frame = g.assets.jumpFrame(g.frames)
+	}
 	if frame == nil {
 		return
 	}

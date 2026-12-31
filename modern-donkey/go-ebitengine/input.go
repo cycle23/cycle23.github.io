@@ -45,6 +45,7 @@ func (desktopControls) drawHudChrome(g *game, screen *ebiten.Image, badgeFace *t
 	}
 	drawPillBadge(screen, badgeFace, audioText, worldW-108, 30, audioBg, audioFg)
 	drawPillBadge(screen, badgeFace, "[1] SKIP LVL", 94, worldH-24, creamColor, inkColor)
+	drawPillBadge(screen, badgeFace, "[TAB] PAUSE", 228, worldH-24, creamColor, inkColor)
 }
 
 func (desktopControls) handlePlayingInput(g *game, _ *bool) {

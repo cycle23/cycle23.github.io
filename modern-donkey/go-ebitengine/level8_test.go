@@ -28,6 +28,7 @@ func TestLevel8FixedFourVoicesAndHarpFirst(t *testing.T) {
 
 	// Regular plain bars (no flourish) must be STRINGS ONLY:
 	// ZERO InstChoir, ZERO InstPiano, ZERO InstHarp, ZERO InstTimpani.
+	g.l8.playingVoices = [l8NumSlots]bool{true, true, true, true}
 	g.l8.songNotes = nil
 	g.l8.movement = 0
 	g.l8.flourishMode = l8BreakNone
@@ -54,15 +55,12 @@ func TestLevel8FixedFourVoicesAndHarpFirst(t *testing.T) {
 		t.Fatalf("expected rich string arrangement (violin>=6 viola>=3 total>=12), got violin=%d viola=%d total=%d", violinCount, violaCount, stringNotes)
 	}
 
-	// All 4 voices start playing on Level 10; first tap on Pizzicato queues it to DROP in 2 bars,
-	// second tap toggles it back ON to JOIN.
+	// Level 10 bottom-panel medallions are display-only; setLevel8Spotlight must be a no-op.
+	g.l8.playingVoices = [l8NumSlots]bool{false, false, false, false}
+	g.l8.hasQueuedRoster = false
 	g.setLevel8Spotlight(l8SlotPerc)
-	if !g.l8.hasQueuedRoster || g.l8.queuedVoices[l8SlotPerc] || g.l8.queuedBarsLeft != 2 {
-		t.Fatalf("expected Pizzicato queued to DROP in 2 bars, hasQueued=%v voices=%v bars=%d", g.l8.hasQueuedRoster, g.l8.queuedVoices, g.l8.queuedBarsLeft)
-	}
-	g.setLevel8Spotlight(l8SlotPerc)
-	if !g.l8.queuedVoices[l8SlotPerc] || !g.run.l8LeadUsed[l8SlotPerc] {
-		t.Fatalf("expected second toggle to re-queue Pizzicato ON and set trophy flag")
+	if g.l8.hasQueuedRoster || g.l8.activeVoiceCount() != 0 {
+		t.Fatalf("expected Level 10 bottom-panel medallion click to be a no-op, hasQueued=%v active=%d", g.l8.hasQueuedRoster, g.l8.activeVoiceCount())
 	}
 }
 
@@ -188,6 +186,7 @@ func TestLevel8ThreeDistinctOrbModifiers(t *testing.T) {
 	g3 := newGame()
 	g3.level = 10
 	g3.l8 = newComposerState(10, false)
+	g3.l8.playingVoices = [l8NumSlots]bool{true, true, true, true}
 	g3.l8.songNotes = nil
 	g3.l8.flourishMode = l8BreakNone
 	g3.l8.barsSinceFlourish = 0
@@ -1424,6 +1423,9 @@ func TestLevel8PacingSparserUpFrontAndBuildsTowardFinale(t *testing.T) {
 	g2 := newGame()
 	g2.level = 10
 	g2.l8 = newComposerState(10, false)
+	g2.l8.relics = nil // opening wall already resolved in mid-game
+	g2.l8.playingVoices = [l8NumSlots]bool{true, true, false, false}
+	g2.l8.l10NextJoinBar = 99
 	g2.l8.movement = 1
 	g2.l8.ticks = 3600
 	g2.l8.lastSpawnTick = 0
@@ -2844,14 +2846,94 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	if len(s.birds) != 0 {
 		t.Fatalf("expected 0 chorus birds in L10, got %d", len(s.birds))
 	}
-	// Queued instrumentation must NOT alter playingVoices immediately; applies in 2 bars or on advanceMovement.
-	origPlaying := s.playingVoices
-	g.catchSoloRelic(&l8SoloRelic{x: 300, y: 240, slot: l8SlotCello})
-	if s.playingVoices != origPlaying {
-		t.Fatalf("expected playingVoices unchanged immediately, got %v vs %v", s.playingVoices, origPlaying)
+	// Level 10 starts silent (0 instruments playing) with 4 opening relics sharing a choiceID.
+	if s.activeVoiceCount() != 0 {
+		t.Fatalf("expected L10 to start with 0 active instruments, got %d", s.activeVoiceCount())
 	}
-	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] || s.queuedBarsLeft != 2 {
-		t.Fatalf("expected Cello queued with 2 bars left, hasQueued=%v voices=%v bars=%d", s.hasQueuedRoster, s.queuedVoices, s.queuedBarsLeft)
+	if len(s.relics) != 4 {
+		t.Fatalf("expected 4 opening instrument relics in L10, got %d", len(s.relics))
+	}
+	openCID := s.relics[0].choiceID
+	if openCID <= 0 {
+		t.Fatalf("expected opening relics to share a positive choiceID")
+	}
+	for i, rel := range s.relics {
+		if rel.choiceID != openCID {
+			t.Fatalf("opening relic %d has choiceID=%d, want %d", i, rel.choiceID, openCID)
+		}
+	}
+	// Picking 1 opening relic immediately activates that voice, dismisses the other 3,
+	// populates immediate notes, and schedules the next join offer in 2 measures.
+	s.songNotes = nil
+	s.barsCompleted = 0
+	pick := &s.relics[2] // Cello
+	pickSlot := pick.slot
+	g.catchSoloRelic(pick)
+	if !s.playingVoices[pickSlot] || s.activeVoiceCount() != 1 {
+		t.Fatalf("expected opening pick %v to activate immediately as sole voice, playing=%v", pickSlot, s.playingVoices)
+	}
+	if len(s.songNotes) == 0 {
+		t.Fatalf("expected immediate lookahead notes populated on opening voice pick")
+	}
+	if s.l10NextJoinBar != 2 {
+		t.Fatalf("expected l10NextJoinBar=2 after opening pick, got %d", s.l10NextJoinBar)
+	}
+	for _, rel := range s.relics {
+		if !rel.caught {
+			t.Fatalf("expected sibling opening relics dismissed after picking 1")
+		}
+	}
+	s.relics = nil
+	// Bottom-panel setLevel8Spotlight must NOT modify playingVoices or queuedVoices.
+	origPlaying := s.playingVoices
+	g.setLevel8Spotlight(l8SlotViolin)
+	if s.playingVoices != origPlaying || s.hasQueuedRoster {
+		t.Fatalf("expected setLevel8Spotlight to be a no-op in L10")
+	}
+	// Join offer cadence starts at every 2 measures, then spaces out later.
+	s.barsCompleted = 2
+	g.updateL8Spawners(s)
+	if len(s.relics) == 0 || s.l10NextJoinBar-s.barsCompleted != 2 {
+		t.Fatalf("expected first join offer at bar 2 with gap=2, relics=%d next=%d", len(s.relics), s.l10NextJoinBar)
+	}
+	s.relics = nil
+	s.barsCompleted = s.l10NextJoinBar
+	g.updateL8Spawners(s)
+	if s.l10NextJoinBar-s.barsCompleted != 2 {
+		t.Fatalf("expected second join offer gap=2, got %d", s.l10NextJoinBar-s.barsCompleted)
+	}
+	// Simulate later offers spacing out to >= 3 bars.
+	s.relics = nil
+	s.l10JoinOffers = 5
+	s.barsCompleted = 20
+	s.l10NextJoinBar = 20
+	g.updateL8Spawners(s)
+	if gap := s.l10NextJoinBar - s.barsCompleted; gap < 4 || gap > 8 {
+		t.Fatalf("expected later join offer gap in [4..8], got %d", gap)
+	}
+	s.relics = nil
+	// Catching a relic for an already-playing instrument triggers a 3-bar virtuoso solo
+	// without losing the earned playingVoices roster.
+	beforeRoster := s.playingVoices
+	g.catchSoloRelic(&l8SoloRelic{x: 300, y: 240, slot: pickSlot})
+	soloBars := 0
+	for _, bl := range s.barLines {
+		if bl.flourish == l8BreakSoloCut && bl.soloCut == pickSlot {
+			soloBars++
+		}
+	}
+	if s.flourishMode != l8BreakSoloCut || s.soloCutSlot != pickSlot || soloBars != l8PlayerSoloBars {
+		t.Fatalf("expected 3-bar virtuoso solo cut on already-playing slot, mode=%v slot=%v soloBars=%d",
+			s.flourishMode, s.soloCutSlot, soloBars)
+	}
+	if s.playingVoices != beforeRoster {
+		t.Fatalf("expected earned playingVoices preserved during solo, got %v vs %v", s.playingVoices, beforeRoster)
+	}
+	// Queue a NEW voice (Violin) to join on next bar, then verify advanceMovement applies it
+	// while preserving previously earned voices (does NOT force all 4 on).
+	g.catchSoloRelic(&l8SoloRelic{x: 300, y: 240, slot: l8SlotViolin})
+	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotViolin] || !s.queuedVoices[pickSlot] {
+		t.Fatalf("expected Violin queued to join alongside %v, hasQueued=%v queued=%v", pickSlot, s.hasQueuedRoster, s.queuedVoices)
 	}
 	// Passive body collision with Movement Rooster must NOT catch it in L10.
 	r := l8Rooster{x: s.donkeyX(), y: l8DonkeyBaseY + s.donkeyY, vx: -158, combo: [2]byte{'D', 'O'}, inRange: true}
@@ -2867,15 +2949,15 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	if s.movement != 0 {
 		t.Fatalf("expected out-of-range key combo NOT to advance movement")
 	}
-	// In-range desktop 2-letter combo advances movement AND applies queued roster immediately!
+	// In-range desktop 2-letter combo advances movement AND applies queued roster (keeping un-earned voices silent)!
 	s.roosters[0].inRange = true
 	g.tryTriggerL10RoosterKey('D')
 	g.tryTriggerL10RoosterKey('O')
 	if s.movement != 1 {
 		t.Fatalf("expected in-range [D][O] combo to advance movement to 1, got %d", s.movement)
 	}
-	if !s.playingVoices[l8SlotCello] || s.playingVoices[l8SlotViolin] || s.hasQueuedRoster {
-		t.Fatalf("expected queued Cello-only roster applied on movement 1, playing=%v hasQueued=%v", s.playingVoices, s.hasQueuedRoster)
+	if !s.playingVoices[pickSlot] || !s.playingVoices[l8SlotViolin] || s.playingVoices[l8SlotBass] || s.hasQueuedRoster {
+		t.Fatalf("expected queued %v+Violin applied on movement 1 without forcing Bass on, playing=%v hasQueued=%v", pickSlot, s.playingVoices, s.hasQueuedRoster)
 	}
 	// Mobile double-tap advances movement when in range.
 	gm := newGame()
@@ -2909,37 +2991,6 @@ func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testin
 	}
 	if !seenFeint || !seenPincer {
 		t.Fatalf("expected L10 to spawn both Feint (%v) and Pincer (%v) goats", seenFeint, seenPincer)
-	}
-	// Verify medallion toggle queuing starts from playingVoices (currently Cello-only) and applies in 2 bars!
-	origM1Playing := s.playingVoices
-	g.setLevel8Spotlight(l8SlotBass)
-	if s.playingVoices != origM1Playing {
-		t.Fatalf("expected setLevel8Spotlight NOT to alter playingVoices immediately")
-	}
-	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] || !s.queuedVoices[l8SlotBass] || s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected Cello+Bass queued to join after toggling Bass on, got %v", s.queuedVoices)
-	}
-	g.setLevel8Spotlight(l8SlotViolin)
-	if !s.queuedVoices[l8SlotCello] || !s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected Cello+Bass+Violin queued after toggling Violin on, got %v", s.queuedVoices)
-	}
-	g.setLevel8Spotlight(l8SlotCello)
-	g.setLevel8Spotlight(l8SlotBass)
-	if s.queuedVoices[l8SlotCello] || s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected only Violin left queued, got %v", s.queuedVoices)
-	}
-	g.setLevel8Spotlight(l8SlotViolin)
-	if !s.queuedVoices[l8SlotViolin] {
-		t.Fatalf("expected last queued voice Violin to remain true (cannot leave 0 voices queued), got %v", s.queuedVoices)
-	}
-	// Passing 2 barlines applies the queued roster automatically!
-	s.barLines = []l8BarLine{
-		{x: l8PlayheadX + 2, passed: false},
-		{x: l8PlayheadX + 3, passed: false, applyRoster: true, roster: s.queuedVoices},
-	}
-	g.updateL8BarlinesAndNotes(s)
-	if s.hasQueuedRoster || !s.playingVoices[l8SlotViolin] || s.playingVoices[l8SlotCello] {
-		t.Fatalf("expected 2-bar transition to apply Violin-only roster, hasQueued=%v playing=%v", s.hasQueuedRoster, s.playingVoices)
 	}
 }
 
@@ -3147,5 +3198,88 @@ func TestThreeDistinctMusicalWorldsScoresInstrumentsEffectsAndLetterStickers(t *
 	}
 	if gm.score != 35 || len(gm.run.nature) != 1 || gm.run.nature[0].level != 8 {
 		t.Fatalf("expected mobile sticker trophy level=8 score=35, got score=%d nature=%+v", gm.score, gm.run.nature)
+	}
+}
+
+func TestLevel8HigherStickerCadence(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newComposerState(8, false)
+	s := g.l8
+	s.preIntroTicks = 0
+	s.introTicks = 0
+	s.nextOrbTick = 999999
+	s.nextEncoreTick = 999999
+	s.nextSkyTick = 999999
+	if s.nextStickerTick != 60 {
+		t.Fatalf("expected Level 8 initial nextStickerTick=60, got %d", s.nextStickerTick)
+	}
+	spawned := 0
+	for tick := 0; tick < 60*60; tick++ {
+		s.ticks = tick
+		// Move existing stickers leftward at their real velocity & remove offscreen
+		alive := s.letterStickers[:0]
+		for i := range s.letterStickers {
+			st := &s.letterStickers[i]
+			st.x += st.vx * stepSec
+			if st.x > -40 {
+				alive = append(alive, *st)
+			}
+		}
+		s.letterStickers = alive
+		before := len(s.letterStickers)
+		g.updateL8Spawners(s)
+		if len(s.letterStickers) > before {
+			spawned += len(s.letterStickers) - before
+			// Verify active letters stay unique
+			seen := map[byte]bool{}
+			for i := range s.letterStickers {
+				l := s.letterStickers[i].letter
+				if seen[l] {
+					t.Fatalf("duplicate active sticker letter %q at tick %d", l, tick)
+				}
+				seen[l] = true
+			}
+		}
+	}
+	if spawned < 22 {
+		t.Fatalf("expected Level 8 to spawn >=22 letter stickers over 60s, got %d", spawned)
+	}
+	t.Logf("Level 8 spawned %d letter stickers over 60s", spawned)
+}
+
+func TestVirtuosoSoloArrangementsAllLevels(t *testing.T) {
+	for _, lv := range []int{8, 9, 10} {
+		g := newGame()
+		g.level = lv
+		g.l8 = newComposerState(lv, false)
+		s := g.l8
+		slots := s.levelSlots()
+		for slot := l8VoiceSlot(0); slot < l8NumSlots; slot++ {
+			wantInst := slots[slot].inst
+			minM, maxM := int32(999), int32(-1)
+			for bar := 0; bar < 3; bar++ {
+				s.songNotes = nil
+				chd := s.playingChord
+				s.emitSoloVoiceBar(slot, l8PlayheadX+120, chd, 0, bar, 0)
+				if len(s.songNotes) < 8 {
+					t.Fatalf("L%d slot %v bar %d: expected >=8 virtuoso solo notes, got %d", lv, slots[slot].name, bar, len(s.songNotes))
+				}
+				for _, nt := range s.songNotes {
+					if nt.inst != wantInst {
+						t.Fatalf("L%d slot %v solo emitted wrong inst %v (want %v)", lv, slots[slot].name, nt.inst, wantInst)
+					}
+					if nt.midi < minM {
+						minM = nt.midi
+					}
+					if nt.midi > maxM {
+						maxM = nt.midi
+					}
+				}
+			}
+			if maxM-minM < 7 {
+				t.Fatalf("L%d slot %v solo contour too narrow: %d semitones (%d..%d)", lv, slots[slot].name, maxM-minM, minM, maxM)
+			}
+		}
 	}
 }

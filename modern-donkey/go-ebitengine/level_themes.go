@@ -75,6 +75,11 @@ type levelThemeState struct {
 	bigAirActive    bool
 	noJumpCut       bool
 	apexBoostActive bool
+	apexSurgeTicks  int
+	apexLungeX      float64
+	apexBurstX      float64
+	apexBurstY      float64
+	apexBurstTicks  int
 	snowTrail       []snowParticle
 
 	popups []themePopup
@@ -93,6 +98,9 @@ func (g *game) clearThemeHazardsNearSpawn() {
 	g.theme.bigAirActive = false
 	g.theme.noJumpCut = false
 	g.theme.apexBoostActive = false
+	g.theme.apexSurgeTicks = 0
+	g.theme.apexLungeX = 0
+	g.theme.apexBurstTicks = 0
 	kept := g.theme.cliffs[:0]
 	for _, cl := range g.theme.cliffs {
 		if cl.x+cl.rampW+cl.gapW < pinkieBaseX-120 || cl.x > pinkieBaseX+340 {
@@ -105,10 +113,25 @@ func (g *game) clearThemeHazardsNearSpawn() {
 func (g *game) isL6ApexWindow() bool {
 	return g.curLv() == 6 &&
 		g.phase == phasePlaying &&
-		g.jumpsUsed == 1 &&
+		!g.theme.apexBoostActive &&
+		(g.jumpsUsed == 1 || g.jumpsUsed == 2) &&
 		!g.theme.cliffFalling &&
 		g.pinkie.y <= -135 &&
 		math.Abs(g.pinkie.vy) <= 235
+}
+
+func (g *game) l6ForwardSurgeMult() float64 {
+	if g.curLv() != 6 || g.theme.cliffFalling {
+		return 1.0
+	}
+	if g.theme.apexSurgeTicks > 0 {
+		frac := float64(g.theme.apexSurgeTicks) / 46.0
+		return 1.0 + 0.58*frac*frac + 0.16*frac
+	}
+	if g.theme.apexBoostActive {
+		return 1.16
+	}
+	return 1.0
 }
 
 func (g *game) launchL6SkiRamp(cl *l6Cliff, px, py, gStart float64) {
@@ -120,6 +143,7 @@ func (g *game) launchL6SkiRamp(cl *l6Cliff, px, py, gStart float64) {
 	g.theme.noJumpCut = true
 	g.theme.bigAirActive = true
 	g.theme.apexBoostActive = false
+	g.theme.apexSurgeTicks = 0
 	// Ski-jump launch powers Donkey up immediately with Yodel Freeze!
 	g.pw.kind = powerFreeze
 	g.pw.ticks = g.powerDuration()
@@ -218,7 +242,7 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 		g.theme.zenFocusTicks--
 	}
 
-	scrollSpd := (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * stepSec
+	scrollSpd := (groundBaseSpeed*g.levelSpeedScale() + effectiveSpeedFactor(g.factor)*groundFactorSpeed) * g.l6ForwardSurgeMult() * stepSec
 	px, py := g.pinkiePos()
 	lv := g.curLv()
 
@@ -319,6 +343,36 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 		g.theme.updrafts = keptU
 
 	case 6: // Alpine Polka: Wooden Ski-Jump Ramps + Deep Snowy Alpine Cliffs
+		if g.theme.apexSurgeTicks > 0 {
+			g.theme.apexSurgeTicks--
+		}
+		if g.theme.apexBurstTicks > 0 {
+			g.theme.apexBurstTicks--
+			g.theme.apexBurstX -= scrollSpd
+		}
+		targetLunge := 0.0
+		if g.theme.apexSurgeTicks > 30 {
+			targetLunge = 54.0
+		} else if g.theme.apexSurgeTicks > 0 {
+			targetLunge = 18.0 + 36.0*(float64(g.theme.apexSurgeTicks)/30.0)
+		} else if g.theme.apexBoostActive && g.pinkie.y < -4 {
+			targetLunge = 18.0
+		}
+		if targetLunge > g.theme.apexLungeX {
+			g.theme.apexLungeX += (targetLunge - g.theme.apexLungeX) * 0.34
+		} else {
+			g.theme.apexLungeX += (targetLunge - g.theme.apexLungeX) * 0.14
+			if math.Abs(g.theme.apexLungeX) < 0.5 && targetLunge == 0 {
+				g.theme.apexLungeX = 0
+			}
+		}
+		if g.theme.apexSurgeTicks > 0 && g.frames%1 == 0 {
+			g.theme.snowTrail = append(g.theme.snowTrail, snowParticle{
+				x: px - 26, y: py - 10 + rand.Float64()*48,
+				vx: -380 - rand.Float64()*240, vy: (rand.Float64() - 0.5) * 44,
+				life: 18, maxLife: 18, size: float32(2.4 + rand.Float64()*2.2),
+			})
+		}
 		cliffTimes := [4]int{4, 11, 18, 25}
 		for i, sec := range cliffTimes {
 			if !g.theme.cliffSpawned[i] && g.seconds >= sec {
@@ -380,6 +434,9 @@ func (g *game) updateLevelThemes(jumpPressed bool) {
 				g.theme.cliffFalling = true
 				g.theme.bigAirActive = false
 				g.theme.apexBoostActive = false
+				g.theme.apexSurgeTicks = 0
+				g.theme.apexLungeX = 0
+				g.theme.apexBurstTicks = 0
 				g.theme.noJumpCut = false
 				g.pinkie.vy = 180
 				g.events = append(g.events, "l6_cliff_fall")
@@ -692,12 +749,73 @@ func (g *game) drawLevelThemeFront(screen *ebiten.Image, ox, oy float64) {
 		a := float64(sp.life) / float64(sp.maxLife)
 		vector.DrawFilledCircle(screen, float32(sp.x+ox), float32(sp.y+oy), sp.size*float32(0.5+0.5*a), straightRGBA(244, 250, 255, uint8(225*a)), true)
 	}
-	// Level 6 ONLY: live Apex Super Double-Jump indicator & glide wing trail
-	if g.curLv() == 6 && g.theme.apexBoostActive {
+	// Level 6 ONLY: live Apex Super Double-Jump indicator, sonic shock rings & slipstream woosh FX
+	if g.curLv() == 6 && g.theme.apexBurstTicks > 0 {
+		prog := 1.0 - float64(g.theme.apexBurstTicks)/26.0
+		bx, by := float32(g.theme.apexBurstX+ox), float32(g.theme.apexBurstY+oy)
+		fade := float64(g.theme.apexBurstTicks) / 26.0
+		// Twin expanding sonic shock ovals centered on launch point
+		for k := 0; k < 2; k++ {
+			kp := prog - float64(k)*0.18
+			if kp <= 0 {
+				continue
+			}
+			rx := float32(20 + kp*56)
+			ry := float32(34 + kp*96)
+			a := uint8(math.Max(0, math.Min(230, (1.0-kp)*fade*235)))
+			col := straightRGBA(146, 240, 255, a)
+			if k == 1 {
+				col = straightRGBA(244, 252, 255, a)
+			}
+			for seg := 0; seg < 24; seg++ {
+				a0 := float64(seg) * 2 * math.Pi / 24.0
+				a1 := float64(seg+1) * 2 * math.Pi / 24.0
+				x0 := bx + float32(math.Cos(a0))*rx
+				y0 := by + float32(math.Sin(a0))*ry
+				x1 := bx + float32(math.Cos(a1))*rx
+				y1 := by + float32(math.Sin(a1))*ry
+				vector.StrokeLine(screen, x0, y0, x1, y1, float32(4.2-kp*2.2), col, true)
+			}
+		}
+	}
+	if g.curLv() == 6 && (g.theme.apexSurgeTicks > 0 || g.theme.apexBoostActive) {
 		px, py := g.pinkiePos()
-		cx, cy := float32(px+ox), float32(py+42+oy)
-		vector.StrokeLine(screen, cx-58, cy-4, cx, cy+8, 3.5, straightRGBA(126, 232, 255, 165), true)
-		vector.StrokeLine(screen, cx, cy+8, cx+58, cy-4, 3.5, straightRGBA(126, 232, 255, 165), true)
+		cx, cy := float32(px+ox), float32(py+oy)
+		intensity := 0.55
+		if g.theme.apexSurgeTicks > 0 {
+			intensity = 0.7 + 0.85*(float64(g.theme.apexSurgeTicks)/46.0)
+		}
+		// 5 swept aerodynamic slipstream woosh ribbons trailing behind Donkey
+		yOffs := [5]float32{-34, -14, 6, 24, 38}
+		for i, yOff := range yOffs {
+			lenPx := float32(float64(110+(i%3)*46) * intensity)
+			wob := float32(math.Sin(t*22+float64(i)*1.3) * 5.0 * intensity)
+			sx := cx - 18 - float32(i%2)*14
+			sy := cy + yOff
+			aOuter := uint8(math.Min(210, 120*intensity))
+			aInner := uint8(math.Min(245, 165*intensity))
+			vector.StrokeLine(screen, sx, sy, sx-lenPx*0.52, sy+wob, float32(4.0*intensity), straightRGBA(122, 234, 255, aOuter), true)
+			vector.StrokeLine(screen, sx-lenPx*0.38, sy+wob*0.6, sx-lenPx, sy-wob*0.4, float32(2.4*intensity), straightRGBA(240, 252, 255, aInner), true)
+		}
+		// Crisp nose-cone wind-bow arc ahead of Donkey during active forward surge
+		if g.theme.apexSurgeTicks > 0 {
+			bowX := cx + 44
+			bowA := uint8(math.Min(230, 175*(float64(g.theme.apexSurgeTicks)/46.0)))
+			bowCol := straightRGBA(224, 250, 255, bowA)
+			var prevX, prevY float32
+			for seg := -6; seg <= 6; seg++ {
+				u := float64(seg) / 6.0
+				pxB := bowX - float32(u*u*32)
+				pyB := cy + float32(u*44)
+				if seg > -6 {
+					vector.StrokeLine(screen, prevX, prevY, pxB, pyB, 3.6, bowCol, true)
+				}
+				prevX, prevY = pxB, pyB
+			}
+		}
+		// Glide wing chevrons beneath skis
+		vector.StrokeLine(screen, cx-58, cy+38, cx, cy+50, 3.5, straightRGBA(126, 232, 255, 165), true)
+		vector.StrokeLine(screen, cx, cy+50, cx+58, cy+38, 3.5, straightRGBA(126, 232, 255, 165), true)
 	}
 	if g.isL6ApexWindow() {
 		px, py := g.pinkiePos()
@@ -724,56 +842,6 @@ func (g *game) drawLevelThemeFront(screen *ebiten.Image, ox, oy float64) {
 	for _, p := range g.theme.popups {
 		a := math.Min(1.0, float64(p.life)/22.0)
 		drawPillBadge(screen, g.labelFace(), p.text, p.x+ox, p.y+oy, straightRGBA(28, 22, 18, uint8(232*a)), withAlpha(p.clr, uint8(255*a)))
-	}
-}
-
-// drawDonkeyThemeOutfit draws fitted hats & skis synchronized to Donkey's live transform/frame.
-func (g *game) drawDonkeyThemeOutfit(screen *ebiten.Image, op *ebiten.DrawImageOptions, frame *ebiten.Image, celebrating bool) {
-	lv := g.curLv()
-	if lv != 4 && lv != 5 {
-		return
-	}
-	if frame == nil {
-		return
-	}
-	b := frame.Bounds()
-	// Head anchor coordinates in local sprite space (106x96 frames)
-	headX, headY := float64(b.Dx())*0.77, float64(b.Dy())*0.33
-	neckX, neckY := float64(b.Dx())*0.70, float64(b.Dy())*0.51
-	if celebrating {
-		headX, headY = float64(b.Dx())*0.69, float64(b.Dy())*0.28
-		neckX, neckY = float64(b.Dx())*0.64, float64(b.Dy())*0.49
-	}
-	hx, hy := op.GeoM.Apply(headX, headY)
-	nx, ny := op.GeoM.Apply(neckX, neckY)
-	hhx, hhy := float32(hx), float32(hy)
-
-	switch lv {
-	case 4: // 1920s Jazz Top Hat + Crimson Bow-Tie
-		// Glossy black brim & crown with gold band
-		fillEllipse(screen, hhx, hhy-2, 22, 5.5, straightRGBA(24, 22, 28, 255))
-		vector.DrawFilledRect(screen, hhx-14, hhy-26, 28, 24, straightRGBA(28, 26, 34, 255), false)
-		vector.DrawFilledRect(screen, hhx-14, hhy-9, 28, 5.5, straightRGBA(238, 194, 68, 255), false)
-		vector.DrawFilledRect(screen, hhx-10, hhy-24, 5, 14, straightRGBA(92, 88, 108, 180), false)
-		// Crimson bow-tie
-		nnx, nny := float32(nx), float32(ny)
-		var bt vector.Path
-		bt.MoveTo(nnx, nny)
-		bt.LineTo(nnx-11, nny-6)
-		bt.LineTo(nnx-11, nny+6)
-		bt.Close()
-		bt.MoveTo(nnx, nny)
-		bt.LineTo(nnx+11, nny-6)
-		bt.LineTo(nnx+11, nny+6)
-		bt.Close()
-		fillPath(screen, &bt, straightRGBA(214, 38, 52, 255))
-		vector.DrawFilledCircle(screen, nnx, nny, 3.5, straightRGBA(248, 206, 86, 255), true)
-
-	case 5: // Warm Appalachian Straw Fiddler Hat with crimson band
-		fillEllipse(screen, hhx, hhy, 25, 6.5, straightRGBA(224, 186, 106, 255))
-		vector.DrawFilledRect(screen, hhx-15, hhy-18, 30, 18, straightRGBA(236, 202, 118, 255), false)
-		vector.DrawFilledRect(screen, hhx-15, hhy-6, 30, 5, straightRGBA(186, 46, 42, 255), false)
-		vector.StrokeLine(screen, hhx-15, hhy-18, hhx+15, hhy-18, 2.2, straightRGBA(168, 128, 58, 255), true)
 	}
 }
 
@@ -831,8 +899,8 @@ func (g *game) drawMeditationZoom(screen *ebiten.Image) {
 	vector.DrawFilledCircle(screen, cx, cy+floatY, 134, straightRGBA(252, 224, 134, 48), true)
 	vector.StrokeCircle(screen, cx, cy+floatY, 140, 2.4, straightRGBA(252, 226, 138, 175), true)
 
-	// Animated 3-frame meditating Donkey sprite
-	if g.assets != nil && g.assets.donkeyMeditate != nil {
+	// Animated 3-frame meditating Donkey sprite (lazy-load from level5 pack if not yet cached)
+	if g.assets != nil {
 		if mf := g.assets.meditateFrame(g.frames); mf != nil {
 			b := mf.Bounds()
 			sop := &ebiten.DrawImageOptions{}

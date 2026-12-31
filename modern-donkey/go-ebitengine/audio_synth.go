@@ -1285,6 +1285,38 @@ func buildL6SkiLaunchSFX() []byte {
 	return buf
 }
 
+// buildL6ApexWhooshSFX synthesizes a crisp 0.48s stereo bandpass-swept wind rush + upward crystalline chime.
+func buildL6ApexWhooshSFX() []byte {
+	const durSec = 0.48
+	n := int(math.Round(float64(sampleRate) * durSec))
+	rng := rand.New(rand.NewSource(6699))
+	var bpL, bpR svfBandpass
+	var chimeP1, chimeP2 float64
+	dryL := make([]float64, n)
+	dryR := make([]float64, n)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(sampleRate)
+		u := t / durSec
+		// Swept aerodynamic bandpass wind rush
+		nzL := rng.Float64()*2.0 - 1.0
+		nzR := rng.Float64()*2.0 - 1.0
+		cutoff := 480.0 + 3600.0*math.Pow(math.Sin(math.Pi*math.Min(1.0, u*1.08)), 0.7)
+		wEnv := math.Sin(math.Pi*math.Min(1.0, u)) * math.Exp(-u*1.1)
+		wL := bpL.process(nzL, cutoff, 2.2) * wEnv * 0.92
+		wR := bpR.process(nzR, cutoff*1.06, 2.2) * wEnv * 0.92
+		// Bright upward crystalline harmonic sweep
+		f1 := 587.33 * math.Pow(2.0, 0.58*u)
+		f2 := f1 * 1.498
+		chimeP1 += 2 * math.Pi * f1 / float64(sampleRate)
+		chimeP2 += 2 * math.Pi * f2 / float64(sampleRate)
+		cEnv := math.Min(1.0, t/0.018) * math.Exp(-t*5.4)
+		chime := (math.Sin(chimeP1)*0.65 + math.Sin(chimeP2)*0.35) * cEnv * 0.34
+		dryL[i] = wL + chime*0.92
+		dryR[i] = wR + chime*1.08
+	}
+	return normalizeStereoPCM(dryL, dryR, 0.86)
+}
+
 // buildL6CliffFallSFX synthesizes a comical 0.55s descending alpine slide-whistle.
 func buildL6CliffFallSFX() []byte {
 	const durSec = 0.55

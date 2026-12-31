@@ -255,13 +255,13 @@
         <div class="hint" id="hint">Fast startup &middot; later levels stream in background while you play</div>
       </div>
     </div>
-    <div class="version" id="version">v20261231-1500</div>
+    <div class="version" id="version">v20261231-1600</div>
   </div>
 
   <script src="wasm_exec.js"></script>
   <script>
     (() => {
-      const BUILD_ID = "20261231-1500";
+      const BUILD_ID = "20261231-1600";
       const playBtn = document.getElementById("play-btn");
       const progressBox = document.getElementById("progress-box");
       const statusEl = document.getElementById("status");
@@ -433,6 +433,10 @@
 
       playBtn.addEventListener("click", launchGame);
       window.addEventListener("keydown", (e) => {
+        if (started && e.key === "Tab") {
+          e.preventDefault();
+          return;
+        }
         if (!started && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           launchGame();

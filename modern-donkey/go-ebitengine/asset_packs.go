@@ -158,6 +158,14 @@ func classifyAssetPack(relPath string) string {
 	case "assets/donkey-ski.png", "assets/donkey-ski-jump.png":
 		return "level6"
 	}
+	if strings.HasPrefix(base, "donkey-l") && strings.HasSuffix(base, ".png") {
+		rest := strings.TrimPrefix(base, "donkey-l")
+		if idx := strings.IndexByte(rest, '-'); idx > 0 {
+			if n, err := strconv.Atoi(rest[:idx]); err == nil && n >= 2 && n <= 10 {
+				return fmt.Sprintf("level%d", n)
+			}
+		}
+	}
 	// 8. Per-level VO banks (logical numbering l1..l7)
 	if strings.HasPrefix(p, "assets/audio/lvlvo/") {
 		if n, ok := parseLPrefix(base); ok && n >= 1 && n <= 7 {

@@ -130,15 +130,6 @@ func (g *game) handleLevel8Input() bool {
 				}
 			}
 		}
-		if !s.hoverValid && s.usesQueuedInstrumentation() {
-			xs, cy, r := s.medallionLayout()
-			for _, mx := range xs {
-				if math.Hypot(s.hoverX-mx, s.hoverY-cy) <= r+12 {
-					s.hoverValid = true
-					break
-				}
-			}
-		}
 	}
 
 	pressed := false
@@ -178,15 +169,6 @@ func (g *game) handleLevel8Input() bool {
 		}
 		if g.tryTapL8LetterSticker(fx, fy) {
 			return false
-		}
-		if s.usesQueuedInstrumentation() {
-			xs, cy, r := s.medallionLayout()
-			for i, mx := range xs {
-				if math.Hypot(fx-mx, fy-cy) <= r+16+pad {
-					g.setLevel8Spotlight(l8VoiceSlot(i))
-					return false
-				}
-			}
 		}
 		if s.hasMovements() {
 			if g.controls().isMobile() {
@@ -249,13 +231,6 @@ func (g *game) handleLevel8Input() bool {
 	}
 
 	if g.controls().isMobile() {
-		inL10Medallion := func(tx, ty int) bool {
-			if !s.usesQueuedInstrumentation() {
-				return false
-			}
-			_, cy, r := s.medallionLayout()
-			return float64(ty) >= cy-r-18
-		}
 		ids := ebiten.TouchIDs()
 		chosen := false
 		var chosenID ebiten.TouchID
@@ -266,7 +241,7 @@ func (g *game) handleLevel8Input() bool {
 					continue
 				}
 				tx, ty := ebiten.TouchPosition(id)
-				if !isTopLeftChromeArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) && !inL10Medallion(tx, ty) {
+				if !isTopLeftChromeArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) {
 					chosen = true
 					chosenID = id
 					chosenY = ty
@@ -277,7 +252,7 @@ func (g *game) handleLevel8Input() bool {
 		if !chosen {
 			for _, id := range ids {
 				tx, ty := ebiten.TouchPosition(id)
-				if isTopLeftChromeArea(tx, ty) || (tx >= worldW-190 && ty <= 72) || inL10Medallion(tx, ty) {
+				if isTopLeftChromeArea(tx, ty) || (tx >= worldW-190 && ty <= 72) {
 					continue
 				}
 				chosen = true

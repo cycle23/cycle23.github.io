@@ -20,9 +20,9 @@ func (g *game) pickLevel8DonkeyFrame() *ebiten.Image {
 		return g.assets.pinkieOops
 	}
 	if s.celebrateTicks > 0 || s.ending == l8EndWin {
-		return g.assets.jumpFrame(g.frames * 2) // rapid look-at-camera tongue waggle on cool hits/win!
+		return g.assets.levelJumpFrame(s.level, g.frames*2) // rapid look-at-camera tongue waggle on cool hits/win!
 	}
-	return g.assets.dashFrame(s.scrollX)
+	return g.assets.levelDashFrame(s.level, s.scrollX)
 }
 
 func drawSwirlyEye(screen *ebiten.Image, cx, cy, r float32, spin float64) {
@@ -113,7 +113,7 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 			subTxt = "60 SECONDS — ANALOG MOOG, SPACE PAD, ARP & CHOIR!"
 		case 10:
 			topTxt = "LEVEL 10 / 10  ·  GRAND SYMPHONY"
-			subTxt = "CHAMBER STRINGS — QUEUE INSTRUMENTS & TRIGGER ROOSTERS!"
+			subTxt = "PICK 1 OF 4 INSTRUMENTS TO BEGIN — BUILD & SOLO THE SYMPHONY!"
 		}
 		bodyFace := subFace
 		var w1, w2 float64
@@ -204,8 +204,8 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 			focusX, focusY, peakZoom, cardY = 40, 340, 1.32, 260
 			borderClr = gold
 			if s.level == 10 {
-				cardTitle = "4 / 4  ·  QUEUE NEXT MOVEMENT!"
-				cardBody = "MEDALLIONS SHOW PLAYING (GOLD) VS NEXT MOVEMENT (CYAN)"
+				cardTitle = "4 / 4  ·  BUILD YOUR SYMPHONY!"
+				cardBody = "FLY INTO 1 OF 4 INSTRUMENTS TO START · NEW VOICES ARRIVE IN THE SKY"
 			} else {
 				cardTitle = "4 / 4  ·  FILL THE FINALE METER!"
 				cardBody = "CATCH ZIPPY FINALE ROOSTERS FOR A BIGGER FINALE (LV 1-3)"
@@ -921,12 +921,34 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		if len(pts) < 2 {
 			continue
 		}
-		p0, p1 := pts[0], pts[1]
-		yMin, yMax := p0.y, p1.y
-		if yMin > yMax {
-			yMin, yMax = yMax, yMin
+		yMin, yMax := pts[0].y, pts[0].y
+		mx := 0.0
+		for _, p := range pts {
+			if p.y < yMin {
+				yMin = p.y
+			}
+			if p.y > yMax {
+				yMax = p.y
+			}
+			mx += p.x
 		}
-		mx := (p0.x + p1.x) * 0.5
+		mx /= float64(len(pts))
+		if len(pts) > 2 {
+			// Multi-way opening wall (e.g., L10 pick 1 of 4 instruments): offset spine + top PICK 1 pill.
+			spineX := mx - 58
+			for ly := yMin; ly < yMax; ly += 16 {
+				yEnd := ly + 8
+				if yEnd > yMax {
+					yEnd = yMax
+				}
+				vector.StrokeLine(screen, float32(spineX), float32(ly), float32(spineX), float32(yEnd), 2.2, straightRGBA(236, 212, 146, 175), vecAA())
+			}
+			for _, p := range pts {
+				vector.StrokeLine(screen, float32(spineX), float32(p.y), float32(p.x-36), float32(p.y), 2.0, straightRGBA(236, 212, 146, 165), vecAA())
+			}
+			drawRoundedPill(screen, face, "PICK 1", mx, yMin-74, 84, 22, color.RGBA{46, 34, 22, 238}, color.RGBA{252, 224, 114, 245}, roosterYellow)
+			continue
+		}
 		for ly := yMin + 44; ly < yMax-44; ly += 16 {
 			yEnd := ly + 8
 			if yEnd > yMax-44 {
@@ -1765,13 +1787,18 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 			lgBg = color.RGBA{24, 62, 66, 246}
 			lgBd = color.RGBA{252, 224, 114, 250}
 		}
-		legend := "TAP INSTRUMENTS TO JOIN / DROP IN 2 BARS"
+		legend := "FLY INTO INSTRUMENTS TO ADD VOICES"
+		activeCnt := s.activeVoiceCount()
 		if s.hasQueuedRoster {
 			barWord := "BARS"
 			if s.queuedBarsLeft == 1 {
 				barWord = "BAR"
 			}
 			legend = fmt.Sprintf("IN %d %s: %s", s.queuedBarsLeft, barWord, queuedRosterLabel(s.queuedVoices))
+		} else if activeCnt == 0 {
+			legend = "FLY INTO 1 OF 4 INSTRUMENTS TO BEGIN!"
+		} else if activeCnt >= int(l8NumSlots) {
+			legend = "FULL QUARTET · CATCH SOLOS FOR VIRTUOSO BREAKS!"
 		}
 		drawRoundedPill(screen, face, legend, worldW/2, cy-float64(74), 480, 22, lgBg, lgBd, color.RGBA{240, 248, 248, 255})
 	}

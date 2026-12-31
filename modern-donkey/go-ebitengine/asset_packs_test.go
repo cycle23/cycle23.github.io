@@ -57,5 +57,17 @@ func TestAssetPackPartitionComplete(t *testing.T) {
 	if got := classifyAssetPack("assets/layers/l10_sky.png"); got != "level10" {
 		t.Fatalf("expected l10_sky.png in level10 pack, got %s", got)
 	}
+	for _, lv := range []int{2, 3, 4, 5, 8, 9, 10} {
+		want := "level" + string(rune('0'+lv))
+		if lv == 10 {
+			want = "level10"
+		}
+		for _, kind := range []string{"dash", "jump"} {
+			p := "assets/donkey-l" + want[5:] + "-" + kind + ".png"
+			if got := classifyAssetPack(p); got != want {
+				t.Fatalf("expected %s in %s pack, got %s", p, want, got)
+			}
+		}
+	}
 	t.Logf("Verified %d assets across %d packs; boot=%.2f MB", count, len(packOrder), bootMB)
 }

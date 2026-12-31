@@ -61,6 +61,8 @@ type gameAssets struct {
 	donkeyMeditate   *ebiten.Image
 	donkeySkiDash    *ebiten.Image
 	donkeySkiJump    *ebiten.Image
+	levelDonkeyDash  [11]*ebiten.Image
+	levelDonkeyJump  [11]*ebiten.Image
 	packIdx          int
 	levelIdx         int
 	clouds           *ebiten.Image
@@ -281,6 +283,9 @@ func (a *gameAssets) setLevelTheme(level int) {
 	if a.themes[a.levelIdx].sky == nil {
 		a.themes[a.levelIdx].sky = loadEmbeddedPNG(levelThemePaths[a.levelIdx])
 	}
+	if a.levelIdx == 4 {
+		a.meditateFrame(0)
+	}
 	a.applyPack()
 }
 
@@ -420,6 +425,63 @@ func (a *gameAssets) skiJumpFrame(frames int) *ebiten.Image {
 		return a.jumpFrame(frames)
 	}
 	return sliceFrame(a.donkeySkiJump, dashFrameW, frames/jumpWaggle)
+}
+
+func (a *gameAssets) levelDashSheet(level int) *ebiten.Image {
+	if a == nil || a.artLabel() == "Original" || level < 2 || level > 10 || level == 6 || level == 7 {
+		return nil
+	}
+	if a.levelDonkeyDash[level] == nil {
+		a.levelDonkeyDash[level] = loadEmbeddedPNG(fmt.Sprintf("assets/donkey-l%d-dash.png", level))
+	}
+	return a.levelDonkeyDash[level]
+}
+
+func (a *gameAssets) levelJumpSheet(level int) *ebiten.Image {
+	if a == nil || a.artLabel() == "Original" || level < 2 || level > 10 || level == 6 || level == 7 {
+		return nil
+	}
+	if a.levelDonkeyJump[level] == nil {
+		a.levelDonkeyJump[level] = loadEmbeddedPNG(fmt.Sprintf("assets/donkey-l%d-jump.png", level))
+	}
+	return a.levelDonkeyJump[level]
+}
+
+func (a *gameAssets) levelDashFrame(level int, groundOffset float64) *ebiten.Image {
+	if a == nil {
+		return nil
+	}
+	if a.artLabel() == "Original" || level <= 1 || level == 7 {
+		return a.dashFrame(groundOffset)
+	}
+	if level == 6 {
+		return a.skiDashFrame(groundOffset)
+	}
+	if sheet := a.levelDashSheet(level); sheet != nil {
+		n := sheet.Bounds().Dx() / dashFrameW
+		stride := dashStridePx
+		if n > 3 {
+			stride = dashStridePx * 3.0 / float64(n)
+		}
+		return sliceFrame(sheet, dashFrameW, int(groundOffset/stride))
+	}
+	return a.dashFrame(groundOffset)
+}
+
+func (a *gameAssets) levelJumpFrame(level int, frames int) *ebiten.Image {
+	if a == nil {
+		return nil
+	}
+	if a.artLabel() == "Original" || level <= 1 || level == 7 {
+		return a.jumpFrame(frames)
+	}
+	if level == 6 {
+		return a.skiJumpFrame(frames)
+	}
+	if sheet := a.levelJumpSheet(level); sheet != nil {
+		return sliceFrame(sheet, dashFrameW, frames/jumpWaggle)
+	}
+	return a.jumpFrame(frames)
 }
 
 func (a *gameAssets) haterFrame(frames int) *ebiten.Image {

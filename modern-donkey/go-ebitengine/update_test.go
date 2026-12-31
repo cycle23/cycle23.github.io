@@ -1909,3 +1909,104 @@ func TestGoatPileAllPowerKindsInitialized(t *testing.T) {
 		t.Fatalf("expected goatPileVoiced=true after all 8 power kinds landed + echo wait")
 	}
 }
+
+func TestDesktopTabPauseAndTrophyRoomNoConflict(t *testing.T) {
+	g := newGame()
+	for _, ph := range []phase{phasePlaying, phaseIntro, phaseLevelClear, phaseHit, phaseLevelTally, phaseComposer} {
+		g.phase = ph
+		g.paused = false
+		g.exportModalOpen = false
+		g.exportBusy = false
+		g.pendingPackLevel = 0
+		if !g.canTabPause() {
+			t.Fatalf("expected canTabPause()=true in phase %v", ph)
+		}
+	}
+	for _, ph := range []phase{phaseTrophy, phaseAchievements, phaseFinale, phaseGoatPile, phaseDonkeyOutro, phaseTitle, phaseGameOver} {
+		g.phase = ph
+		g.paused = false
+		if g.canTabPause() {
+			t.Fatalf("expected canTabPause()=false in phase %v (preserve Trophy Room Tab)", ph)
+		}
+	}
+	g.phase = phaseTrophy
+	g.paused = true
+	if !g.canTabPause() {
+		t.Fatalf("expected canTabPause()=true whenever already paused")
+	}
+	g.phase = phasePlaying
+	g.paused = false
+	g.exportModalOpen = true
+	if g.canTabPause() {
+		t.Fatalf("expected canTabPause()=false when exportModalOpen")
+	}
+}
+
+func TestLevel5MeditationLazyLoadsSprite(t *testing.T) {
+	a := loadAssets()
+	a.donkeyMeditate = nil
+	mf := a.meditateFrame(0)
+	if mf == nil || a.donkeyMeditate == nil {
+		t.Fatalf("expected meditateFrame(0) to lazily load assets/donkey-meditate.png")
+	}
+	b := mf.Bounds()
+	if b.Dx() != 128 || b.Dy() != 128 {
+		t.Fatalf("expected 128x128 meditate frame, got %dx%d", b.Dx(), b.Dy())
+	}
+}
+
+func TestLevel6ApexThirdPressForwardMomentumAndWhoosh(t *testing.T) {
+	g := newPlayingGame()
+	g.level = 6
+	g.phase = phasePlaying
+	g.pinkie.y = -190
+	g.pinkie.vy = 15
+	g.jumpsUsed = 2 // 3rd press!
+	if !g.isL6ApexWindow() {
+		t.Fatalf("expected isL6ApexWindow()=true on 3rd press (jumpsUsed=2) at apex on Level 6")
+	}
+	// Trigger surge manually matching update.go
+	g.theme.apexBoostActive = true
+	g.theme.apexSurgeTicks = 46
+	g.theme.apexBurstTicks = 26
+	g.theme.apexBurstX = pinkieBaseX
+	g.theme.apexBurstY = pinkieBaseY + g.pinkie.y
+	if g.isL6ApexWindow() {
+		t.Fatalf("expected isL6ApexWindow()=false once apexBoostActive is already active")
+	}
+	if mult := g.l6ForwardSurgeMult(); mult <= 1.5 {
+		t.Fatalf("expected peak l6ForwardSurgeMult() > 1.5, got %.2f", mult)
+	}
+	for i := 0; i < 10; i++ {
+		g.updateLevelThemes(false)
+	}
+	if g.theme.apexLungeX <= 15.0 {
+		t.Fatalf("expected positive forward apexLungeX during surge, got %.2f", g.theme.apexLungeX)
+	}
+	px, _ := g.pinkiePos()
+	if px <= pinkieBaseX+15.0 {
+		t.Fatalf("expected pinkiePos().x to lunge forward, got %.2f (base %.2f)", px, pinkieBaseX)
+	}
+}
+
+func TestPerLevelDonkeyAssetsAndLevel7LegacyPreserved(t *testing.T) {
+	a := loadAssets()
+	a.packIdx = 2 // Smooth
+	a.applyPack()
+	// L7 stays strictly legacy (never loads bespoke donkey-l7-*.png)
+	if a.levelDashSheet(7) != nil || a.levelJumpSheet(7) != nil {
+		t.Fatalf("expected Level 7 to remain legacy without bespoke level sheet")
+	}
+	if got := a.levelDashFrame(7, 0); got == nil {
+		t.Fatalf("expected non-nil legacy L7 dash frame")
+	}
+	// L1 uses base dash/jump sheet
+	if a.levelDashSheet(1) != nil || a.levelJumpSheet(1) != nil {
+		t.Fatalf("expected Level 1 to use base donkey sheet")
+	}
+	// Check Original pack bypasses bespoke sheets
+	a.packIdx = 1 // Original
+	if a.levelDashSheet(4) != nil || a.levelJumpSheet(4) != nil {
+		t.Fatalf("expected Original pack to bypass bespoke level sheets")
+	}
+}
