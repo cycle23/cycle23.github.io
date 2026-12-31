@@ -13,8 +13,8 @@ const (
 	l8ShortDurTicks   = 60 * 60  // 60s window for Levels 8 and 9
 	l10FullDurTicks   = 150 * 60 // 2:30 window for Level 10 (5 movements)
 	l8BaseDurTicks    = l10FullDurTicks
-	l8NaturalEndBars  = 26       // Level 8 natural song end (FINE) ~52s uncursed
-	l9NaturalEndBars  = 28       // Level 9 natural song end (FINE) ~51.5s uncursed
+	l8NaturalEndBars  = 24       // Level 8 Sunlit Tropical natural song end (FINE) ~49s uncursed
+	l9NaturalEndBars  = 26       // Level 9 Cosmic Moog natural song end (FINE) ~50s uncursed
 	l8WinDurTicks     = 300      // 5.0s grand 3-stage symphonic coda landing
 	l8ColDurTicks     = 270      // 4.5s Goat discordant collapse fade-out
 	l8GoatDiscordStep    = 0.30     // Discord added per goat hit and removed per Retune Lantern
@@ -63,16 +63,48 @@ var l8Slots = [l8NumSlots]l8SlotSpec{
 	l8SlotPerc:   {name: "Pizzicato", icon: chamber.InstHarp, inst: chamber.InstPizzicato, clr: color.RGBA{196, 152, 56, 255}},
 }
 
+var l8TropicalSlots = [l8NumSlots]l8SlotSpec{
+	l8SlotBass:   {name: "Island Bass", icon: chamber.InstIslandBass, inst: chamber.InstIslandBass, clr: color.RGBA{34, 126, 114, 255}},
+	l8SlotCello:  {name: "Nylon Uke", icon: chamber.InstUkulele, inst: chamber.InstUkulele, clr: color.RGBA{222, 148, 62, 255}},
+	l8SlotViolin: {name: "Steel Pan", icon: chamber.InstSteelPan, inst: chamber.InstSteelPan, clr: color.RGBA{56, 188, 202, 255}},
+	l8SlotPerc:   {name: "Marimba", icon: chamber.InstMarimba, inst: chamber.InstMarimba, clr: color.RGBA{176, 98, 56, 255}},
+}
+
+var l9MoogSlots = [l8NumSlots]l8SlotSpec{
+	l8SlotBass:   {name: "Moog Bass", icon: chamber.InstMoogBass, inst: chamber.InstMoogBass, clr: color.RGBA{138, 68, 192, 255}},
+	l8SlotCello:  {name: "Space Pad", icon: chamber.InstSpacePad, inst: chamber.InstSpacePad, clr: color.RGBA{64, 116, 206, 255}},
+	l8SlotViolin: {name: "Moog Lead", icon: chamber.InstMoogLead, inst: chamber.InstMoogLead, clr: color.RGBA{234, 96, 188, 255}},
+	l8SlotPerc:   {name: "Cosmic Arp", icon: chamber.InstCosmicArp, inst: chamber.InstCosmicArp, clr: color.RGBA{92, 228, 218, 255}},
+}
+
+func (s *level8State) levelSlots() [l8NumSlots]l8SlotSpec {
+	if s != nil {
+		switch s.level {
+		case 8:
+			return l8TropicalSlots
+		case 9:
+			return l9MoogSlots
+		}
+	}
+	return l8Slots
+}
+
 type l8ModKind int
 
 const (
-	l8ModNone      l8ModKind = iota
-	l8ModEcho                // Velvet Echo: silky 2-tap delay echoes + cathedral sustain
-	l8ModKeyShift            // Key Shift +5: bold Perfect Fourth upward modulation
-	l8ModHarpRiver           // Pizzicato Rush: flowing 8th-note plucked arpeggios
-	l8ModShimmer             // Starlight Shimmer: crystalline octave+fifth Harp/Violin sky cascade
-	l8ModTremolo             // Sky Tremolo: soaring 3-tap post-rock crescendo pulse over melody
-	l8ModHorizon             // Horizon Bloom: vast sustained open-fifth cathedral string drone bed
+	l8ModNone        l8ModKind = iota
+	l8ModEcho                  // L10: Velvet Echo (silky 2-tap string echoes)
+	l8ModKeyShift              // L10: Key Shift +5 modulation
+	l8ModHarpRiver             // Legacy pizzicato rush (kept for compatibility)
+	l8ModShimmer               // Legacy shimmer cascade
+	l8ModTremolo               // Legacy tremolo wave
+	l8ModHorizon               // L10: Horizon Bloom (cathedral string drone)
+	l8ModTradeWind             // L8 Tropical: warm sunlit breeze sustain
+	l8ModCalypsoLift           // L8 Tropical: +2 semitone sunlit modulation
+	l8ModLagoonDrift           // L8 Tropical: cascading steel-pan & uke lagoon sparkles
+	l8ModTapeDelay             // L9 Moog: spacious analog stereo tape echoes
+	l8ModFilterSweep           // L9 Moog: resonant 24 dB/oct ladder cutoff sweep
+	l8ModWarpOctave            // L9 Moog: soaring upper-octave cosmic pad & arp bloom
 )
 
 type l8SkyTriggerKind int
@@ -83,7 +115,45 @@ const (
 	l8SkyMeteor
 	l8SkyLanterns
 	l8SkyBloom
+	l8SkySunbeams
+	l8SkyPetals
+	l8SkyLagoon
+	l8SkyPulsar
 )
+
+type l8Petal struct {
+	x, y, vx, vy  float64
+	rot, spin     float64
+	swayPh        float64
+	size          float32
+	clr           color.RGBA
+	life, maxLife int
+}
+
+type l8PulsarRing struct {
+	x, y          float64
+	rad, maxR     float32
+	clr           color.RGBA
+	life, maxLife int
+}
+
+type l8StickerDef struct {
+	spriteName string
+	isObject   bool
+}
+
+type l8LetterSticker struct {
+	x, y       float64
+	vx         float64
+	phase      float64
+	letter     byte
+	spriteName string
+	isObject   bool
+	collected  bool
+	exitVY     float64
+	exitRot    float64
+	exitAlpha  float64
+}
 
 type l8SkyTrigger struct {
 	x, y, vx, phase float64
@@ -360,7 +430,93 @@ var (
 		{'D', 'O'}, {'R', 'E'}, {'M', 'I'}, {'F', 'A'}, {'S', 'O'},
 		{'L', 'A'}, {'T', 'I'}, {'G', 'O'}, {'U', 'P'}, {'M', 'A'},
 	}
+	// Curated collectible letter stickers per level (all verified present with trophy VOs)
+	l8StickerPool = []l8StickerDef{
+		{"l1_fg_14", false}, {"l2_fg_12", true}, {"l4_fg_08", false}, {"l4_fg_17", true},
+		{"l1_fg_12", false}, {"l2_fg_18", true}, {"l4_fg_22", true}, {"l6_fg_12", false},
+		{"l1_fg_18", true}, {"l1_fg_22", true}, {"l2_fg_09", true}, {"l2_fg_14", true},
+		{"l2_fg_25", true}, {"l4_fg_07", false}, {"l4_fg_23", true},
+	}
+	l9StickerPool = []l8StickerDef{
+		{"l9_choir_bell", true}, {"l9_song_dove", false}, {"l9_tuning_fork", true},
+		{"l9_pipe_organ", true}, {"l9_moon_lyre", true}, {"l9_nightingale", false},
+		{"l4_fg_09", true}, {"l4_fg_11", true}, {"l4_fg_18", true},
+		{"l4_fg_19", true}, {"l4_fg_25", false}, {"l2_fg_15", true}, {"l2_fg_21", false},
+	}
+	l10StickerPool = []l8StickerDef{
+		{"l10_baton", true}, {"l10_french_horn", true}, {"l10_opera_mask", true},
+		{"l10_metronome", true}, {"l10_swan", false}, {"l10_crown_clef", true},
+		{"l2_fiddle_girl", false}, {"l6_fiddler", false}, {"l5_fg_13", true},
+		{"l5_fg_21", true}, {"l2_fg_16", true}, {"l7_fg_11", false},
+	}
 )
+
+// Level 8 (Sunlit Tropical) syncopated airy Steel Pan melodies in G Major / C Lydian.
+var l8TropicalMelodies = [8][]l8MelodyStep{
+	{{0.0, 2, 0, 32}, {0.375, 1, 0, 26}, {0.75, 0, 12, 34}},
+	{{0.125, 2, 0, 28}, {0.5, 3, 0, 36}, {0.875, 1, 0, 26}},
+	{{0.0, 0, 12, 36}, {0.375, 2, 0, 28}, {0.625, 1, 0, 28}},
+	{{0.25, 3, 0, 42}, {0.75, 2, 0, 34}},
+	{{0.0, 1, 0, 30}, {0.375, 2, 0, 28}, {0.75, 3, 0, 38}},
+	{{0.125, 0, 12, 32}, {0.5, 2, 0, 36}},
+	{{0.0, 2, 0, 30}, {0.375, 1, 0, 26}, {0.625, 0, 0, 30}, {0.875, 1, 0, 26}},
+	{{0.0, 0, 12, 54}, {0.625, 2, 0, 40}},
+}
+
+// Level 9 (Cosmic Moog) soaring sustained space-rock Moog Lead phrases in E Dorian.
+var l9SpaceRockMelodies = [8][]l8MelodyStep{
+	{{0.0, 2, 0, 86}, {0.5, 1, 0, 62}},
+	{{0.0, 0, 12, 62}, {0.5, 2, 0, 56}},
+	{{0.0, 2, 0, 68}, {0.5, 3, 0, 66}},
+	{{0.0, 1, 0, 64}, {0.5, 0, 0, 58}},
+	{{0.0, 2, 0, 72}, {0.5, 0, 12, 68}},
+	{{0.0, 3, 0, 60}, {0.5, 2, 0, 56}},
+	{{0.0, 1, 0, 64}, {0.5, 2, 0, 68}},
+	{{0.0, 0, 12, 64}, {0.5, 2, 0, 68}},
+}
+
+// Level 8 (Sunlit Tropical) intro cues aligned to the 4 camera zoom steps.
+var l8TropicalIntroCues = []l8IntroCue{
+	{12, chamber.InstIslandBass, l8SlotBass, 43, 104, 24, false},
+	{30, chamber.InstIslandBass, l8SlotBass, 50, 98, 22, false},
+	{48, chamber.InstIslandBass, l8SlotBass, 47, 102, 26, false},
+	{102, chamber.InstUkulele, l8SlotCello, 62, 92, 22, false},
+	{116, chamber.InstUkulele, l8SlotCello, 67, 94, 22, false},
+	{132, chamber.InstUkulele, l8SlotCello, 71, 96, 26, false},
+	{192, chamber.InstSteelPan, l8SlotViolin, 71, 98, 24, false},
+	{212, chamber.InstSteelPan, l8SlotViolin, 74, 102, 24, false},
+	{234, chamber.InstSteelPan, l8SlotViolin, 79, 104, 34, false},
+	{284, chamber.InstMarimba, l8SlotPerc, 62, 96, 20, false},
+	{302, chamber.InstMarimba, l8SlotPerc, 67, 98, 20, false},
+	{320, chamber.InstMarimba, l8SlotPerc, 71, 102, 24, false},
+}
+
+// Level 9 (Cosmic Moog) intro cues aligned to the 4 camera zoom steps.
+var l9MoogIntroCues = []l8IntroCue{
+	{12, chamber.InstMoogBass, l8SlotBass, 40, 104, 30, false},
+	{36, chamber.InstMoogBass, l8SlotBass, 47, 100, 32, true},
+	{102, chamber.InstSpacePad, l8SlotCello, 59, 88, 56, true},
+	{122, chamber.InstSpacePad, l8SlotCello, 64, 90, 52, true},
+	{192, chamber.InstMoogLead, l8SlotViolin, 67, 96, 28, false},
+	{214, chamber.InstMoogLead, l8SlotViolin, 71, 100, 30, true},
+	{238, chamber.InstMoogLead, l8SlotViolin, 74, 102, 36, true},
+	{284, chamber.InstCosmicArp, l8SlotPerc, 64, 92, 18, false},
+	{298, chamber.InstCosmicArp, l8SlotPerc, 67, 92, 18, false},
+	{312, chamber.InstCosmicArp, l8SlotPerc, 71, 96, 18, false},
+	{326, chamber.InstCosmicArp, l8SlotPerc, 76, 98, 24, false},
+}
+
+func (s *level8State) introCues() []l8IntroCue {
+	if s != nil {
+		switch s.level {
+		case 8:
+			return l8TropicalIntroCues
+		case 9:
+			return l9MoogIntroCues
+		}
+	}
+	return l8IntroCues
+}
 
 // l8SongNote represents one audio-clock performance event and (when visual=true)
 // a living calligraphic note on the 5-line grand staff.
@@ -715,11 +871,19 @@ type level8State struct {
 	fwFlashes        []l8FWFlash
 	auroraTicks      int
 	meteorTicks      int
+	sunbeamTicks     int
+	lagoonTicks      int
+	pulsarTicks      int
 	meteors          []l8Meteor
+	petals           []l8Petal
+	pulsars          []l8PulsarRing
 	skyLanterns      []l8SkyLantern
 	midPlants        []l8MidPlant
 	farMotes         []l8FarMote
 	skyParticles     []l8SkyParticle
+	letterStickers   []l8LetterSticker
+	nextStickerTick  int
+	stickerCycle     int
 	celebrateTicks   int
 	meteorSoundCount int
 
@@ -811,26 +975,27 @@ func newComposerState(level int, mobile bool) *level8State {
 		nextBarX:       l8PlayheadX + 120,
 	}
 	switch level {
-	case 9:
+	case 9: // Level 9: Cosmic Moog (Space Rock) + SF2 Choir Chaining, 60s
 		s.totalTicks = l8ShortDurTicks
-		s.movement = 1 // Awakening (Fm/Ab)
-		s.naturalEndBars = l9NaturalEndBars
-		s.scrollVX = -chamber.Movement(1).ScrollSpeed
-		s.playingChord = chamber.Movement(1).Chords[0]
+		s.movement = 1
+		s.naturalEndBars = 26
+		s.scrollVX = -194
+		s.playingChord = chamber.SpaceRockChords(0)[0]
 		s.birdRunBars = 0
-		s.birdRestBars = 2 // Chorus debuts early on Bar 3 inside 60s Choral Heights
+		s.birdRestBars = 2 // Chorus debuts on Bar 3 inside 60s Cosmic Moog
 		s.nextBirdTick = int(1.0 * 60)
-		s.nextGoatTick = 10 * 60
-		s.nextLanternTick = 12 * 60
-		s.nextSignTick = 14 * 60
-		s.nextRelicTick = 18 * 60
+		s.nextGoatTick = 11 * 60
+		s.nextLanternTick = 14 * 60
+		s.nextSignTick = 18 * 60
+		s.nextRelicTick = 24 * 60
 		s.nextRoostTick = 999999
-		s.nextOrbTick = 24 * 60
-		s.nextEncoreTick = 16 * 60
-		s.nextSkyTick = 9 * 60
-	case 10:
+		s.nextOrbTick = 26 * 60
+		s.nextEncoreTick = 18 * 60
+		s.nextSkyTick = 12 * 60
+		s.nextStickerTick = 2 * 60
+	case 10: // Level 10: Grand Symphony (5-Movement Chamber Strings, 150s)
 		s.totalTicks = l10FullDurTicks
-		s.movement = 0 // Starts Mov I -> V
+		s.movement = 0
 		s.naturalEndBars = 0
 		s.scrollVX = -chamber.Movement(0).ScrollSpeed
 		s.playingChord = chamber.Movement(0).Chords[0]
@@ -838,30 +1003,32 @@ func newComposerState(level int, mobile bool) *level8State {
 		s.birdRestBars = 999999 // ZERO chorus in Level 10
 		s.nextBirdTick = 999999
 		s.nextGoatTick = 16 * 60
-		s.nextLanternTick = 20 * 60
-		s.nextSignTick = 18 * 60
-		s.nextRelicTick = 22 * 60
+		s.nextLanternTick = 22 * 60
+		s.nextSignTick = 22 * 60
+		s.nextRelicTick = 26 * 60
 		s.nextRoostTick = 28 * 60
-		s.nextOrbTick = 36 * 60
-		s.nextEncoreTick = 38 * 60
-		s.nextSkyTick = 14 * 60
-	default: // Level 8: Pure Strings, 60s, no chorus, no 5 movements
+		s.nextOrbTick = 38 * 60
+		s.nextEncoreTick = 40 * 60
+		s.nextSkyTick = 16 * 60
+		s.nextStickerTick = 3 * 60
+	default: // Level 8: Sunlit Tropical, 60s, no chorus, no 5 movements
 		s.totalTicks = l8ShortDurTicks
-		s.movement = 0 // Prelude (Dm)
-		s.naturalEndBars = l8NaturalEndBars
-		s.scrollVX = -chamber.Movement(0).ScrollSpeed
-		s.playingChord = chamber.Movement(0).Chords[0]
+		s.movement = 0
+		s.naturalEndBars = 24
+		s.scrollVX = -184
+		s.playingChord = chamber.TropicalChords(0)[0]
 		s.birdRunBars = 0
 		s.birdRestBars = 999999 // ZERO chorus in Level 8
 		s.nextBirdTick = 999999
-		s.nextGoatTick = 9 * 60
-		s.nextLanternTick = 12 * 60
-		s.nextSignTick = 12 * 60
-		s.nextRelicTick = 16 * 60
+		s.nextGoatTick = 10 * 60
+		s.nextLanternTick = 14 * 60
+		s.nextSignTick = 16 * 60
+		s.nextRelicTick = 22 * 60
 		s.nextRoostTick = 999999
-		s.nextOrbTick = 22 * 60
-		s.nextEncoreTick = 16 * 60
-		s.nextSkyTick = 8 * 60
+		s.nextOrbTick = 26 * 60
+		s.nextEncoreTick = 18 * 60
+		s.nextSkyTick = 12 * 60
+		s.nextStickerTick = 2 * 60
 	}
 	for i := 0; i < 3; i++ {
 		s.spawnMovementBar()
@@ -884,9 +1051,29 @@ func (s *level8State) currentMovement() chamber.MovementSpec {
 	return chamber.Movement(s.movement)
 }
 
+func (s *level8State) levelScrollSpeed() float64 {
+	if s != nil {
+		switch s.level {
+		case 8:
+			return 184
+		case 9:
+			return 194
+		}
+	}
+	return s.currentMovement().ScrollSpeed
+}
+
 func (s *level8State) currentChord() chamber.Chord {
 	if s.playingChord.Name != "" {
 		return s.playingChord
+	}
+	if s != nil {
+		switch s.level {
+		case 8:
+			return chamber.TropicalChords(0)[0]
+		case 9:
+			return chamber.SpaceRockChords(0)[0]
+		}
 	}
 	return s.currentMovement().Chords[0]
 }

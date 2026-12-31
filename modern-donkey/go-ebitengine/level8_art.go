@@ -456,6 +456,74 @@ func drawInstrumentMedallionEx(screen *ebiten.Image, face *text.GoTextFace, labe
 			fillEllipse(screen, fx, fy-2, 15, 5.5, color.RGBA{242, 226, 188, 255})
 			vector.StrokeLine(screen, fx-11, fy-15, fx-2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, vecAA())
 			vector.StrokeLine(screen, fx+11, fy-15, fx+2, fy-4, 2.0, color.RGBA{72, 46, 28, 255}, vecAA())
+		case chamber.InstIslandBass:
+			// Rounded warm acoustic island bass body + f-hole & teal neck
+			fillEllipse(screen, fx, fy+7, 13, 10, ic)
+			fillEllipse(screen, fx, fy-3, 9, 7.5, color.RGBA{56, 162, 148, 255})
+			drawFillCircleFast(screen, fx, fy+6, 4, color.RGBA{28, 34, 34, 255})
+			vector.StrokeLine(screen, fx, fy-10, fx, fy-21, 3.0, color.RGBA{64, 44, 26, 255}, vecAA())
+		case chamber.InstUkulele:
+			// Sunlit figure-8 nylon ukulele + sound hole & 3 diagonal strings
+			fillEllipse(screen, fx, fy+8, 10, 9, ic)
+			fillEllipse(screen, fx, fy-2, 7.5, 6.5, color.RGBA{242, 184, 96, 255})
+			drawFillCircleFast(screen, fx, fy+4, 3.2, color.RGBA{68, 38, 22, 255})
+			vector.StrokeLine(screen, fx, fy-8, fx, fy-20, 2.4, color.RGBA{86, 52, 26, 255}, vecAA())
+			vector.StrokeLine(screen, fx-2, fy-18, fx-2, fy+12, 0.9, color.RGBA{252, 242, 212, 220}, vecAA())
+			vector.StrokeLine(screen, fx+2, fy-18, fx+2, fy+12, 0.9, color.RGBA{252, 242, 212, 220}, vecAA())
+		case chamber.InstMarimba:
+			// 4 rosewood graduated marimba bars + crossed mallets
+			barColors := [4]color.RGBA{{148, 76, 42, 255}, {176, 98, 52, 255}, {204, 128, 66, 255}, {222, 152, 82, 255}}
+			for bi := 0; bi < 4; bi++ {
+				bx := fx - 15 + float32(bi)*8.5
+				bh := float32(28 - bi*4)
+				vector.DrawFilledRect(screen, bx, fy-bh/2+2, 6.5, bh, barColors[bi], false)
+			}
+			vector.StrokeLine(screen, fx-12, fy-16, fx+6, fy+8, 1.8, color.RGBA{62, 38, 22, 255}, vecAA())
+			drawFillCircleFast(screen, fx-12, fy-16, 3.4, color.RGBA{246, 228, 182, 255})
+		case chamber.InstSteelPan:
+			// Brushed silver-turquoise steel drum bowl with concentric tuned dimples
+			fillEllipse(screen, fx, fy+2, 17, 13, color.RGBA{56, 172, 186, 255})
+			fillEllipse(screen, fx, fy-1, 16, 11.5, color.RGBA{182, 232, 236, 255})
+			vector.StrokeCircle(screen, fx, fy, 11, 1.4, color.RGBA{46, 126, 138, 220}, vecAA())
+			for di := 0; di < 6; di++ {
+				ang := float64(di) * math.Pi / 3.0
+				drawFillCircleFast(screen, fx+float32(math.Cos(ang))*8.5, fy+float32(math.Sin(ang))*6.0, 2.4, color.RGBA{54, 142, 154, 210})
+			}
+			drawFillCircleFast(screen, fx, fy, 3.2, color.RGBA{246, 252, 252, 230})
+		case chamber.InstMoogBass:
+			// Analog Minimoog bass module: dark cabinet, glowing violet waveform & rotary knobs
+			vector.DrawFilledRect(screen, fx-16, fy-11, 32, 22, color.RGBA{36, 24, 52, 255}, false)
+			vector.StrokeRect(screen, fx-16, fy-11, 32, 22, 1.6, ic, false)
+			vector.StrokeLine(screen, fx-12, fy+2, fx-4, fy-6, 2.2, color.RGBA{218, 152, 255, 255}, vecAA())
+			vector.StrokeLine(screen, fx-4, fy-6, fx+4, fy+5, 2.2, color.RGBA{218, 152, 255, 255}, vecAA())
+			vector.StrokeLine(screen, fx+4, fy+5, fx+12, fy-4, 2.2, color.RGBA{218, 152, 255, 255}, vecAA())
+			drawFillCircleFast(screen, fx-9, fy+8, 2.5, color.RGBA{236, 198, 255, 255})
+			drawFillCircleFast(screen, fx, fy+8, 2.5, color.RGBA{236, 198, 255, 255})
+			drawFillCircleFast(screen, fx+9, fy+8, 2.5, color.RGBA{236, 198, 255, 255})
+		case chamber.InstSpacePad:
+			// Twin sweeping cosmic synth halo arcs + luminous core star
+			fillEllipse(screen, fx, fy, 18, 10, straightRGBA(64, 118, 212, 140))
+			vector.StrokeCircle(screen, fx, fy, 14, 2.0, color.RGBA{132, 196, 255, 240}, vecAA())
+			vector.StrokeCircle(screen, fx, fy, 8, 1.6, color.RGBA{212, 168, 255, 235}, vecAA())
+			drawFillCircleFast(screen, fx, fy, 4.0, color.RGBA{248, 250, 255, 255})
+		case chamber.InstMoogLead:
+			// Tilted analog pitch/mod keyboard + glowing magenta synth trace
+			vector.DrawFilledRect(screen, fx-17, fy-9, 34, 20, color.RGBA{46, 20, 42, 255}, false)
+			for ki := 0; ki < 5; ki++ {
+				vector.DrawFilledRect(screen, fx-14+float32(ki)*6, fy+1, 4.5, 9, color.RGBA{248, 238, 248, 255}, false)
+			}
+			vector.StrokeLine(screen, fx-13, fy-3, fx-6, fy-7, 2.2, color.RGBA{252, 132, 214, 255}, vecAA())
+			vector.StrokeLine(screen, fx-6, fy-7, fx+2, fy-2, 2.2, color.RGBA{252, 132, 214, 255}, vecAA())
+			vector.StrokeLine(screen, fx+2, fy-2, fx+12, fy-7, 2.2, color.RGBA{132, 242, 238, 255}, vecAA())
+		case chamber.InstCosmicArp:
+			// Ascending 4-step sequencer LED staircase in neon cyan
+			for si := 0; si < 4; si++ {
+				sx := fx - 14 + float32(si)*8
+				sy := fy + 8 - float32(si)*6
+				vector.DrawFilledRect(screen, sx, sy, 6, 6, color.RGBA{92, 232, 222, 255}, false)
+				drawFillCircleFast(screen, sx+3, sy+3, 2.0, color.RGBA{244, 255, 255, 230})
+			}
+			vector.StrokeLine(screen, fx-12, fy+14, fx+14, fy-12, 1.4, color.RGBA{234, 142, 218, 210}, vecAA())
 		}
 	}
 

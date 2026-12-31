@@ -154,6 +154,54 @@ func (s *level8State) applyLiveMix(ens *chamber.Ensemble) {
 	if ens == nil {
 		return
 	}
+	slots := s.levelSlots()
+	if s.level == 8 || s.level == 9 {
+		vols := [l8NumSlots]int32{96, 94, 106, 92}
+		if s.level == 9 {
+			vols = [l8NumSlots]int32{98, 92, 104, 88}
+		}
+		switch s.spotlight {
+		case l8SlotBass:
+			vols[l8SlotBass] = 122
+		case l8SlotCello:
+			vols[l8SlotCello] = 118
+		case l8SlotViolin:
+			vols[l8SlotViolin] = 122
+		case l8SlotPerc:
+			vols[l8SlotPerc] = 120
+		}
+		if s.flourishMode == l8BreakSoloCut || s.flourishMode == l8BreakDuoCut {
+			vols = [l8NumSlots]int32{42, 42, 42, 42}
+			vols[s.soloCutSlot] = 124
+			if s.flourishMode == l8BreakDuoCut {
+				vols[s.duoCutSlot] = 122
+			}
+		}
+		for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+			ens.SetVolume(slots[i].inst, vols[i])
+		}
+		if s.level == 9 {
+			choirV := int32(118)
+			if s.choirSurgeTicks > 0 {
+				choirV = 126
+			}
+			ens.SetVolume(chamber.InstChoir, choirV)
+			boost := 0.0
+			if s.modKind == l8ModFilterSweep && s.modTicks > 0 {
+				boost = 0.85
+			}
+			for _, id := range []chamber.InstrumentID{chamber.InstMoogBass, chamber.InstSpacePad, chamber.InstMoogLead, chamber.InstCosmicArp} {
+				ens.SetFilterBright(id, boost)
+			}
+			echoBoost := 0.0
+			if s.modKind == l8ModTapeDelay && s.modTicks > 0 {
+				echoBoost = 0.85
+			}
+			ens.SetEchoBoost(chamber.InstMoogLead, echoBoost)
+			ens.SetEchoBoost(chamber.InstCosmicArp, echoBoost)
+		}
+		return
+	}
 	if s.usesQueuedInstrumentation() {
 		// Level 10: play strictly the active movement's locked roster.
 		bassV, celloV, violaV, violinV, pizzV := int32(36), int32(36), int32(36), int32(36), int32(36)
@@ -394,6 +442,50 @@ func (s *level8State) pickChorusSprite(fid int) (sprite string, isObj bool) {
 }
 
 func (s *level8State) emitSoloVoiceBar(slot l8VoiceSlot, bx float64, chd chamber.Chord, mv, barInSec int, shift int32) {
+	if s.level == 8 {
+		switch slot {
+		case l8SlotBass:
+			s.addSongNoteEx(l8SlotBass, chamber.InstIslandBass, bx, pitchInRange(chd.Bass+shift, 31, 55), 48, 108, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstIslandBass, bx+l8BarPx*0.375, pitchInRange(chd.Bass+7+shift, 31, 55), 36, 98, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstIslandBass, bx+l8BarPx*0.75, pitchInRange(chd.Bass+12+shift, 31, 58), 40, 104, true, false, false)
+		case l8SlotCello:
+			for _, bt := range [3]float64{0.125, 0.5, 0.875} {
+				s.addSongNoteEx(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*bt, pitchInRange(chd.Tones[0]+shift, 55, 76), 28, 92, true, false, false)
+				s.addSongNote(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*bt+10, pitchInRange(chd.Tones[1]+shift, 58, 79), 26, 86)
+			}
+		case l8SlotPerc:
+			for i, bt := range [4]float64{0.0, 0.25, 0.5, 0.75} {
+				s.addSongNoteEx(l8SlotPerc, chamber.InstMarimba, bx+l8BarPx*bt, pitchInRange(chd.Tones[i%4]+shift, 55, 74), 26, 102, true, false, false)
+			}
+		default:
+			for _, st := range l8TropicalMelodies[barInSec%8] {
+				pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+				s.addSongNoteEx(l8SlotViolin, chamber.InstSteelPan, bx+l8BarPx*st.beat, pitchInRange(pc, 62, 81), st.durTicks+12, 104, true, false, false)
+			}
+		}
+		return
+	}
+	if s.level == 9 {
+		switch slot {
+		case l8SlotBass:
+			s.addSongNoteEx(l8SlotBass, chamber.InstMoogBass, bx, pitchInRange(chd.Bass+shift, 28, 52), 72, 108, true, false, false)
+			s.addSongNoteEx(l8SlotBass, chamber.InstMoogBass, bx+l8BarPx*0.5, pitchInRange(chd.Bass+12+shift, 31, 56), 66, 102, true, false, false)
+		case l8SlotCello:
+			s.addSongNoteEx(l8SlotCello, chamber.InstSpacePad, bx, pitchInRange(chd.Tones[0]+shift, 48, 67), 130, 88, true, false, false)
+			s.addSongNote(l8SlotCello, chamber.InstSpacePad, bx, pitchInRange(chd.Tones[2]+shift, 55, 74), 130, 82)
+		case l8SlotPerc:
+			for i, bt := range [6]float64{0.0, 0.166, 0.333, 0.5, 0.666, 0.833} {
+				pc := chd.Tones[i%len(chd.Tones)] + shift
+				s.addSongNoteEx(l8SlotPerc, chamber.InstCosmicArp, bx+l8BarPx*bt, pitchInRange(pc, 52, 76), 22, 92, true, false, false)
+			}
+		default:
+			for _, st := range l9SpaceRockMelodies[barInSec%8] {
+				pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+				s.addSongNoteEx(l8SlotViolin, chamber.InstMoogLead, bx+l8BarPx*st.beat, pitchInRange(pc, 60, 81), st.durTicks+14, 102, true, false, false)
+			}
+		}
+		return
+	}
 	switch slot {
 	case l8SlotBass:
 		if barInSec%2 == 1 {
@@ -440,6 +532,9 @@ func (s *level8State) emitSoloVoiceBar(slot l8VoiceSlot, bx float64, chd chamber
 
 func (s *level8State) spawnMeasureChorus(bx float64, chd chamber.Chord, mv, barInSec int, shift int32, style l8MeasureStyle) {
 	steps := measureMelodySteps(mv, barInSec, style)
+	if s.level == 9 && style == l8StyleNormal {
+		steps = l9SpaceRockMelodies[barInSec%8]
+	}
 	if len(steps) == 0 {
 		return
 	}
@@ -557,12 +652,114 @@ func (s *level8State) spawnSongbirdFlock() {
 	}
 }
 
+func (s *level8State) emitTropicalBar(bx float64, chd chamber.Chord, barIn16, barInSec int, shift int32, barStyle l8MeasureStyle) {
+	// Light sunlit calypso/bossa pocket with breathing room and 4-bar texture rotation.
+	barTex := (barIn16 / 4) % 4
+	bassRoot := pitchInRange(chd.Bass+shift, 31, 52)
+	s.addSongNoteEx(l8SlotBass, chamber.InstIslandBass, bx, bassRoot, 44, 96, true, false, false)
+	s.addSongNoteEx(l8SlotBass, chamber.InstIslandBass, bx+l8BarPx*0.375, pitchInRange(bassRoot+7, 31, 55), 34, 86, false, false, false)
+	if barIn16%2 == 1 {
+		s.addSongNote(l8SlotBass, chamber.InstIslandBass, bx+l8BarPx*0.75, pitchInRange(bassRoot+12, 31, 58), 32, 88)
+	}
+
+	// Airy offbeat Nylon Ukulele triad strums (sparse 2-beat feel, never frantic)
+	ukeBeats := [2]float64{0.25, 0.75}
+	for _, bt := range ukeBeats {
+		s.addSongNoteEx(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*bt, pitchInRange(chd.Tones[0]+shift, 55, 74), 30, 74, false, false, false)
+		s.addSongNote(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*bt+6, pitchInRange(chd.Tones[1]+shift, 58, 76), 28, 68)
+		if barTex >= 2 {
+			s.addSongNote(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*bt+12, pitchInRange(chd.Tones[2]+shift, 60, 79), 28, 66)
+		}
+	}
+
+	// Warm Rosewood Marimba woodblock-like counter-pulses
+	if barStyle == l8StyleSpiccato || barTex == 0 || barTex == 3 {
+		s.addSongNoteEx(l8SlotPerc, chamber.InstMarimba, bx+l8BarPx*0.125, pitchInRange(chd.Tones[1]+shift, 52, 70), 22, 78, true, false, false)
+		s.addSongNote(l8SlotPerc, chamber.InstMarimba, bx+l8BarPx*0.625, pitchInRange(chd.Tones[2]+shift, 55, 74), 22, 80)
+	} else {
+		s.addSongNoteEx(l8SlotPerc, chamber.InstMarimba, bx+l8BarPx*0.5, pitchInRange(chd.Tones[0]+shift, 52, 68), 26, 76, true, false, false)
+	}
+
+	// Singing Steel Pan lead melody (rests softly on texture 0 even bars so the island groove breathes!)
+	if barTex != 0 || barIn16%2 == 1 || s.spotlight == l8SlotViolin {
+		steps := l8TropicalMelodies[barInSec%8]
+		if barStyle != l8StyleNormal {
+			steps = measureMelodySteps(0, barInSec, barStyle)
+		}
+		for _, st := range steps {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			pm := pitchInRange(pc, 62, 81)
+			if st.octShift > 0 && pm+12 <= 84 {
+				pm += 12
+			}
+			s.addSongNoteEx(l8SlotViolin, chamber.InstSteelPan, bx+l8BarPx*st.beat, pm, st.durTicks+10, 96, true, false, false)
+		}
+	}
+
+	if s.modKind == l8ModLagoonDrift && s.modTicks > 0 {
+		s.addSongNoteEx(l8SlotPerc, chamber.InstSteelPan, bx+l8BarPx*0.25, pitchInRange(chd.Tones[2]+shift+12, 69, 84), 26, 70, true, false, false)
+		s.addSongNote(l8SlotCello, chamber.InstUkulele, bx+l8BarPx*0.5, pitchInRange(chd.Tones[3]+shift, 60, 79), 28, 66)
+		s.addSongNote(l8SlotPerc, chamber.InstSteelPan, bx+l8BarPx*0.875, pitchInRange(chd.Tones[1]+shift+12, 69, 84), 26, 68)
+	}
+}
+
+func (s *level8State) emitSpaceRockBar(bx float64, chd chamber.Chord, barIn16, barInSec int, shift int32, barStyle l8MeasureStyle) {
+	// Hypnotic E Dorian Moog space-rock groove with spacious pads & sustained Minimoog lead.
+	barTex := (barIn16 / 4) % 4
+	bassRoot := pitchInRange(chd.Bass+shift, 28, 48)
+	s.addSongNoteEx(l8SlotBass, chamber.InstMoogBass, bx, bassRoot, 68, 98, true, false, false)
+	s.addSongNote(l8SlotBass, chamber.InstMoogBass, bx+l8BarPx*0.5, pitchInRange(bassRoot+12, 31, 55), 58, 86)
+
+	// Lush full-bar Space Pad chord (warm 3-note analog bed)
+	octLift := int32(0)
+	if s.modKind == l8ModWarpOctave && s.modTicks > 0 {
+		octLift = 12
+	}
+	s.addSongNoteEx(l8SlotCello, chamber.InstSpacePad, bx, pitchInRange(chd.Tones[0]+shift+octLift, 45, 72), 128, 76, true, false, false)
+	s.addSongNote(l8SlotCello, chamber.InstSpacePad, bx, pitchInRange(chd.Tones[1]+shift+octLift, 48, 74), 128, 68)
+	s.addSongNote(l8SlotCello, chamber.InstSpacePad, bx, pitchInRange(chd.Tones[2]+shift+octLift, 52, 76), 128, 66)
+
+	// Restrained Berlin-school Cosmic Arp pulse (4 notes per bar, never crowded)
+	arpSteps := [4]float64{0.0, 0.25, 0.5, 0.75}
+	if barTex >= 2 || s.modKind == l8ModWarpOctave {
+		arpSteps = [4]float64{0.125, 0.375, 0.625, 0.875}
+	}
+	for i, bt := range arpSteps {
+		pc := chd.Tones[(i+barInSec)%len(chd.Tones)] + shift + octLift
+		s.addSongNoteEx(l8SlotPerc, chamber.InstCosmicArp, bx+l8BarPx*bt, pitchInRange(pc, 52, 81), 22, 72, i%2 == 0, false, false)
+	}
+
+	// Expressive sustained Moog Lead phrases (with built-in stereo tape echo)
+	if barTex != 0 || barIn16%2 == 1 || s.spotlight == l8SlotViolin {
+		steps := l9SpaceRockMelodies[barInSec%8]
+		if barStyle != l8StyleNormal {
+			steps = measureMelodySteps(1, barInSec, barStyle)
+		}
+		for _, st := range steps {
+			pc := chd.Tones[st.toneIdx%len(chd.Tones)] + shift
+			lm := pitchInRange(pc, 60, 81)
+			if st.octShift > 0 && lm+12 <= 84 {
+				lm += 12
+			}
+			s.addSongNoteEx(l8SlotViolin, chamber.InstMoogLead, bx+l8BarPx*st.beat, lm, st.durTicks+14, 92, true, false, false)
+		}
+	}
+}
+
 func (s *level8State) spawnMovementBar() {
 	mv := s.movement
 	barIn16 := s.barIndex % 16
 	phraseHalf := (s.barIndex / 8) % 2
 	barInSec := s.barIndex % 8
-	chd := chamber.MovementChords(mv, phraseHalf)[barInSec]
+	var chd chamber.Chord
+	switch s.level {
+	case 8:
+		chd = chamber.TropicalChords(phraseHalf)[barInSec]
+	case 9:
+		chd = chamber.SpaceRockChords(phraseHalf)[barInSec]
+	default:
+		chd = chamber.MovementChords(mv, phraseHalf)[barInSec]
+	}
 	barTex := l8EnsembleTexture((barIn16 / 4) % 4)
 	s.barIndex++
 	if s.movementBars < 99 {
@@ -606,6 +803,23 @@ func (s *level8State) spawnMovementBar() {
 	} else if barMode == l8BreakDuoCut {
 		s.emitSoloVoiceBar(barSolo, bx, chd, mv, barInSec, shift)
 		s.emitSoloVoiceBar(barDuo, bx, chd, mv, barInSec, shift)
+	} else if s.level == 8 {
+		s.emitTropicalBar(bx, chd, barIn16, barInSec, shift, barStyle)
+	} else if s.level == 9 {
+		s.emitSpaceRockBar(bx, chd, barIn16, barInSec, shift, barStyle)
+		// Spawn beat-locked Choir harmony birds ONLY in Level 9 (Cosmic Moog + Choir).
+		if s.birdRestBars > 0 {
+			s.birdRestBars--
+			if s.birdRestBars == 0 {
+				s.birdRunBars = 4
+			}
+		} else if s.birdRunBars > 0 {
+			s.spawnMeasureChorus(bx, chd, mv, barInSec, shift, barStyle)
+			s.birdRunBars--
+			if s.birdRunBars == 0 {
+				s.birdRestBars = 1
+			}
+		}
 	} else {
 		// Pure strings-only base ensemble (ZERO Choir, ZERO Piano, ZERO Harp, ZERO Timpani!).
 		bassVel := int32(92)
@@ -767,7 +981,7 @@ func (s *level8State) spawnMovementBar() {
 			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 55, 71), 26, 96)
 		}
 
-		// Spawn beat-locked Chorus harmony birds ONLY in Level 9 (Choral Heights).
+		// Spawn beat-locked Chorus harmony birds ONLY in Level 9 (handled above).
 		if s.hasChorus() {
 			if s.birdRestBars > 0 {
 				s.birdRestBars--

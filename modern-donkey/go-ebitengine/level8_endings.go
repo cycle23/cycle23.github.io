@@ -43,6 +43,67 @@ func (g *game) fireWinCodaChord(stage int) {
 	rose := color.RGBA{238, 186, 172, 255}
 	amber := color.RGBA{242, 186, 108, 255}
 
+	// Level 8 (Sunlit Tropical) & Level 9 (Cosmic Moog) finish with level-authentic cadences!
+	if s.level == 8 {
+		if stage == 1 {
+			emit(l8SlotBass, chamber.InstIslandBass, 36, 104, 62, false, true, 0)
+			emit(l8SlotCello, chamber.InstUkulele, 64, 92, 54, false, true, 16)
+			emit(l8SlotPerc, chamber.InstMarimba, 60, 94, 42, false, false, 0)
+			emit(l8SlotViolin, chamber.InstSteelPan, 72, 102, 66, false, true, 30)
+			s.setBanner("TROPICAL FINALE — SUNLIT CADENCE...")
+		} else if stage == 2 {
+			emit(l8SlotBass, chamber.InstIslandBass, 38, 106, 62, false, true, 12)
+			emit(l8SlotCello, chamber.InstUkulele, 66, 94, 54, false, true, 26)
+			emit(l8SlotPerc, chamber.InstMarimba, 62, 96, 42, false, false, 0)
+			emit(l8SlotViolin, chamber.InstSteelPan, 74, 104, 66, false, true, 40)
+		} else {
+			emit(l8SlotBass, chamber.InstIslandBass, 43, 112, 120, false, true, 24)
+			emit(l8SlotCello, chamber.InstUkulele, 67, 100, 110, false, true, 42)
+			emit(l8SlotPerc, chamber.InstMarimba, 71, 100, 86, false, false, 0)
+			emit(l8SlotViolin, chamber.InstSteelPan, 79, 110, 126, false, true, 56)
+			if missed {
+				s.setBanner("SONG CUT SHORT — MISSED FULL BONUS")
+				s.emitImpact(worldW/2, 280, "SONG CUT SHORT!", amber, ivory)
+				g.emitL8AudioEvents("l8_fail_trumpet_cadence")
+			} else {
+				s.setBanner("SUNLIT TROPICAL COMPLETE!")
+				s.emitImpact(worldW/2, 280, "ISLAND FINALE!", gold, ivory)
+				g.emitL8AudioEvents("one_up")
+			}
+		}
+		return
+	}
+	if s.level == 9 {
+		if stage == 1 {
+			emit(l8SlotBass, chamber.InstMoogBass, 36, 108, 70, false, true, 0)
+			emit(l8SlotCello, chamber.InstSpacePad, 55, 92, 90, true, true, 16)
+			emit(l8SlotPerc, chamber.InstCosmicArp, 64, 88, 36, false, false, 0)
+			emit(l8SlotViolin, chamber.InstMoogLead, 72, 102, 74, true, true, 30)
+			s.setBanner("COSMIC MOOG — WARP CADENCE...")
+		} else if stage == 2 {
+			emit(l8SlotBass, chamber.InstMoogBass, 35, 110, 70, false, true, 12)
+			emit(l8SlotCello, chamber.InstSpacePad, 59, 94, 90, true, true, 26)
+			emit(l8SlotPerc, chamber.InstCosmicArp, 66, 90, 36, false, false, 0)
+			emit(l8SlotViolin, chamber.InstMoogLead, 75, 104, 74, true, true, 40)
+		} else {
+			emit(l8SlotBass, chamber.InstMoogBass, 40, 114, 140, false, true, 24)
+			emit(l8SlotCello, chamber.InstSpacePad, 59, 98, 150, true, true, 42)
+			emit(l8SlotPerc, chamber.InstCosmicArp, 71, 96, 48, false, false, 0)
+			emit(l8SlotViolin, chamber.InstMoogLead, 76, 110, 146, true, true, 56)
+			if missed {
+				s.setBanner("SONG CUT SHORT — MISSED FULL BONUS")
+				s.emitImpact(worldW/2, 280, "SONG CUT SHORT!", amber, ivory)
+				g.emitL8AudioEvents("l8_fail_trumpet_cadence")
+			} else {
+				emit(l8SlotViolin, chamber.InstChoir, 76, 114, 140, true, true, 72)
+				s.setBanner("COSMIC MOOG COMPLETE!")
+				s.emitImpact(worldW/2, 280, "COSMIC FINALE!", gold, ivory)
+				g.emitL8AudioEvents("one_up")
+			}
+		}
+		return
+	}
+
 	emitG := func(withHarp bool) {
 		emit(l8SlotBass, chamber.InstContrabass, 43, 114, 72, false, true, 0)
 		emit(l8SlotCello, chamber.InstCello, 50, 110, 72, true, true, 14)

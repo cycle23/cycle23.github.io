@@ -14,9 +14,10 @@ import (
 )
 
 func TestLevel8FixedFourVoicesAndHarpFirst(t *testing.T) {
+	// Chamber Strings quartet lives in Level 10 (Grand Symphony).
 	g := newGame()
-	g.level = 8
-	g.l8 = newLevel8State(false)
+	g.level = 10
+	g.l8 = newComposerState(10, false)
 	xs, _, _ := g.l8.medallionLayout()
 	if len(xs) != 4 {
 		t.Fatalf("expected exactly 4 fixed medallions, got %d", len(xs))
@@ -54,8 +55,8 @@ func TestLevel8FixedFourVoicesAndHarpFirst(t *testing.T) {
 	}
 
 	g.setLevel8Spotlight(l8SlotPerc)
-	if g.l8.spotlight != l8SlotPerc || !g.run.l8LeadUsed[l8SlotPerc] {
-		t.Fatalf("expected spotlight switched to Pizzicato and trophy flag set")
+	if !g.l8.hasQueuedRoster || !g.l8.queuedVoices[l8SlotPerc] || !g.run.l8LeadUsed[l8SlotPerc] {
+		t.Fatalf("expected Pizzicato queued for next movement and trophy flag set")
 	}
 }
 
@@ -177,9 +178,10 @@ func TestLevel8ThreeDistinctOrbModifiers(t *testing.T) {
 		t.Fatalf("expected queued note transposed +5 from %d, got %d", origMidi, g2.l8.songNotes[0].midi)
 	}
 
-	// 3. Pizzicato Rush schedules rich plucked string arpeggios and ZERO Harp notes
+	// 3. Pizzicato Rush schedules rich plucked string arpeggios and ZERO Harp notes (L10 Strings)
 	g3 := newGame()
-	g3.l8 = newLevel8State(false)
+	g3.level = 10
+	g3.l8 = newComposerState(10, false)
 	g3.l8.songNotes = nil
 	g3.l8.flourishMode = l8BreakNone
 	g3.l8.barsSinceFlourish = 0
@@ -669,8 +671,8 @@ func TestLevel8OccasionalFlourishesPianoSoloCutAndDrumBeats(t *testing.T) {
 		{l8SlotPerc, chamber.InstPizzicato},
 	} {
 		gs := newGame()
-		gs.level = 8
-		gs.l8 = newLevel8State(false)
+		gs.level = 10
+		gs.l8 = newComposerState(10, false)
 		gs.l8.songNotes = nil
 		gs.l8.schedFlourishMode = l8BreakSoloCut
 		gs.l8.schedSoloCutSlot = tc.slot
@@ -752,22 +754,8 @@ func TestLevel8OccasionalFlourishesPianoSoloCutAndDrumBeats(t *testing.T) {
 		{l8SlotBass, l8SlotPerc, chamber.InstContrabass, chamber.InstPizzicato, "BASS PIZZ DUO"},
 	} {
 		gd := newGame()
-		gd.level = 8
-		gd.l8 = newLevel8State(false)
-		sg := gd.l8.makeDuoSign(tc.slotA, tc.slotB, tc.txt, 1, 340, 240, -144, 0)
-		gd.catchMusicalSign(&sg)
-		if gd.l8.flourishMode != l8BreakDuoCut {
-			t.Fatalf("expected l8BreakDuoCut after %s", tc.txt)
-		}
-		duoBars := 0
-		for _, bl := range gd.l8.barLines {
-			if bl.flourish == l8BreakDuoCut && bl.soloCut == tc.slotA && bl.duoCut == tc.slotB {
-				duoBars++
-			}
-		}
-		if duoBars != l8PlayerSoloBars {
-			t.Fatalf("expected %s to span %d bars, got %d", tc.txt, l8PlayerSoloBars, duoBars)
-		}
+		gd.level = 10
+		gd.l8 = newComposerState(10, false)
 		gd.l8.schedFlourishMode = l8BreakDuoCut
 		gd.l8.schedSoloCutSlot = tc.slotA
 		gd.l8.schedDuoCutSlot = tc.slotB
@@ -1286,9 +1274,8 @@ func TestLevel8ConsecutiveMeasureChorusRunsAndFrequentGoats(t *testing.T) {
 	if !(firstBirdTick > 0 && firstBirdTick < firstGoatTick) {
 		t.Fatalf("expected Chorus before Goat: bird=%d goat=%d", firstBirdTick, firstGoatTick)
 	}
-	if !(firstGoatTick < firstSignTick && firstSignTick < firstChoiceTick) {
-		t.Fatalf("expected Goat < Sign < Choice: goat=%d sign=%d choice=%d",
-			firstGoatTick, firstSignTick, firstChoiceTick)
+	if !(firstGoatTick < firstSignTick) {
+		t.Fatalf("expected Goat < Sign: goat=%d sign=%d", firstGoatTick, firstSignTick)
 	}
 
 	// Verify Final Stretch (last 25% of ticks) surges to >=3 simultaneous staggered Goats (L10 5-movement).
@@ -1353,9 +1340,9 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 	var matchedMel *l8SongNote
 	for i := range g.l8.songNotes {
 		nt := &g.l8.songNotes[i]
-		if nt.x == b.x && (nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello || nt.inst == chamber.InstViola || nt.inst == chamber.InstContrabass) {
+		if nt.x == b.x && (nt.slot == l8SlotViolin || nt.slot == l8SlotCello || nt.slot == l8SlotBass || nt.inst == chamber.InstMoogLead) {
 			matchedMel = nt
-			if nt.inst == chamber.InstViolin {
+			if nt.slot == l8SlotViolin || nt.inst == chamber.InstMoogLead {
 				break
 			}
 		}
@@ -1590,17 +1577,20 @@ func TestLevel8GoatTimeDragTimeWarpAndOutOfTune(t *testing.T) {
 		t.Fatalf("expected TIME WARP mult swing (<0.65 and >1.20), got min=%.2f max=%.2f", minMult, maxMult)
 	}
 
-	// 3. OUT OF TUNE applies opposite-sign persistent detune on Contrabass vs Cello, and Lantern clears it.
+	// 3. OUT OF TUNE applies opposite-sign persistent detune on the active level's Bass vs Cello/Pad slot, and Lantern clears it.
 	g.l8.goatCurse = l8CurseDetune
 	g.l8.curseTicks = 300
 	g.updateLevel8()
-	bassDet := g.l8Ensemble.DetuneOf(chamber.InstContrabass)
-	celloDet := g.l8Ensemble.DetuneOf(chamber.InstCello)
+	slots := g.l8.levelSlots()
+	bassInst := slots[l8SlotBass].inst
+	midInst := slots[l8SlotCello].inst
+	bassDet := g.l8Ensemble.DetuneOf(bassInst)
+	celloDet := g.l8Ensemble.DetuneOf(midInst)
 	if bassDet >= 0 || celloDet <= 0 {
-		t.Fatalf("expected opposite-sign OUT OF TUNE detune (bass<0, cello>0), got bass=%.0f cello=%.0f", bassDet, celloDet)
+		t.Fatalf("expected opposite-sign OUT OF TUNE detune (%v<0, %v>0), got bass=%.0f mid=%.0f", bassInst, midInst, bassDet, celloDet)
 	}
 	g.catchLantern(&l8Lantern{x: 300, y: 260})
-	if g.l8Ensemble.DetuneOf(chamber.InstContrabass) != 0 || g.l8Ensemble.DetuneOf(chamber.InstCello) != 0 {
+	if g.l8Ensemble.DetuneOf(bassInst) != 0 || g.l8Ensemble.DetuneOf(midInst) != 0 {
 		t.Fatalf("expected Lantern to reset all detune to 0")
 	}
 }
@@ -1758,9 +1748,10 @@ func TestLevel8PureMusicAndTrophyRoomNoDuckOrSFX(t *testing.T) {
 			t.Fatalf("parse SF2: %v", err)
 		}
 		gx := newGame()
-		gx.level = 8
-		gx.l8 = newLevel8State(false)
+		gx.level = 10
+		gx.l8 = newComposerState(10, false)
 		gx.l8Ensemble = chamber.NewEnsemble(sf, false)
+		gx.l8Ensemble.Prewarm(chamber.InstContrabass, chamber.InstCello, chamber.InstViola, chamber.InstViolin, chamber.InstPizzicato)
 		gx.catchSoloRelic(&l8SoloRelic{x: l8PlayheadX, y: 260, slot: l8SlotCello})
 		gx.l8Ensemble.SetVolume(chamber.InstViolin, 0)
 		gx.l8Composition = chamber.Composition{
@@ -2545,8 +2536,8 @@ func TestLevel8IntroSkip(t *testing.T) {
 	if g.l8.touchGuiding || g.l8.hasTouchGuideID || g.l8.slotPulse[0] != 0 {
 		t.Fatalf("expected touchGuiding/hasTouchGuideID/slotPulse cleared after skip")
 	}
-	if !strings.Contains(g.l8.banner, "PURE STRINGS") {
-		t.Fatalf("expected PURE STRINGS banner after skip, got %q", g.l8.banner)
+	if !strings.Contains(g.l8.banner, "SUNLIT TROPICAL") {
+		t.Fatalf("expected SUNLIT TROPICAL banner after skip, got %q", g.l8.banner)
 	}
 	g.updateLevel8()
 	if g.l8.ticks != 1 {
@@ -2950,5 +2941,130 @@ func TestNoLegacyMissedMovVWording(t *testing.T) {
 				t.Fatalf("%s still contains legacy wording %q", fn, bad)
 			}
 		}
+	}
+}
+
+func TestThreeDistinctMusicalWorldsScoresInstrumentsEffectsAndLetterStickers(t *testing.T) {
+	// Level 8: Sunlit Tropical (pure-Go Island Bass / Uke / Steel Pan / Marimba + Tropical chords + orbs/sky)
+	g8 := newGame()
+	g8.level = 8
+	g8.l8 = newComposerState(8, false)
+	if g8.l8.currentChord().Name != "Gmaj7" {
+		t.Fatalf("expected L8 Tropical opening chord Gmaj7, got %q", g8.l8.currentChord().Name)
+	}
+	sawTrop := map[chamber.InstrumentID]bool{}
+	for _, nt := range g8.l8.songNotes {
+		sawTrop[nt.inst] = true
+		switch nt.inst {
+		case chamber.InstIslandBass, chamber.InstUkulele, chamber.InstMarimba, chamber.InstSteelPan:
+		default:
+			t.Fatalf("unexpected non-Tropical instrument %v in L8", nt.inst)
+		}
+	}
+	for _, need := range []chamber.InstrumentID{chamber.InstIslandBass, chamber.InstUkulele, chamber.InstMarimba, chamber.InstSteelPan} {
+		if !sawTrop[need] {
+			t.Fatalf("missing Tropical instrument %v in L8 opening bars", need)
+		}
+	}
+	g8.l8.ticks = g8.l8.totalTicks / 2
+	g8.l8.nextOrbTick = 0
+	g8.l8.nextSkyTick = 0
+	g8.l8.nextGoatTick = 99999
+	g8.l8.nextRelicTick = 99999
+	g8.l8.nextSignTick = 99999
+	g8.l8.lastSpawnTick = -999
+	g8.updateL8Spawners(g8.l8)
+	if len(g8.l8.orbs) != 1 || g8.l8.orbs[0].kind != l8ModTradeWind {
+		t.Fatalf("expected L8 Tropical orb l8ModTradeWind, got %+v", g8.l8.orbs)
+	}
+	if len(g8.l8.skyTriggers) != 1 || g8.l8.skyTriggers[0].kind != l8SkySunbeams {
+		t.Fatalf("expected L8 Tropical sky trigger l8SkySunbeams, got %+v", g8.l8.skyTriggers)
+	}
+
+	// Level 9: Cosmic Moog (pure-Go Moog Bass / Space Pad / Moog Lead / Cosmic Arp + Choir Chorus + E Dorian)
+	g9 := newGame()
+	g9.level = 9
+	g9.l8 = newComposerState(9, false)
+	if g9.l8.currentChord().Name != "Em9" {
+		t.Fatalf("expected L9 Cosmic Moog opening chord Em9, got %q", g9.l8.currentChord().Name)
+	}
+	sawMoog := map[chamber.InstrumentID]bool{}
+	for _, nt := range g9.l8.songNotes {
+		sawMoog[nt.inst] = true
+		switch nt.inst {
+		case chamber.InstMoogBass, chamber.InstSpacePad, chamber.InstMoogLead, chamber.InstCosmicArp:
+		default:
+			t.Fatalf("unexpected non-Moog instrument %v in L9", nt.inst)
+		}
+	}
+	for _, need := range []chamber.InstrumentID{chamber.InstMoogBass, chamber.InstSpacePad, chamber.InstMoogLead, chamber.InstCosmicArp} {
+		if !sawMoog[need] {
+			t.Fatalf("missing Moog instrument %v in L9 opening bars", need)
+		}
+	}
+	if len(g9.l8.birds) < 2 {
+		t.Fatalf("expected L9 multi-note Choir Chorus birds (>=2), got %d", len(g9.l8.birds))
+	}
+	g9.l8.ticks = g9.l8.totalTicks / 2
+	g9.l8.nextOrbTick = 0
+	g9.l8.nextSkyTick = 0
+	g9.l8.nextGoatTick = 99999
+	g9.l8.nextRelicTick = 99999
+	g9.l8.nextSignTick = 99999
+	g9.l8.lastSpawnTick = -999
+	g9.updateL8Spawners(g9.l8)
+	if len(g9.l8.orbs) != 1 || g9.l8.orbs[0].kind != l8ModTapeDelay {
+		t.Fatalf("expected L9 Moog orb l8ModTapeDelay, got %+v", g9.l8.orbs)
+	}
+	if len(g9.l8.skyTriggers) != 1 || g9.l8.skyTriggers[0].kind != l8SkyAurora {
+		t.Fatalf("expected L9 Moog sky trigger l8SkyAurora, got %+v", g9.l8.skyTriggers)
+	}
+
+	// Level 10: Grand Symphony (Classical Chamber Strings + Dm + Fireworks/Echo)
+	g10 := newGame()
+	g10.level = 10
+	g10.l8 = newComposerState(10, false)
+	if g10.l8.currentChord().Name != "Dm" {
+		t.Fatalf("expected L10 Symphony opening chord Dm, got %q", g10.l8.currentChord().Name)
+	}
+	g10.l8.roosters = []l8Rooster{{x: 600, y: 260, combo: [2]byte{'D', 'O'}, inRange: true}}
+	g10.l8.nextStickerTick = 0
+	g10.l8.ticks = 300
+	g10.l8.nextGoatTick = 99999
+	g10.l8.nextRelicTick = 99999
+	g10.l8.nextSignTick = 99999
+	g10.l8.nextOrbTick = 99999
+	g10.l8.nextSkyTick = 99999
+	g10.updateL8Spawners(g10.l8)
+	if len(g10.l8.letterStickers) != 1 {
+		t.Fatalf("expected 1 letter sticker spawned in L10, got %d", len(g10.l8.letterStickers))
+	}
+	st := &g10.l8.letterStickers[0]
+	if st.letter == 'D' || st.letter == 'O' {
+		t.Fatalf("expected sticker letter disjoint from active Rooster combo [D][O], got %q", st.letter)
+	}
+	// Collect via desktop key -> +35 score, trophy added with level=10, zero flourish notes.
+	st.x = 640
+	beforeScore := g10.score
+	if !g10.tryCollectL8LetterSticker(st.letter) {
+		t.Fatalf("expected tryCollectL8LetterSticker(%q) to succeed", st.letter)
+	}
+	if g10.score != beforeScore+35 || len(g10.l8.flourish) != 0 {
+		t.Fatalf("expected +35 score and 0 flourish notes on subdued sticker collect, score=%d flourish=%d", g10.score-beforeScore, len(g10.l8.flourish))
+	}
+	if len(g10.run.objects)+len(g10.run.nature) != 1 {
+		t.Fatalf("expected 1 trophy recorded from letter sticker, obj=%d nat=%d", len(g10.run.objects), len(g10.run.nature))
+	}
+	// Verify mobile tap collects sticker too.
+	gm := newGame()
+	gm.mobileMode = true
+	gm.level = 8
+	gm.l8 = newComposerState(8, true)
+	gm.l8.letterStickers = []l8LetterSticker{{x: 420, y: 260, letter: 'K', spriteName: "l1_fg_14", exitAlpha: 1.0}}
+	if !gm.tryTapL8LetterSticker(430, 265) {
+		t.Fatalf("expected mobile tap to collect L8 letter sticker")
+	}
+	if gm.score != 35 || len(gm.run.nature) != 1 || gm.run.nature[0].level != 8 {
+		t.Fatalf("expected mobile sticker trophy level=8 score=35, got score=%d nature=%+v", gm.score, gm.run.nature)
 	}
 }

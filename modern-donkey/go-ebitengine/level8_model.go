@@ -394,8 +394,84 @@ func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) 
 	s.setBanner("NEXT MOVEMENT QUEUED: " + lbl + "!")
 	s.emitImpact(ix, iy, "QUEUED NEXT: "+lbl, cyan, cyan)
 	if g.sound != nil {
-		g.sound.playEvents([]string{"ping"}, 8)
+		g.sound.playEvents([]string{"l8_soft_ping"}, 8)
 	}
+}
+
+func (g *game) collectL8LetterSticker(st *l8LetterSticker) {
+	s := g.l8
+	if s == nil || st == nil || st.collected {
+		return
+	}
+	st.collected = true
+	st.exitVY = -240
+	st.exitAlpha = 1.0
+	lv := s.level
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
+	if st.spriteName != "" {
+		if st.isObject {
+			g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: st.spriteName, level: lv, fromL8: true})
+		} else {
+			g.run.nature = append(g.run.nature, sceneProp{kind: propPerson, spriteName: st.spriteName, level: lv, fromL8: true})
+		}
+	}
+	g.score += 35
+	sy := st.y + math.Sin(st.phase)*10
+	softGold := color.RGBA{242, 224, 174, 255}
+	s.emitSparkles(st.x, sy, 6, softGold)
+	deg := string(byte('0' + letterScaleDegree(st.letter)))
+	if g.sound != nil {
+		g.sound.playEvents([]string{"l8_sticker_soft_" + deg}, s.level)
+	}
+}
+
+func (g *game) tryCollectL8LetterSticker(ch byte) bool {
+	s := g.l8
+	if s == nil || s.ending != l8EndNone {
+		return false
+	}
+	bestIdx := -1
+	bestX := math.MaxFloat64
+	for i := range s.letterStickers {
+		st := &s.letterStickers[i]
+		if st.collected || st.x < 18 || st.x > worldW-18 {
+			continue
+		}
+		if st.letter == ch && st.x < bestX {
+			bestX = st.x
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		return false
+	}
+	g.collectL8LetterSticker(&s.letterStickers[bestIdx])
+	return true
+}
+
+func (g *game) tryTapL8LetterSticker(fx, fy float64) bool {
+	s := g.l8
+	if s == nil || s.ending != l8EndNone {
+		return false
+	}
+	pad := 58.0
+	if g.controls().isMobile() {
+		pad = 76.0
+	}
+	for i := range s.letterStickers {
+		st := &s.letterStickers[i]
+		if st.collected || st.x < 18 || st.x > worldW-18 {
+			continue
+		}
+		sy := st.y + math.Sin(st.phase)*10
+		if math.Hypot(fx-st.x, fy-sy) <= pad {
+			g.collectL8LetterSticker(st)
+			return true
+		}
+	}
+	return false
 }
 
 func (g *game) tryTriggerL10RoosterKey(ch byte) bool {
@@ -488,25 +564,27 @@ func (g *game) triggerDuoFlourish(slotA, slotB l8VoiceSlot, bars int, ix, iy flo
 	s.rearrangeFromNextMeasure(false, "")
 
 	if g.sound != nil {
-		g.sound.playEvents([]string{"ping"}, 7)
+		g.sound.playEvents([]string{"l8_soft_ping"}, 7)
 	}
 	pearl := color.RGBA{242, 232, 206, 255}
-	lbl := "DUO: " + strings.ToUpper(l8Slots[slotA].name) + " + " + strings.ToUpper(l8Slots[slotB].name)
+	slots := s.levelSlots()
+	lbl := "DUO: " + strings.ToUpper(slots[slotA].name) + " + " + strings.ToUpper(slots[slotB].name)
 	s.setBanner(fmt.Sprintf("%s (%d BARS)!", lbl, bars))
 	s.emitImpact(ix, iy, lbl, pearl, pearl)
 
 	chd := s.currentChord()
 	shift := s.keyShift
 	queueSlotCue := func(delay int, slot l8VoiceSlot) {
+		inst := slots[slot].inst
 		switch slot {
 		case l8SlotBass:
-			s.queueFlourish(delay, chamber.InstContrabass, chd.Bass+shift, 112, 48, false, l8SlotBass)
+			s.queueFlourish(delay, inst, pitchInRange(chd.Bass+shift, 31, 55), 82, 40, false, l8SlotBass)
 		case l8SlotCello:
-			s.queueFlourish(delay, chamber.InstCello, chd.Cello+shift, 110, 52, true, l8SlotCello)
+			s.queueFlourish(delay, inst, pitchInRange(chd.Cello+shift, 45, 66), 80, 44, true, l8SlotCello)
 		case l8SlotPerc:
-			s.queueFlourish(delay, chamber.InstPizzicato, pitchInRange(chd.Tones[1]+shift, 58, 74), 112, 26, false, l8SlotPerc)
+			s.queueFlourish(delay, inst, pitchInRange(chd.Tones[1]+shift, 55, 74), 82, 24, false, l8SlotPerc)
 		default:
-			s.queueFlourish(delay, chamber.InstViolin, pitchInRange(chd.Tones[2]+shift, 67, 79), 112, 52, true, l8SlotViolin)
+			s.queueFlourish(delay, inst, pitchInRange(chd.Tones[2]+shift, 64, 79), 84, 44, true, l8SlotViolin)
 		}
 	}
 	queueSlotCue(0, slotA)
@@ -590,12 +668,13 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 		return
 	}
 	if g.sound != nil {
-		g.sound.playEvents([]string{"ping"}, 7)
+		g.sound.playEvents([]string{"l8_soft_ping"}, 7)
 	}
 	chd := s.currentChord()
 	shift := s.keyShift
+	slots := s.levelSlots()
 	pearl := color.RGBA{242, 232, 206, 255}
-	lbl := "SOLO CUT: " + strings.ToUpper(l8Slots[soloSlot].name)
+	lbl := "SOLO CUT: " + strings.ToUpper(slots[soloSlot].name)
 	if bars > 1 {
 		s.setBanner(fmt.Sprintf("%s (%d BARS)!", lbl, bars))
 	} else {
@@ -604,19 +683,13 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 	s.emitImpact(ix, iy, lbl, pearl, pearl)
 	switch soloSlot {
 	case l8SlotBass:
-		s.queueFlourish(0, chamber.InstContrabass, chd.Bass+shift, 114, 48, false, l8SlotBass)
-		s.queueFlourish(6, chamber.InstContrabass, chd.Bass+12+shift, 104, 42, false, l8SlotBass)
+		s.queueFlourish(0, slots[l8SlotBass].inst, pitchInRange(chd.Bass+shift, 31, 55), 84, 42, false, l8SlotBass)
 	case l8SlotCello:
-		s.queueFlourish(0, chamber.InstCello, chd.Cello+shift, 112, 52, true, l8SlotCello)
-		s.queueFlourish(6, chamber.InstCello, pitchInRange(chd.Tones[2]+shift, 45, 62), 106, 48, true, l8SlotCello)
+		s.queueFlourish(0, slots[l8SlotCello].inst, pitchInRange(chd.Cello+shift, 45, 66), 82, 46, true, l8SlotCello)
 	case l8SlotPerc:
-		s.queueFlourish(0, chamber.InstPizzicato, pitchInRange(chd.Tones[0]+shift, 55, 70), 112, 26, false, l8SlotPerc)
-		s.queueFlourish(4, chamber.InstPizzicato, pitchInRange(chd.Tones[1]+shift, 58, 72), 112, 26, false, l8SlotPerc)
-		s.queueFlourish(8, chamber.InstPizzicato, pitchInRange(chd.Tones[2]+shift, 60, 76), 116, 28, false, l8SlotPerc)
+		s.queueFlourish(0, slots[l8SlotPerc].inst, pitchInRange(chd.Tones[1]+shift, 55, 74), 84, 24, false, l8SlotPerc)
 	default:
-		hi := pitchInRange(chd.Tones[2]+shift, 67, 79)
-		s.queueFlourish(0, chamber.InstViolin, hi-2, 104, 24, true, l8SlotViolin)
-		s.queueFlourish(5, chamber.InstViolin, hi, 114, 58, true, l8SlotViolin)
+		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2]+shift, 64, 79), 86, 48, true, l8SlotViolin)
 	}
 }
 
@@ -962,44 +1035,89 @@ func (g *game) activateMod(kind l8ModKind, x, y float64, fromOrb bool) {
 	}
 	g.score += 50
 	if g.sound != nil {
-		g.sound.playEvents([]string{"power_up"}, 7)
+		g.sound.playEvents([]string{"l8_soft_ping"}, 7)
 	}
 	chd := s.currentChord()
+	slots := s.levelSlots()
 	switch kind {
+	case l8ModTradeWind:
+		clr := color.RGBA{116, 224, 212, 255}
+		s.setBanner("TRADE WIND! Warm sunlit island sustain!")
+		s.emitImpact(x, y, "TRADE WIND!", clr, clr)
+		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2], 64, 79), 82, 54, false, l8SlotViolin)
+		if s.sunbeamTicks < 6*60 {
+			s.sunbeamTicks = 6 * 60
+		}
+	case l8ModCalypsoLift:
+		s.keyShift = 2
+		s.transposeQueuedNotes(2)
+		clr := color.RGBA{252, 206, 108, 255}
+		s.setBanner("CALYPSO LIFT +2! Bright island modulation!")
+		s.emitImpact(x, y, "CALYPSO LIFT +2!", clr, clr)
+		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2]+2, 64, 81), 84, 42, false, l8SlotViolin)
+	case l8ModLagoonDrift:
+		clr := color.RGBA{96, 228, 224, 255}
+		s.setBanner("LAGOON DRIFT! Shimmering steel-pan sparkles!")
+		s.emitImpact(x, y, "LAGOON DRIFT!", clr, clr)
+		s.queueFlourish(0, slots[l8SlotPerc].inst, pitchInRange(chd.Tones[1], 58, 76), 80, 32, false, l8SlotPerc)
+		if s.lagoonTicks < 6*60 {
+			s.lagoonTicks = 6 * 60
+		}
+	case l8ModTapeDelay:
+		clr := color.RGBA{164, 198, 248, 255}
+		s.setBanner("TAPE DELAY! Spacious analog echoes!")
+		s.emitImpact(x, y, "TAPE DELAY!", clr, clr)
+		s.applyLiveMix(g.l8Ensemble)
+		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2], 64, 79), 82, 56, true, l8SlotViolin)
+		if s.auroraTicks < 6*60 {
+			s.auroraTicks = 6 * 60
+		}
+	case l8ModFilterSweep:
+		clr := color.RGBA{234, 118, 208, 255}
+		s.setBanner("FILTER SWEEP! Resonant Moog ladder open!")
+		s.emitImpact(x, y, "FILTER SWEEP!", clr, clr)
+		s.applyLiveMix(g.l8Ensemble)
+		s.queueFlourish(0, slots[l8SlotPerc].inst, pitchInRange(chd.Tones[2], 58, 79), 82, 30, false, l8SlotPerc)
+		if s.pulsarTicks < 6*60 {
+			s.pulsarTicks = 6 * 60
+		}
+	case l8ModWarpOctave:
+		clr := color.RGBA{112, 236, 232, 255}
+		s.setBanner("WARP OCTAVE! Soaring cosmic synth lift!")
+		s.emitImpact(x, y, "WARP OCTAVE!", clr, clr)
+		s.queueFlourish(0, slots[l8SlotCello].inst, pitchInRange(chd.Tones[0]+12, 55, 74), 78, 60, true, l8SlotCello)
+		if s.meteorTicks < 5*60 {
+			s.meteorTicks = 5 * 60
+		}
 	case l8ModEcho:
 		clr := color.RGBA{164, 194, 242, 255}
 		s.setBanner("VELVET ECHO! Lush string echoes & silky sustain!")
 		s.emitImpact(x, y, "VELVET ECHO!", clr, clr)
-		s.queueFlourish(0, chamber.InstCello, chd.Cello, 104, 78, true, l8SlotCello)
-		s.queueFlourish(3, chamber.InstViola, chd.Viola, 96, 76, true, l8SlotCello)
 		vTop := pitchInRange(chd.Tones[2], 67, 79)
-		s.queueFlourish(6, chamber.InstViolin, vTop, 110, 68, true, l8SlotViolin)
-		s.queueEchoPair(chamber.InstViolin, vTop, 104, 58, true, l8SlotViolin, false)
+		s.queueFlourish(0, chamber.InstViolin, vTop, 84, 58, true, l8SlotViolin)
+		s.queueEchoPair(chamber.InstViolin, vTop, 74, 48, true, l8SlotViolin, false)
 	case l8ModKeyShift:
 		s.keyShift = 5
 		s.transposeQueuedNotes(5)
 		clr := color.RGBA{226, 152, 186, 255}
 		s.setBanner("KEY SHIFT +5! Bold modulation upward!")
 		s.emitImpact(x, y, "KEY SHIFT +5!", clr, clr)
-		s.queueFlourish(0, chamber.InstCello, pitchInRange(chd.Tones[0]+5, 45, 62), 108, 48, true, l8SlotCello)
-		s.queueFlourish(4, chamber.InstViola, pitchInRange(chd.Tones[1]+5, 55, 69), 104, 48, true, l8SlotCello)
-		s.queueFlourish(8, chamber.InstViolin, pitchInRange(chd.Tones[2]+5, 67, 81), 112, 54, true, l8SlotViolin)
-		s.queueFlourish(12, chamber.InstPizzicato, pitchInRange(chd.Tones[0]+5, 62, 76), 102, 26, false, l8SlotViolin)
+		s.queueFlourish(0, slots[l8SlotViolin].inst, pitchInRange(chd.Tones[2]+5, 67, 81), 84, 46, true, l8SlotViolin)
 	case l8ModHarpRiver:
 		clr := color.RGBA{112, 218, 196, 255}
 		s.setBanner("PIZZICATO RUSH! Plucked string arpeggios!")
 		s.emitImpact(x, y, "PIZZICATO RUSH!", clr, clr)
 		s.slotPulse[l8SlotViolin] = 1.0
 		s.rearrangeFromNextMeasure(false, "")
-		for i := 0; i < 4; i++ {
+		for i := 0; i < 3; i++ {
 			pc := chd.Tones[i%len(chd.Tones)]
-			s.queueFlourish(i*4, chamber.InstPizzicato, pitchInRange(pc, 58+int32(i*3), 78), 108, 28, false, l8SlotViolin)
+			s.queueFlourish(i*4, slots[l8SlotPerc].inst, pitchInRange(pc, 58+int32(i*3), 78), 80, 24, false, l8SlotPerc)
 		}
 	case l8ModShimmer:
 		clr := color.RGBA{184, 236, 248, 255}
 		s.setBanner("STARLIGHT SHIMMER! Celestial octave harmonics!")
 		s.emitImpact(x, y, "STARLIGHT SHIMMER!", clr, clr)
-		s.queueShimmerCascade(pitchInRange(chd.Tones[2]+s.keyShift, 64, 76), 102, l8SlotViolin, false)
+		s.queueShimmerCascade(pitchInRange(chd.Tones[2]+s.keyShift, 64, 76), 78, l8SlotViolin, false)
 		if s.meteorTicks < 5*60 {
 			s.meteorTicks = 5 * 60
 		}
@@ -1007,7 +1125,7 @@ func (g *game) activateMod(kind l8ModKind, x, y float64, fromOrb bool) {
 		clr := color.RGBA{204, 184, 248, 255}
 		s.setBanner("SKY TREMOLO! Soaring post-rock string waves!")
 		s.emitImpact(x, y, "SKY TREMOLO!", clr, clr)
-		s.queueTremoloWave(pitchInRange(chd.Tones[2]+s.keyShift, 64, 76), 104, chd, s.keyShift, l8SlotViolin, false)
+		s.queueTremoloWave(pitchInRange(chd.Tones[2]+s.keyShift, 64, 76), 80, chd, s.keyShift, l8SlotViolin, false)
 		if s.auroraTicks < 6*60 {
 			s.auroraTicks = 6 * 60
 		}
@@ -1016,8 +1134,8 @@ func (g *game) activateMod(kind l8ModKind, x, y float64, fromOrb bool) {
 		s.setBanner("HORIZON BLOOM! Vast cathedral string drone!")
 		s.emitImpact(x, y, "HORIZON BLOOM!", clr, clr)
 		s.queueHorizonBed(chd, s.keyShift, false)
-		s.spawnSkyLanterns(6)
-		s.spawnMidPlants(4)
+		s.spawnSkyLanterns(5)
+		s.spawnMidPlants(3)
 	}
 }
 
@@ -1086,6 +1204,8 @@ func (g *game) enterComposerLevel(lv int) {
 			chamber.InstContrabass, chamber.InstCello, chamber.InstViola,
 			chamber.InstViolin, chamber.InstPizzicato, chamber.InstChoir,
 			chamber.InstHarp, chamber.InstPiano, chamber.InstTimpani,
+			chamber.InstIslandBass, chamber.InstUkulele, chamber.InstMarimba, chamber.InstSteelPan,
+			chamber.InstMoogBass, chamber.InstSpacePad, chamber.InstMoogLead, chamber.InstCosmicArp,
 		)
 	}
 	if lv == 8 {
@@ -1280,7 +1400,7 @@ func (g *game) updateLevel8() {
 		return
 	}
 	s.ticks++
-	baseSpeed := s.currentMovement().ScrollSpeed
+	baseSpeed := s.levelScrollSpeed()
 	targetMult := 1.0
 	warpSlew := 0.08
 	switch s.goatCurse {
@@ -1311,7 +1431,11 @@ func (g *game) updateLevel8() {
 				s.transposeQueuedNotes(-s.keyShift)
 				s.keyShift = 0
 			}
+			wasDSPMod := s.modKind == l8ModFilterSweep || s.modKind == l8ModTapeDelay
 			s.modKind = l8ModNone
+			if wasDSPMod {
+				s.applyLiveMix(g.l8Ensemble)
+			}
 		}
 	}
 	if s.choirSurgeTicks > 0 {
@@ -1371,11 +1495,11 @@ func (g *game) skipL8Intro(s *level8State) {
 	s.applyLiveMix(g.l8Ensemble)
 	switch s.level {
 	case 9:
-		s.setBanner("CHORAL HEIGHTS — Chain Chorus phrases & dodge swooping Goats!")
+		s.setBanner("COSMIC MOOG — Analog synths & Choir chaining!")
 	case 10:
-		s.setBanner("SYMPHONY — Queue instruments & trigger Roosters in range!")
+		s.setBanner("GRAND SYMPHONY — Queue instruments & trigger Roosters in range!")
 	default:
-		s.setBanner("PURE STRINGS — Ride the 60s score to FINE before time ends!")
+		s.setBanner("SUNLIT TROPICAL — Steel pan groove! Type letters for stickers!")
 	}
 }
 
@@ -1407,7 +1531,7 @@ func (g *game) updateL8Intro(s *level8State) bool {
 
 	if s.introTicks > 0 {
 		elapsed := l8IntroDurTicks - s.introTicks
-		for _, cue := range l8IntroCues {
+		for _, cue := range s.introCues() {
 			if cue.elapsed == elapsed {
 				if g.l8Ensemble != nil {
 					g.l8Ensemble.Trigger(cue.inst, cue.midi, cue.vel, cue.dur, cue.slurred)
@@ -1437,11 +1561,11 @@ func (g *game) updateL8Intro(s *level8State) bool {
 			s.applyLiveMix(g.l8Ensemble)
 			switch s.level {
 			case 9:
-				s.setBanner("CHORAL HEIGHTS — Chain Chorus phrases & dodge swooping Goats!")
+				s.setBanner("COSMIC MOOG — Analog synths & Choir chaining!")
 			case 10:
-				s.setBanner("SYMPHONY — Queue instruments & trigger Roosters in range!")
+				s.setBanner("GRAND SYMPHONY — Queue instruments & trigger Roosters in range!")
 			default:
-				s.setBanner("PURE STRINGS — Ride the 60s score to FINE before time ends!")
+				s.setBanner("SUNLIT TROPICAL — Steel pan groove! Type letters for stickers!")
 			}
 		}
 		return true
@@ -1615,13 +1739,16 @@ func (g *game) updateL8Flight(s *level8State) {
 		if s.jumpStrain > 0.35 {
 			strainWob = math.Sin(tf*20.0) * 520.0 * (s.jumpStrain - 0.35)
 		}
+		slots := s.levelSlots()
 		switch s.goatCurse {
 		case l8CurseDetune:
-			g.l8Ensemble.SetDetune(chamber.InstContrabass, -1950+280*math.Sin(tf*1.4))
-			g.l8Ensemble.SetDetune(chamber.InstCello, 1750+480*math.Sin(tf*1.8)+strainWob*0.7)
-			g.l8Ensemble.SetDetune(chamber.InstViola, -2450+360*math.Cos(tf*1.2))
-			g.l8Ensemble.SetDetune(chamber.InstViolin, 2150*math.Sin(tf*2.1)+1150+strainWob)
-			g.l8Ensemble.SetDetune(chamber.InstPizzicato, -2100)
+			g.l8Ensemble.SetDetune(slots[l8SlotBass].inst, -1950+280*math.Sin(tf*1.4))
+			g.l8Ensemble.SetDetune(slots[l8SlotCello].inst, 1750+480*math.Sin(tf*1.8)+strainWob*0.7)
+			g.l8Ensemble.SetDetune(slots[l8SlotViolin].inst, 2150*math.Sin(tf*2.1)+1150+strainWob)
+			g.l8Ensemble.SetDetune(slots[l8SlotPerc].inst, -2100)
+			if s.level == 10 {
+				g.l8Ensemble.SetDetune(chamber.InstViola, -2450+360*math.Cos(tf*1.2))
+			}
 			g.l8Ensemble.SetDetune(chamber.InstPiano, -1650)
 			g.l8Ensemble.SetDetune(chamber.InstTimpani, -1450)
 			g.l8Ensemble.SetDetune(chamber.InstChoir, -850+420*math.Sin(tf*2.4))
@@ -1632,31 +1759,37 @@ func (g *game) updateL8Flight(s *level8State) {
 			} else if sag > 0 {
 				sag = 0
 			}
-			g.l8Ensemble.SetDetune(chamber.InstContrabass, sag*0.94)
-			g.l8Ensemble.SetDetune(chamber.InstCello, sag*1.04)
-			g.l8Ensemble.SetDetune(chamber.InstViola, sag*0.98)
-			g.l8Ensemble.SetDetune(chamber.InstViolin, sag*1.08+strainWob)
-			g.l8Ensemble.SetDetune(chamber.InstPizzicato, sag)
+			g.l8Ensemble.SetDetune(slots[l8SlotBass].inst, sag*0.94)
+			g.l8Ensemble.SetDetune(slots[l8SlotCello].inst, sag*1.04)
+			g.l8Ensemble.SetDetune(slots[l8SlotViolin].inst, sag*1.08+strainWob)
+			g.l8Ensemble.SetDetune(slots[l8SlotPerc].inst, sag)
+			if s.level == 10 {
+				g.l8Ensemble.SetDetune(chamber.InstViola, sag*0.98)
+			}
 			g.l8Ensemble.SetDetune(chamber.InstPiano, sag)
 			g.l8Ensemble.SetDetune(chamber.InstTimpani, sag)
 			g.l8Ensemble.SetDetune(chamber.InstChoir, sag*0.65)
 		case l8CurseShatter:
 			warpBend := (s.timeWarpMult - 1.0) * 3800.0
-			g.l8Ensemble.SetDetune(chamber.InstContrabass, warpBend*0.88)
-			g.l8Ensemble.SetDetune(chamber.InstCello, warpBend*1.05)
-			g.l8Ensemble.SetDetune(chamber.InstViola, warpBend*0.95)
-			g.l8Ensemble.SetDetune(chamber.InstViolin, warpBend*1.15+strainWob)
-			g.l8Ensemble.SetDetune(chamber.InstPizzicato, warpBend)
+			g.l8Ensemble.SetDetune(slots[l8SlotBass].inst, warpBend*0.88)
+			g.l8Ensemble.SetDetune(slots[l8SlotCello].inst, warpBend*1.05)
+			g.l8Ensemble.SetDetune(slots[l8SlotViolin].inst, warpBend*1.15+strainWob)
+			g.l8Ensemble.SetDetune(slots[l8SlotPerc].inst, warpBend)
+			if s.level == 10 {
+				g.l8Ensemble.SetDetune(chamber.InstViola, warpBend*0.95)
+			}
 			g.l8Ensemble.SetDetune(chamber.InstPiano, warpBend)
 			g.l8Ensemble.SetDetune(chamber.InstTimpani, warpBend)
 			g.l8Ensemble.SetDetune(chamber.InstChoir, warpBend*0.6)
 		default:
 			if s.discord > 0.04 || s.jumpStrain > 0.35 {
-				g.l8Ensemble.SetDetune(chamber.InstContrabass, -900*s.discord)
-				g.l8Ensemble.SetDetune(chamber.InstCello, 780*s.discord+strainWob*0.7)
-				g.l8Ensemble.SetDetune(chamber.InstViola, -1050*s.discord)
-				g.l8Ensemble.SetDetune(chamber.InstViolin, 1100*s.discord*math.Sin(tf*1.7)+strainWob)
-				g.l8Ensemble.SetDetune(chamber.InstPizzicato, -850*s.discord)
+				g.l8Ensemble.SetDetune(slots[l8SlotBass].inst, -900*s.discord)
+				g.l8Ensemble.SetDetune(slots[l8SlotCello].inst, 780*s.discord+strainWob*0.7)
+				g.l8Ensemble.SetDetune(slots[l8SlotViolin].inst, 1100*s.discord*math.Sin(tf*1.7)+strainWob)
+				g.l8Ensemble.SetDetune(slots[l8SlotPerc].inst, -850*s.discord)
+				if s.level == 10 {
+					g.l8Ensemble.SetDetune(chamber.InstViola, -1050*s.discord)
+				}
 				g.l8Ensemble.SetDetune(chamber.InstPiano, 0)
 				g.l8Ensemble.SetDetune(chamber.InstChoir, 0)
 			} else {
@@ -1720,16 +1853,16 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 	var minGoatGapPx, chargeVX float64
 	switch third {
 	case 0:
-		maxGroups, minGap = 1, 280
-		relicCD, signCD, orbCD = 1380, 1020, 480
+		maxGroups, minGap = 1, 340
+		relicCD, signCD, orbCD = 1320, 1200, 960
 		maxGoats, goatCD, minGoatGapPx, windupTicks, chargeVX = 1, 390, 330, 34, -550
 	case 1:
-		maxGroups, minGap = 2, 165
-		relicCD, signCD, orbCD = 960, 720, 340
+		maxGroups, minGap = 1, 240
+		relicCD, signCD, orbCD = 1080, 960, 780
 		maxGoats, goatCD, minGoatGapPx, windupTicks, chargeVX = 2, 225, 275, 27, -645
 	default:
-		maxGroups, minGap = 3, 96
-		relicCD, signCD, orbCD = 720, 480, 270
+		maxGroups, minGap = 2, 165
+		relicCD, signCD, orbCD = 900, 840, 660
 		maxGoats, goatCD, minGoatGapPx, windupTicks, chargeVX = 3, 135, 225, 22, -740
 	}
 	inFinalStretch = s.ticks >= (s.totalTicks*3)/4 || (s.hasMovements() && s.movement == 4 && s.movementBars >= l8FinaleBars/2)
@@ -1843,77 +1976,58 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			s.setBanner("BONUS ROOSTER! Trigger in range for Movement V bonus!")
 		}
 	}
-	// 4. Solo Relic or mutually exclusive High-vs-Low Choice fork
+	// 4. Solo Relic or rarer High-vs-Low Choice fork
 	if s.ticks >= s.nextRelicTick && len(s.relics) == 0 && canSpawn() {
 		s.nextRelicTick = s.ticks + relicCD
 		s.lastSpawnTick = s.ticks
-		if s.relicCycle%3 != 2 {
+		if s.relicCycle%2 == 1 {
 			s.relicCycle++
 			s.spawnHighLowChoice()
 		} else {
 			slot := l8VoiceSlot(s.relicCycle % int(l8NumSlots))
+			s.relicCycle++
 			s.relics = append(s.relics, s.makeChoiceRelic(slot, worldW+60, 190+rand.Float64()*240, -152, 0))
 		}
 	}
-	// 5. Musical Expression / Solo / Duo / Next-Measure Sign (~50% sparser, weighted toward Velvet Echo)
+	// 5. Musical Expression Sign (calmer: at most 1 wooden Sign active at a time)
 	signReady := canSpawn() || (third >= 1 && len(s.signs) == 0 && s.ticks-s.lastSpawnTick >= minGap)
-	if s.ticks >= s.nextSignTick && len(s.signs) < 2 && signReady {
+	if s.ticks >= s.nextSignTick && len(s.signs) == 0 && signReady {
 		s.nextSignTick = s.ticks + signCD
 		s.lastSpawnTick = s.ticks
-		idx := s.signCycle % 15
+		idx := s.signCycle % 4
 		s.signCycle++
 		var sg l8SignActor
 		sy := 175 + rand.Float64()*255
 		switch idx {
 		case 0:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "SOLO VIOLIN", styleIdx: 0, fontIdx: 0, fromL8: true}, flourish: l8BreakSoloCut, soloSlot: l8SlotViolin, hasSoloSlot: true}
-		case 1:
 			sg = s.makeMeasureStyleSign(l8StyleRising, worldW+80, sy, -144, 0)
-		case 2:
-			sg = s.makeDuoSign(l8SlotViolin, l8SlotCello, "VIOLIN CELLO DUO", 1, worldW+80, sy, -144, 0)
-		case 3:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "VELVET ECHO", styleIdx: 2, fontIdx: 2, fromL8: true}, mod: l8ModEcho}
-		case 4:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "SOLO CELLO", styleIdx: 3, fontIdx: 3, fromL8: true}, flourish: l8BreakSoloCut, soloSlot: l8SlotCello, hasSoloSlot: true}
-		case 5:
+		case 1:
 			sg = s.makeMeasureStyleSign(l8StyleWaltz, worldW+80, sy, -144, 0)
-		case 6:
-			sg = s.makeDuoSign(l8SlotBass, l8SlotPerc, "BASS PIZZ DUO", 2, worldW+80, sy, -144, 0)
-		case 7:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "KEY SHIFT +5", styleIdx: 1, fontIdx: 1, fromL8: true}, mod: l8ModKeyShift}
-		case 8:
-			sg = s.makeMeasureStyleSign(l8StyleDark, worldW+80, sy, -144, 0)
-		case 9:
-			sg = s.makeDuoSign(l8SlotViolin, l8SlotPerc, "VIOLIN PIZZ DUO", 0, worldW+80, sy, -144, 0)
-		case 10:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "SOLO BASS", styleIdx: 3, fontIdx: 3, fromL8: true}, flourish: l8BreakSoloCut, soloSlot: l8SlotBass, hasSoloSlot: true}
-		case 11:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "PIZZICATO RUSH", styleIdx: 0, fontIdx: 0, fromL8: true}, mod: l8ModHarpRiver}
-		case 12:
-			sg = s.makeDuoSign(l8SlotCello, l8SlotBass, "CELLO BASS DUO", 3, worldW+80, sy, -144, 0)
-		case 13:
+		case 2:
 			sg = s.makeMeasureStyleSign(l8StyleSpiccato, worldW+80, sy, -144, 0)
 		default:
-			sg = l8SignActor{x: worldW + 80, y: sy, vx: -144, prop: sceneProp{kind: propSign, text: "VELVET ECHO", styleIdx: 2, fontIdx: 2, fromL8: true}, mod: l8ModEcho}
+			sg = s.makeMeasureStyleSign(l8StyleDark, worldW+80, sy, -144, 0)
 		}
 		s.signs = append(s.signs, sg)
 		if !s.walkSignShown {
 			s.walkSignShown = true
-			s.setBanner("MUSICAL SIGN! Hit wooden signs for Solos, Duos & Measure Styles")
+			s.setBanner("MUSICAL SIGN! Shape the next bar's groove & feel")
 		}
 	}
-	// 6. Modifier Orb (L8/L9 unlock after first third; L10 unlocks from Movement II onward)
+	// 6. Level-Specific Modifier Orb (L8 Tropical, L9 Cosmic Moog, L10 Grand Symphony)
 	orbUnlocked := s.movement >= 1
 	if s.hasNaturalSongEnd() {
 		orbUnlocked = third >= 1
 	}
 	if orbUnlocked && s.ticks >= s.nextOrbTick && len(s.orbs) == 0 && canSpawn() {
-		s.nextOrbTick = s.ticks + orbCD + rand.Intn(2*60)
+		s.nextOrbTick = s.ticks + orbCD + rand.Intn(3*60)
 		s.lastSpawnTick = s.ticks
-		pool := [10]l8ModKind{
-			l8ModEcho, l8ModShimmer, l8ModTremolo, l8ModHorizon,
-			l8ModEcho, l8ModShimmer, l8ModTremolo, l8ModHorizon,
-			l8ModHarpRiver, l8ModKeyShift,
+		pool := [3]l8ModKind{l8ModEcho, l8ModHorizon, l8ModKeyShift}
+		switch s.level {
+		case 8:
+			pool = [3]l8ModKind{l8ModTradeWind, l8ModLagoonDrift, l8ModCalypsoLift}
+		case 9:
+			pool = [3]l8ModKind{l8ModTapeDelay, l8ModFilterSweep, l8ModWarpOctave}
 		}
 		kind := pool[s.orbCycle%len(pool)]
 		s.orbCycle++
@@ -1921,13 +2035,76 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			x: worldW + 60, y: 185 + rand.Float64()*240, vx: -140, kind: kind,
 		})
 	}
-	// 6b. Interactive visual sky spectacle triggers (independent of canSpawn; zero music disruption!)
+	// 6b. Level-Specific Visual Sky Spectacles (subdued audio, zero disruption!)
 	if s.ticks >= s.nextSkyTick && len(s.skyTriggers) == 0 {
-		s.nextSkyTick = s.ticks + 7*60 + rand.Intn(3*60)
-		kind := l8SkyTriggerKind(s.skyCycle % 5)
+		s.nextSkyTick = s.ticks + 13*60 + rand.Intn(4*60)
+		pool := [3]l8SkyTriggerKind{l8SkyFirework, l8SkyLanterns, l8SkyBloom}
+		switch s.level {
+		case 8:
+			pool = [3]l8SkyTriggerKind{l8SkySunbeams, l8SkyPetals, l8SkyLagoon}
+		case 9:
+			pool = [3]l8SkyTriggerKind{l8SkyAurora, l8SkyMeteor, l8SkyPulsar}
+		}
+		kind := pool[s.skyCycle%len(pool)]
 		s.skyCycle++
 		s.skyTriggers = append(s.skyTriggers, l8SkyTrigger{
-			x: worldW + 60, y: 165 + rand.Float64()*275, vx: -162, kind: kind,
+			x: worldW + 60, y: 165 + rand.Float64()*275, vx: -158, kind: kind,
+		})
+	}
+	// 6c. Subdued Collectible Letter Stickers (up to 3 on screen, disjoint from active L10 Rooster combos)
+	activeStickers := 0
+	rightmostStX := -9999.0
+	for i := range s.letterStickers {
+		if !s.letterStickers[i].collected {
+			activeStickers++
+			if s.letterStickers[i].x > rightmostStX {
+				rightmostStX = s.letterStickers[i].x
+			}
+		}
+	}
+	if s.ticks >= s.nextStickerTick && activeStickers < 3 && (worldW+60)-rightmostStX >= 220 {
+		s.nextStickerTick = s.ticks + 3*60 + 24 + rand.Intn(72)
+		used := [26]bool{}
+		for i := range s.letterStickers {
+			st := &s.letterStickers[i]
+			if !st.collected && st.letter >= 'A' && st.letter <= 'Z' {
+				used[st.letter-'A'] = true
+			}
+		}
+		if s.hasMovements() {
+			for i := range s.roosters {
+				r := &s.roosters[i]
+				if !r.caught {
+					for _, c := range r.combo {
+						if c >= 'A' && c <= 'Z' {
+							used[c-'A'] = true
+						}
+					}
+				}
+			}
+		}
+		var avail []byte
+		for c := byte('A'); c <= 'Z'; c++ {
+			if !used[c-'A'] {
+				avail = append(avail, c)
+			}
+		}
+		letter := byte('A')
+		if len(avail) > 0 {
+			letter = avail[rand.Intn(len(avail))]
+		}
+		pool := l8StickerPool
+		if s.level == 9 {
+			pool = l9StickerPool
+		} else if s.level == 10 {
+			pool = l10StickerPool
+		}
+		def := pool[s.stickerCycle%len(pool)]
+		s.stickerCycle++
+		s.letterStickers = append(s.letterStickers, l8LetterSticker{
+			x: worldW + 58, y: 185 + rand.Float64()*275, vx: -138,
+			phase: rand.Float64() * math.Pi * 2, letter: letter,
+			spriteName: def.spriteName, isObject: def.isObject, exitAlpha: 1.0,
 		})
 	}
 
@@ -2253,11 +2430,6 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 			if g.sound != nil {
 				g.sound.playEvents([]string{"l8_goat_whoosh_soft"}, 7)
 			}
-			if !inFinalStretch {
-				chd := s.currentChord()
-				s.queueFlourish(0, chamber.InstPizzicato, pitchInRange(chd.Tones[0]+s.keyShift, 58, 72), 74, 24, false, l8SlotViolin)
-				s.queueFlourish(4, chamber.InstViolin, pitchInRange(chd.Tones[2]+s.keyShift, 69, 81), 74, 42, true, l8SlotViolin)
-			}
 			pearl := color.RGBA{242, 232, 206, 255}
 			s.emitImpact(dx, donkeyScreenY, "DODGED! +50", pearl, pearl)
 			s.setBanner("DODGED GOAT! +50 · Harmony steady!")
@@ -2364,6 +2536,31 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		}
 	}
 	s.lanterns = aliveL
+
+	aliveLS := s.letterStickers[:0]
+	for i := range s.letterStickers {
+		st := &s.letterStickers[i]
+		st.phase += 0.06
+		if st.collected {
+			st.y += st.exitVY * stepSec
+			st.exitVY += 120 * stepSec
+			st.exitRot += 0.14
+			st.exitAlpha -= 0.032
+			if st.exitAlpha > 0.02 {
+				aliveLS = append(aliveLS, *st)
+			}
+			continue
+		}
+		st.x += st.vx * stepSec
+		sy := st.y + math.Sin(st.phase)*10
+		if math.Abs(st.x-dx) < 58+pickPad && math.Abs(sy-donkeyScreenY) < 72+pickPad {
+			g.collectL8LetterSticker(st)
+		}
+		if st.x > -90 {
+			aliveLS = append(aliveLS, *st)
+		}
+	}
+	s.letterStickers = aliveLS
 
 	const magPullStep = 640.0 * stepSec
 	pullTowardDonkey := func(x, y, maxStep float64) (float64, float64) {
@@ -2604,6 +2801,15 @@ func (s *level8State) prepareSongNotePlayback(nt *l8SongNote) (midi, vel int32, 
 			dur += 30
 			slur = true
 		}
+	case l8ModTradeWind:
+		if nt.inst == chamber.InstSteelPan || nt.inst == chamber.InstUkulele {
+			dur += 26
+		}
+	case l8ModTapeDelay:
+		if nt.inst == chamber.InstMoogLead || nt.inst == chamber.InstSpacePad {
+			dur += 34
+			slur = true
+		}
 	case l8ModShimmer:
 		if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
 			dur += 24
@@ -2736,6 +2942,10 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 			case l8ModEcho:
 				if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {
 					s.queueEchoPair(nt.inst, midi, vel, dur, slur, nt.slot, true)
+				}
+			case l8ModTapeDelay:
+				if nt.inst == chamber.InstMoogLead {
+					s.queueEchoPair(chamber.InstMoogLead, midi, vel, dur, true, nt.slot, true)
 				}
 			case l8ModShimmer:
 				if nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello {

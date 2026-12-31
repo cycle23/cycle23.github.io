@@ -37,6 +37,14 @@ const (
 	InstPiano
 	InstTimpani
 	InstChoir
+	InstIslandBass
+	InstUkulele
+	InstMarimba
+	InstSteelPan
+	InstMoogBass
+	InstSpacePad
+	InstMoogLead
+	InstCosmicArp
 	NumInstruments
 )
 
@@ -60,6 +68,7 @@ type InstrumentInfo struct {
 	VibMax    int32
 	Gain      float64
 	Color     color.RGBA
+	Synth     synthKind
 	eq        []eqBand
 	isCello   bool
 }
@@ -161,6 +170,46 @@ var Catalog = [NumInstruments]InstrumentInfo{
 			{5600, 0.7, -2.0, true},
 		},
 	},
+	InstIslandBass: {
+		ID: InstIslandBass, Name: "Island Bass", ShortName: "IBS", Pan: 64,
+		Bowed: false, MinMidi: 31, MaxMidi: 60, MaxVel: 118, Gain: 3.0,
+		Color: color.RGBA{34, 118, 108, 255}, Synth: synthIslandBass,
+	},
+	InstUkulele: {
+		ID: InstUkulele, Name: "Nylon Uke", ShortName: "UKE", Pan: 44,
+		Bowed: false, MinMidi: 55, MaxMidi: 84, MaxVel: 112, Gain: 3.2,
+		Color: color.RGBA{222, 152, 68, 255}, Synth: synthUkulele,
+	},
+	InstMarimba: {
+		ID: InstMarimba, Name: "Marimba", ShortName: "MRB", Pan: 84,
+		Bowed: false, MinMidi: 48, MaxMidi: 84, MaxVel: 116, Gain: 3.3,
+		Color: color.RGBA{168, 96, 56, 255}, Synth: synthMarimba,
+	},
+	InstSteelPan: {
+		ID: InstSteelPan, Name: "Steel Pan", ShortName: "PAN", Pan: 58,
+		Bowed: false, MinMidi: 55, MaxMidi: 84, MaxVel: 116, Gain: 3.4,
+		Color: color.RGBA{56, 186, 198, 255}, Synth: synthSteelPan,
+	},
+	InstMoogBass: {
+		ID: InstMoogBass, Name: "Moog Bass", ShortName: "MBZ", Pan: 64,
+		Bowed: true, MinMidi: 28, MaxMidi: 58, MaxVel: 120, Gain: 2.9,
+		Color: color.RGBA{128, 62, 178, 255}, Synth: synthMoogBass,
+	},
+	InstSpacePad: {
+		ID: InstSpacePad, Name: "Space Pad", ShortName: "PAD", Pan: 64,
+		Bowed: true, MinMidi: 40, MaxMidi: 79, MaxVel: 110, Gain: 2.9,
+		Color: color.RGBA{64, 112, 198, 255}, Synth: synthSpacePad,
+	},
+	InstMoogLead: {
+		ID: InstMoogLead, Name: "Moog Lead", ShortName: "MLD", Pan: 56,
+		Bowed: true, MinMidi: 52, MaxMidi: 84, MaxVel: 118, Gain: 3.0,
+		Color: color.RGBA{228, 96, 186, 255}, Synth: synthMoogLead,
+	},
+	InstCosmicArp: {
+		ID: InstCosmicArp, Name: "Cosmic Arp", ShortName: "ARP", Pan: 64,
+		Bowed: false, MinMidi: 48, MaxMidi: 84, MaxVel: 112, Gain: 2.8,
+		Color: color.RGBA{96, 224, 214, 255}, Synth: synthCosmicArp,
+	},
 }
 
 type biquad struct {
@@ -220,6 +269,7 @@ func buildEQ(bands []eqBand) []biquad {
 type voice struct {
 	info       InstrumentInfo
 	synth      *meltysynth.Synthesizer
+	dsp        *dspVoice
 	mobileMode bool
 	numSlots   int
 	ch         [maxVoiceSlots]int32
@@ -245,6 +295,15 @@ type voice struct {
 }
 
 func newVoice(sf *meltysynth.SoundFont, info InstrumentInfo, mobileMode bool) (*voice, error) {
+	if info.Synth != synthSF2 {
+		return &voice{
+			info:       info,
+			dsp:        newDSPVoice(info, mobileMode),
+			mobileMode: mobileMode,
+			idleTicks:  999,
+			vol:        118,
+		}, nil
+	}
 	var settings *meltysynth.SynthesizerSettings
 	if mobileMode {
 		settings = meltysynth.NewSynthesizerSettings(mobileSampleRate)
@@ -311,6 +370,10 @@ func (v *voice) setVolume(vol int32) {
 		return
 	}
 	v.vol = vol
+	if v.dsp != nil {
+		v.dsp.setVolume(vol)
+		return
+	}
 	for s := 0; s < v.numSlots; s++ {
 		v.synth.ProcessMidiMessage(v.ch[s], 0xB0, 7, vol)
 	}
@@ -328,6 +391,10 @@ func (v *voice) sendPitchBend(ch int32) {
 
 func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 	v.idleTicks = 0
+	if v.dsp != nil {
+		v.dsp.trigger(midi, vel, holdTicks, slurred)
+		return
+	}
 	if !v.info.Bowed {
 		c := v.ch[0]
 		if vel > v.info.MaxVel {
@@ -436,6 +503,10 @@ func (v *voice) trigger(midi, vel int32, holdTicks int, slurred bool) {
 }
 
 func (v *voice) releaseSoft() {
+	if v.dsp != nil {
+		v.dsp.releaseSoft()
+		return
+	}
 	v.slurCount = 0
 	if !v.info.Bowed {
 		if v.midi[0] > 0 {
@@ -454,6 +525,11 @@ func (v *voice) releaseSoft() {
 }
 
 func (v *voice) hardStop() {
+	if v.dsp != nil {
+		v.dsp.hardStop()
+		v.idleTicks = 999
+		return
+	}
 	v.slurCount = 0
 	v.pitchBend = 0
 	v.detune = 0
@@ -469,6 +545,10 @@ func (v *voice) hardStop() {
 }
 
 func (v *voice) applyPitchDrop(target, slew float64) {
+	if v.dsp != nil {
+		v.dsp.applyPitchDrop(target, slew)
+		return
+	}
 	v.pitchBend += (target - v.pitchBend) * slew
 	for s := 0; s < v.numSlots; s++ {
 		if v.midi[s] > 0 {
@@ -479,12 +559,21 @@ func (v *voice) applyPitchDrop(target, slew float64) {
 
 func (v *voice) setDetune(bend float64) {
 	v.detune = bend
+	if v.dsp != nil {
+		v.dsp.setDetune(bend)
+		return
+	}
 	for s := 0; s < v.numSlots; s++ {
 		v.sendPitchBend(v.ch[s])
 	}
 }
 
 func (v *voice) tick() {
+	if v.dsp != nil {
+		v.dsp.tick()
+		v.idleTicks = v.dsp.idleTicks
+		return
+	}
 	anyActive := false
 	if !v.info.Bowed {
 		if v.midi[0] > 0 {
@@ -550,6 +639,14 @@ func (v *voice) tick() {
 }
 
 func (v *voice) renderAdd(frames int, mixL, mixR []float64) {
+	if v.dsp != nil {
+		sr := SampleRate
+		if v.mobileMode {
+			sr = mobileSampleRate
+		}
+		v.dsp.renderAdd(frames, mixL, mixR, sr)
+		return
+	}
 	idleLimit := desktopIdleCutoff
 	if v.mobileMode {
 		if v.info.ID == InstChoir {
@@ -644,11 +741,14 @@ func (e *Ensemble) Prewarm(insts ...InstrumentID) {
 }
 
 func (e *Ensemble) ensureVoice(inst InstrumentID) *voice {
-	if inst < 0 || inst >= NumInstruments || e.sf == nil {
+	if inst < 0 || inst >= NumInstruments {
 		return nil
 	}
 	if e.voices[inst] != nil {
 		return e.voices[inst]
+	}
+	if Catalog[inst].Synth == synthSF2 && e.sf == nil {
+		return nil
 	}
 	v, err := newVoice(e.sf, Catalog[inst], e.mobileMode)
 	if err != nil {
@@ -798,6 +898,24 @@ func (e *Ensemble) ResetAllDetune() {
 		if v != nil {
 			v.setDetune(0)
 		}
+	}
+}
+
+// SetFilterBright dynamically adjusts Moog ladder filter brightness/resonance (0..1) on DSP voices.
+func (e *Ensemble) SetFilterBright(inst InstrumentID, boost float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil && e.voices[inst].dsp != nil {
+		e.voices[inst].dsp.setFilterBright(boost)
+	}
+}
+
+// SetEchoBoost dynamically adjusts stereo ping-pong tape echo feedback/wet (0..1) on DSP voices.
+func (e *Ensemble) SetEchoBoost(inst InstrumentID, boost float64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if inst >= 0 && inst < NumInstruments && e.voices[inst] != nil && e.voices[inst].dsp != nil {
+		e.voices[inst].dsp.setEchoBoost(boost)
 	}
 }
 

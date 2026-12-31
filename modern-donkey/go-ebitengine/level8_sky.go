@@ -352,6 +352,52 @@ func (s *level8State) updateSkySpectacles() (fwBursts int, spawnedMeteor bool) {
 	if s.auroraTicks > 0 {
 		s.auroraTicks--
 	}
+	if s.sunbeamTicks > 0 {
+		s.sunbeamTicks--
+	}
+	if s.lagoonTicks > 0 {
+		s.lagoonTicks--
+	}
+	if s.pulsarTicks > 0 {
+		s.pulsarTicks--
+		if s.pulsarTicks%48 == 0 && len(s.pulsars) < 6 {
+			clr := color.RGBA{112, 232, 238, 255}
+			if len(s.pulsars)%2 == 1 {
+				clr = color.RGBA{234, 118, 208, 255}
+			}
+			s.pulsars = append(s.pulsars, l8PulsarRing{
+				x: worldW*0.35 + rand.Float64()*worldW*0.45,
+				y: 165.0 + rand.Float64()*220.0,
+				rad: 18, maxR: 220 + float32(rand.Intn(80)),
+				clr: clr, life: 96, maxLife: 96,
+			})
+		}
+	}
+	alivePetals := s.petals[:0]
+	for i := range s.petals {
+		pt := &s.petals[i]
+		pt.swayPh += 0.045
+		pt.rot += pt.spin
+		pt.x += (pt.vx + math.Sin(pt.swayPh)*22.0) * stepSec
+		pt.y += (pt.vy + math.Cos(pt.swayPh*0.8)*10.0) * stepSec
+		pt.life--
+		if pt.life > 0 && pt.x > -40 && pt.y < worldH+40 {
+			alivePetals = append(alivePetals, *pt)
+		}
+	}
+	s.petals = alivePetals
+
+	alivePul := s.pulsars[:0]
+	for i := range s.pulsars {
+		pr := &s.pulsars[i]
+		pr.life--
+		prog := 1.0 - float64(pr.life)/float64(pr.maxLife)
+		pr.rad = 18 + pr.maxR*float32(prog)
+		if pr.life > 0 {
+			alivePul = append(alivePul, *pr)
+		}
+	}
+	s.pulsars = alivePul
 
 	if s.meteorTicks > 0 {
 		s.meteorTicks--
@@ -445,21 +491,62 @@ func (g *game) catchSkyTrigger(st *l8SkyTrigger) {
 		}
 		clr := color.RGBA{252, 214, 128, 255}
 		s.emitImpact(st.x, sy, "SKY FIREWORKS!", clr, clr)
+	case l8SkySunbeams:
+		s.sunbeamTicks = 8 * 60
+		s.spawnFarMotes(8, color.RGBA{252, 224, 148, 255})
+		s.queueFlourish(0, chamber.InstSteelPan, pitchInRange(chd.Tones[2]+sh, 64, 81), 54, 42, false, l8SlotViolin)
+		s.queueFlourish(12, chamber.InstUkulele, pitchInRange(chd.Tones[1]+sh, 58, 76), 50, 34, false, l8SlotCello)
+		clr := color.RGBA{252, 214, 128, 255}
+		s.emitImpact(st.x, sy, "SUNBEAMS!", clr, clr)
+	case l8SkyPetals:
+		palette := [3]color.RGBA{{246, 138, 152, 255}, {252, 186, 108, 255}, {252, 232, 198, 255}}
+		cnt := 24
+		if s.mobile {
+			cnt = 10
+		}
+		for i := 0; i < cnt && len(s.petals) < 60; i++ {
+			life := 240 + rand.Intn(140)
+			s.petals = append(s.petals, l8Petal{
+				x: worldW * (0.25 + rand.Float64()*0.85), y: -20 + rand.Float64()*140,
+				vx: -(65 + rand.Float64()*55), vy: 32 + rand.Float64()*34,
+				rot: rand.Float64() * math.Pi * 2, spin: (rand.Float64() - 0.5) * 0.08,
+				swayPh: rand.Float64() * math.Pi * 2, size: float32(6 + rand.Float64()*5),
+				clr: palette[i%len(palette)], life: life, maxLife: life,
+			})
+		}
+		s.queueFlourish(0, chamber.InstMarimba, pitchInRange(chd.Tones[0]+sh, 55, 72), 52, 28, false, l8SlotPerc)
+		s.queueFlourish(10, chamber.InstMarimba, pitchInRange(chd.Tones[2]+sh, 58, 74), 50, 28, false, l8SlotPerc)
+		clr := color.RGBA{248, 158, 164, 255}
+		s.emitImpact(st.x, sy, "HIBISCUS BREEZE!", clr, clr)
+	case l8SkyLagoon:
+		s.lagoonTicks = 8 * 60
+		s.spawnFarMotes(8, color.RGBA{112, 232, 224, 255})
+		s.queueFlourish(0, chamber.InstSteelPan, pitchInRange(chd.Tones[0]+sh, 64, 79), 52, 46, false, l8SlotViolin)
+		s.queueFlourish(10, chamber.InstSteelPan, pitchInRange(chd.Tones[2]+sh, 67, 81), 48, 46, false, l8SlotViolin)
+		clr := color.RGBA{96, 228, 224, 255}
+		s.emitImpact(st.x, sy, "LAGOON SHIMMER!", clr, clr)
+	case l8SkyPulsar:
+		s.pulsarTicks = 8 * 60
+		s.pulsars = append(s.pulsars, l8PulsarRing{
+			x: st.x, y: sy, rad: 18, maxR: 260, clr: color.RGBA{116, 234, 242, 255}, life: 96, maxLife: 96,
+		})
+		s.queueFlourish(0, chamber.InstCosmicArp, pitchInRange(chd.Tones[2]+sh, 60, 79), 54, 30, false, l8SlotPerc)
+		s.queueFlourish(10, chamber.InstSpacePad, pitchInRange(chd.Tones[0]+sh, 52, 69), 50, 62, true, l8SlotCello)
+		clr := color.RGBA{234, 118, 208, 255}
+		s.emitImpact(st.x, sy, "PULSAR WAVES!", clr, clr)
 	case l8SkyAurora:
 		s.auroraTicks = 9 * 60
-		s.spawnFarMotes(14, color.RGBA{124, 232, 208, 255})
-		s.spawnAuroraFlowBurst(28)
-		s.queueFlourish(0, chamber.InstViola, pitchInRange(chd.Tones[0]+sh, 55, 69), 60, 64, true, l8SlotCello)
-		s.queueFlourish(14, chamber.InstViolin, pitchInRange(chd.Tones[1]+sh, 64, 78), 64, 64, true, l8SlotViolin)
-		s.queueFlourish(28, chamber.InstViolin, pitchInRange(chd.Tones[2]+sh, 67, 81), 66, 68, true, l8SlotViolin)
+		s.spawnFarMotes(12, color.RGBA{124, 232, 208, 255})
+		s.spawnAuroraFlowBurst(22)
+		s.queueFlourish(0, chamber.InstSpacePad, pitchInRange(chd.Tones[0]+sh, 52, 67), 50, 64, true, l8SlotCello)
+		s.queueFlourish(14, chamber.InstMoogLead, pitchInRange(chd.Tones[2]+sh, 64, 79), 52, 58, true, l8SlotViolin)
 		clr := color.RGBA{132, 238, 212, 255}
 		s.emitImpact(st.x, sy, "AURORA BLOOM!", clr, clr)
 	case l8SkyMeteor:
 		s.meteorTicks = 8 * 60
 		s.spawnFarMotes(10, color.RGBA{182, 228, 252, 255})
-		s.queueFlourish(0, chamber.InstHarp, pitchInRange(chd.Tones[2]+sh+12, 72, 84), 64, 42, false, l8SlotPerc)
-		s.queueFlourish(6, chamber.InstHarp, pitchInRange(chd.Tones[1]+sh+12, 68, 82), 58, 42, false, l8SlotPerc)
-		s.queueFlourish(12, chamber.InstHarp, pitchInRange(chd.Tones[0]+sh+12, 64, 80), 52, 46, false, l8SlotPerc)
+		s.queueFlourish(0, chamber.InstCosmicArp, pitchInRange(chd.Tones[2]+sh+12, 67, 84), 52, 28, false, l8SlotPerc)
+		s.queueFlourish(8, chamber.InstCosmicArp, pitchInRange(chd.Tones[1]+sh+12, 64, 81), 48, 28, false, l8SlotPerc)
 		clr := color.RGBA{186, 234, 252, 255}
 		s.emitImpact(st.x, sy, "STARFALL!", clr, clr)
 	case l8SkyLanterns:

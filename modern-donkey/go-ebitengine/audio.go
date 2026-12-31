@@ -681,6 +681,11 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			}
 			continue
 		}
+		if strings.HasPrefix(ev, "l8_sticker_soft_") && len(ev) == len("l8_sticker_soft_0") {
+			deg := int(ev[len("l8_sticker_soft_")]-'0') % 10
+			a.playOneShot(a.pingBank[0][deg], 0.10)
+			continue
+		}
 		if strings.HasPrefix(ev, "ping_") && len(ev) == len("ping_0_0") {
 			timbre, deg := int(ev[5]-'0'), int(ev[7]-'0')
 			a.playOneShot(a.pingBank[timbre%3][deg%10], 0.40)
@@ -762,6 +767,8 @@ func (a *gameAudio) playEvents(events []string, level int) {
 			a.playOneShot(a.l8GoatLaughSFX, 0.78)
 		case "l8_goat_laugh_2":
 			a.playOneShot(a.l8GoatLaugh2SFX, 0.72)
+		case "l8_soft_ping":
+			a.playOneShot(a.pingSFX, 0.16)
 		case "classic_bong":
 			a.playOneShot(a.classicBongSFX, 0.52)
 		case "goat_windup":

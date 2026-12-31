@@ -140,12 +140,14 @@ func (a *gameAssets) loadLevel8Art() {
 	a.l8InstIcons[chamber.InstContrabass] = loadEmbeddedPNG("assets/props/l8_inst_contrabass.png")
 	a.l8InstIcons[chamber.InstPiano] = loadEmbeddedPNG("assets/props/l8_inst_piano.png")
 	a.l8InstIcons[chamber.InstTimpani] = loadEmbeddedPNG("assets/props/l8_inst_timpani.png")
-	a.l8Props = make(map[string]*ebiten.Image, 34)
+	a.l8Props = make(map[string]*ebiten.Image, 46)
 	for _, key := range []string{
 		"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11",
 		"l5_fg_21", "l7_fg_03", "l5_fg_13", "l2_fg_12", "l4_fg_17", "l1_fg_01",
 		"l2_fiddle_girl", "l6_fiddler", "l7_fg_01", "l1_fg_12", "pianist", "l2_fg_16", "l4_fg_19",
 		"l2_fg_11", "l2_fg_18", "l4_fg_22",
+		"l1_fg_18", "l1_fg_22", "l2_fg_09", "l2_fg_14", "l2_fg_15", "l2_fg_25",
+		"l4_fg_07", "l4_fg_09", "l4_fg_11", "l4_fg_18", "l4_fg_23", "l4_fg_25",
 		"l9_choir_bell", "l9_song_dove", "l9_tuning_fork", "l9_pipe_organ", "l9_moon_lyre", "l9_nightingale",
 		"l10_baton", "l10_french_horn", "l10_opera_mask", "l10_metronome", "l10_swan", "l10_crown_clef",
 	} {

@@ -15,7 +15,64 @@ var (
 	scaleFMinor  = [7]int32{5, 7, 8, 10, 0, 1, 3} // F G Ab Bb C Db Eb
 	scaleDMajor  = [7]int32{2, 4, 6, 7, 9, 11, 1} // D E F# G A B C#
 	scaleBbMajor = [7]int32{10, 0, 2, 3, 5, 7, 9} // Bb C D Eb F G A
+	scaleGMajor  = [7]int32{7, 9, 11, 0, 2, 4, 6} // G A B C D E F#
+	scaleCLydian = [7]int32{0, 2, 4, 6, 7, 9, 11} // C D E F# G A B
+	scaleEDorian = [7]int32{4, 6, 7, 9, 11, 1, 2} // E F# G A B C# D
 )
+
+// TropicalChords returns an 8-bar sunlit calypso/bossa progression for Level 8.
+// Even phraseHalf = G major A-section; odd phraseHalf = C Lydian breeze B-section.
+func TropicalChords(phraseHalf int) [8]Chord {
+	if phraseHalf%2 == 1 {
+		return [8]Chord{
+			{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleCLydian},
+			{"D/C", 36, 54, 66, [4]int32{2, 6, 9, 0}, scaleCLydian},
+			{"Bm7", 35, 54, 62, [4]int32{11, 2, 6, 9}, scaleGMajor},
+			{"Em7", 40, 55, 62, [4]int32{4, 7, 11, 2}, scaleGMajor},
+			{"Am7", 33, 55, 60, [4]int32{9, 0, 4, 7}, scaleGMajor},
+			{"D7sus4", 38, 55, 62, [4]int32{2, 7, 9, 0}, scaleGMajor},
+			{"Gmaj7", 43, 54, 62, [4]int32{7, 11, 2, 6}, scaleGMajor},
+			{"D7", 38, 54, 60, [4]int32{2, 6, 9, 0}, scaleGMajor},
+		}
+	}
+	return [8]Chord{
+		{"Gmaj7", 43, 54, 62, [4]int32{7, 11, 2, 6}, scaleGMajor},
+		{"Em9", 40, 54, 62, [4]int32{4, 7, 11, 2}, scaleGMajor},
+		{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleGMajor},
+		{"D6", 38, 54, 59, [4]int32{2, 6, 9, 11}, scaleGMajor},
+		{"Bm7", 35, 54, 62, [4]int32{11, 2, 6, 9}, scaleGMajor},
+		{"Em7", 40, 55, 62, [4]int32{4, 7, 11, 2}, scaleGMajor},
+		{"Am9", 33, 52, 59, [4]int32{9, 0, 4, 7}, scaleGMajor},
+		{"D9", 38, 54, 64, [4]int32{2, 6, 9, 0}, scaleGMajor},
+	}
+}
+
+// SpaceRockChords returns an 8-bar cosmic Moog space-rock progression for Level 9.
+// Even phraseHalf = E Dorian/Minor A-section; odd phraseHalf = Nebula Drift B-section.
+func SpaceRockChords(phraseHalf int) [8]Chord {
+	if phraseHalf%2 == 1 {
+		return [8]Chord{
+			{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleEDorian},
+			{"D6", 38, 54, 59, [4]int32{2, 6, 9, 11}, scaleEDorian},
+			{"Em7", 40, 55, 62, [4]int32{4, 7, 11, 2}, scaleEDorian},
+			{"Bm7", 35, 54, 62, [4]int32{11, 2, 6, 9}, scaleEDorian},
+			{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleEDorian},
+			{"Am7", 33, 52, 60, [4]int32{9, 0, 4, 7}, scaleEDorian},
+			{"Fmaj7", 41, 52, 60, [4]int32{5, 9, 0, 4}, scaleEDorian},
+			{"B7", 35, 51, 59, [4]int32{11, 3, 6, 9}, scaleEDorian},
+		}
+	}
+	return [8]Chord{
+		{"Em9", 40, 54, 62, [4]int32{4, 7, 11, 2}, scaleEDorian},
+		{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleEDorian},
+		{"Am9", 33, 52, 59, [4]int32{9, 0, 4, 7}, scaleEDorian},
+		{"B7sus4", 35, 52, 57, [4]int32{11, 4, 6, 9}, scaleEDorian},
+		{"Em9", 40, 54, 62, [4]int32{4, 7, 11, 2}, scaleEDorian},
+		{"Gmaj7", 43, 54, 62, [4]int32{7, 11, 2, 6}, scaleEDorian},
+		{"Dadd9", 38, 54, 64, [4]int32{2, 6, 9, 4}, scaleEDorian},
+		{"Cmaj7", 36, 55, 64, [4]int32{0, 4, 7, 11}, scaleEDorian},
+	}
+}
 
 // MovementSpec defines one of the 5 distinct movements in the interactive symphony.
 type MovementSpec struct {
@@ -254,6 +311,18 @@ func QuantizeChordTone(inst InstrumentID, normY float64, chd Chord, keyShift int
 			mid = 62
 		case InstCello:
 			mid = 50
+		case InstSteelPan:
+			mid = 69
+		case InstMarimba:
+			mid = 62
+		case InstUkulele:
+			mid = 65
+		case InstMoogLead:
+			mid = 69
+		case InstCosmicArp:
+			mid = 66
+		case InstSpacePad:
+			mid = 58
 		}
 		lo = mid - 8
 		hi = mid + 8

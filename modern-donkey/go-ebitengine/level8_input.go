@@ -61,11 +61,14 @@ func (g *game) handleLevel8Input() bool {
 		g.finishLevel8()
 		return true
 	}
-	if !inIntro && s.ending == l8EndNone && s.hasMovements() && !g.controls().isMobile() {
+	if !inIntro && s.ending == l8EndNone && !g.controls().isMobile() {
 		for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
 			if inpututil.IsKeyJustPressed(k) {
 				ch := byte('A' + (k - ebiten.KeyA))
-				g.tryTriggerL10RoosterKey(ch)
+				if s.hasMovements() && g.tryTriggerL10RoosterKey(ch) {
+					continue
+				}
+				g.tryCollectL8LetterSticker(ch)
 			}
 		}
 	}
@@ -115,6 +118,18 @@ func (g *game) handleLevel8Input() bool {
 				}
 			}
 		}
+		if !s.hoverValid {
+			for _, st := range s.letterStickers {
+				if st.collected {
+					continue
+				}
+				sy := st.y + math.Sin(st.phase)*10
+				if math.Hypot(s.hoverX-st.x, s.hoverY-sy) < 48 {
+					s.hoverValid = true
+					break
+				}
+			}
+		}
 		if !s.hoverValid && s.usesQueuedInstrumentation() {
 			xs, cy, r := s.medallionLayout()
 			for _, mx := range xs {
@@ -159,6 +174,9 @@ func (g *game) handleLevel8Input() bool {
 			return false
 		}
 		if s.ending != l8EndNone {
+			return false
+		}
+		if g.tryTapL8LetterSticker(fx, fy) {
 			return false
 		}
 		if s.usesQueuedInstrumentation() {

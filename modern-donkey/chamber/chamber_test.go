@@ -498,3 +498,97 @@ func benchmarkEnsembleRead(b *testing.B, mobileMode bool) {
 
 func BenchmarkEnsembleReadDesktop(b *testing.B) { benchmarkEnsembleRead(b, false) }
 func BenchmarkEnsembleReadMobile(b *testing.B)  { benchmarkEnsembleRead(b, true) }
+
+func TestTropicalAndMoogVoicesRenderDetuneAndHardStop(t *testing.T) {
+	dspIDs := []InstrumentID{
+		InstIslandBass, InstUkulele, InstMarimba, InstSteelPan,
+		InstMoogBass, InstSpacePad, InstMoogLead, InstCosmicArp,
+	}
+	for _, mobile := range []bool{false, true} {
+		for _, id := range dspIDs {
+			info := Catalog[id]
+			ens := NewEnsemble(nil, mobile)
+			ens.Trigger(id, (info.MinMidi+info.MaxMidi)/2, info.MaxVel, 36, false)
+			if id == InstMoogBass || id == InstSpacePad || id == InstMoogLead || id == InstCosmicArp {
+				ens.SetFilterBright(id, 0.75)
+			}
+			buf := make([]byte, (SampleRate/60)*4)
+			var peak int16
+			for i := 0; i < 12; i++ {
+				ens.Tick()
+				if _, err := ens.Read(buf); err != nil {
+					t.Fatalf("mobile=%v %s Read: %v", mobile, info.Name, err)
+				}
+				for j := 0; j < len(buf); j += 2 {
+					v := int16(binary.LittleEndian.Uint16(buf[j:]))
+					if v < 0 {
+						v = -v
+					}
+					if v > peak {
+						peak = v
+					}
+				}
+			}
+			if peak < 150 {
+				t.Fatalf("mobile=%v %s rendered near-silent PCM (peak=%d)", mobile, info.Name, peak)
+			}
+			ens.SetDetune(id, -1800)
+			if ens.DetuneOf(id) != -1800 {
+				t.Fatalf("mobile=%v %s detune did not stick: %.0f", mobile, info.Name, ens.DetuneOf(id))
+			}
+			ens.ResetAllDetune()
+			if ens.DetuneOf(id) != 0 {
+				t.Fatalf("mobile=%v %s detune did not reset: %.0f", mobile, info.Name, ens.DetuneOf(id))
+			}
+			ens.HardStopAll()
+			if _, err := ens.Read(buf); err != nil {
+				t.Fatalf("mobile=%v %s Read after HardStopAll: %v", mobile, info.Name, err)
+			}
+			for j := 0; j < len(buf); j += 2 {
+				if int16(binary.LittleEndian.Uint16(buf[j:])) != 0 {
+					t.Fatalf("mobile=%v %s expected exact silence after HardStopAll, byte=%d", mobile, info.Name, j)
+				}
+			}
+		}
+	}
+
+	// Verify TropicalChords & SpaceRockChords A/B sections and pitch-range safety.
+	if TropicalChords(0)[0].Name == TropicalChords(1)[0].Name {
+		t.Fatalf("expected TropicalChords A/B sections to differ")
+	}
+	if SpaceRockChords(0)[0].Name == SpaceRockChords(1)[0].Name {
+		t.Fatalf("expected SpaceRockChords A/B sections to differ")
+	}
+	for _, set := range [][8]Chord{TropicalChords(0), TropicalChords(1), SpaceRockChords(0), SpaceRockChords(1)} {
+		for _, chd := range set {
+			for _, id := range dspIDs {
+				info := Catalog[id]
+				m := QuantizeChordTone(id, 0.5, chd, 0, 0)
+				if m < info.MinMidi || m > info.MaxMidi {
+					t.Fatalf("chord %s inst %s got midi %d outside [%d,%d]", chd.Name, info.Name, m, info.MinMidi, info.MaxMidi)
+				}
+			}
+		}
+	}
+
+	// Verify offline WAV & MP3 export work cleanly with pure-Go DSP instruments.
+	comp := Composition{
+		Title:      "DSP Test",
+		TotalTicks: 90,
+		Events: []RecordedEvent{
+			{Tick: 0, Inst: InstIslandBass, Midi: 43, Vel: 108, DurTicks: 30},
+			{Tick: 0, Inst: InstSteelPan, Midi: 71, Vel: 104, DurTicks: 36},
+			{Tick: 30, Inst: InstMoogBass, Midi: 40, Vel: 112, DurTicks: 40},
+			{Tick: 30, Inst: InstSpacePad, Midi: 59, Vel: 92, DurTicks: 60},
+			{Tick: 45, Inst: InstMoogLead, Midi: 71, Vel: 108, DurTicks: 42},
+		},
+	}
+	wav, err := RenderWAV(nil, comp)
+	if err != nil || len(wav) <= 44 || string(wav[0:4]) != "RIFF" {
+		t.Fatalf("RenderWAV(nil SF2) failed: len=%d err=%v", len(wav), err)
+	}
+	mp3Bytes, err := RenderMP3(nil, comp)
+	if err != nil || len(mp3Bytes) <= 1000 || mp3Bytes[0] != 0xFF {
+		t.Fatalf("RenderMP3(nil SF2) failed: len=%d err=%v", len(mp3Bytes), err)
+	}
+}

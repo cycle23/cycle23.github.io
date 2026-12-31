@@ -105,15 +105,15 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	if s.preIntroTicks > 0 {
 		g.drawLevel8Scene(screen)
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 10, 22, 162), false)
-		topTxt := "LEVEL 8 / 10  ·  PURE STRINGS"
-		subTxt := "60 SECONDS — RIDE THE STRINGS TO FINE BEFORE TIME RUNS OUT!"
+		topTxt := "LEVEL 8 / 10  ·  SUNLIT TROPICAL"
+		subTxt := "60 SECONDS — STEEL PAN, MARIMBA, UKE & ISLAND BASS!"
 		switch s.level {
 		case 9:
-			topTxt = "LEVEL 9 / 10  ·  CHORAL HEIGHTS"
-			subTxt = "60 SECONDS — CHAIN CHORUS PHRASES & WATCH SWOOPING GOATS!"
+			topTxt = "LEVEL 9 / 10  ·  COSMIC MOOG"
+			subTxt = "60 SECONDS — ANALOG MOOG, SPACE PAD, ARP & CHOIR!"
 		case 10:
-			topTxt = "LEVEL 10 / 10  ·  FIVE-MOVEMENT SYMPHONY"
-			subTxt = "QUEUE INSTRUMENTS & TRIGGER ROOSTERS IN RANGE FOR MOVEMENTS I-V!"
+			topTxt = "LEVEL 10 / 10  ·  GRAND SYMPHONY"
+			subTxt = "CHAMBER STRINGS — QUEUE INSTRUMENTS & TRIGGER ROOSTERS!"
 		}
 		bodyFace := subFace
 		var w1, w2 float64
@@ -171,18 +171,18 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 			focusX, focusY, peakZoom, cardY = 700, 320, 1.18, 556
 			switch s.level {
 			case 9:
-				cardTitle = "2 / 4  ·  CHAIN THE CHORUS"
-				cardBody = "HIT HIGH/LOW FORKS  ·  12x CHAIN ACTIVATES SKY MAGNET!"
+				cardTitle = "2 / 4  ·  MOOG & CHOIR FORKS"
+				cardBody = "HIT HIGH/LOW CHORUS FOR 12x MAGNET  ·  TAP LETTER STICKERS!"
 			case 10:
 				cardTitle = "2 / 4  ·  MOVEMENT ROOSTERS"
 				if g.controls().isMobile() {
-					cardBody = "DOUBLE-TAP ROOSTERS INSIDE THE RANGE ZONE TO ADVANCE!"
+					cardBody = "DOUBLE-TAP ROOSTERS IN RANGE  ·  TAP LETTERS FOR STICKERS!"
 				} else {
-					cardBody = "TYPE THE 2-LETTER COMBO WHEN A ROOSTER IS IN RANGE!"
+					cardBody = "TYPE 2-LETTER ROOSTER COMBOS  ·  SINGLE LETTERS GRAB STICKERS!"
 				}
 			default:
-				cardTitle = "2 / 4  ·  PLAY THE LIVING SCORE"
-				cardBody = "60s PURE STRINGS  ·  SIGNS & RELICS RESHAPE THE MUSIC"
+				cardTitle = "2 / 4  ·  SUNLIT ISLAND GROOVE"
+				cardBody = "TYPE STICKER LETTERS SOFTLY  ·  REACH FINE BEFORE 60s!"
 			}
 		case 2:
 			rx0, ry0, rx1, ry1 = 76, 96, 160, 584
@@ -346,8 +346,11 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 		twilight = math.Max(twilight, 0.65)
 	}
 	switch s.modKind {
-	case l8ModEcho, l8ModShimmer, l8ModTremolo, l8ModHorizon:
+	case l8ModEcho, l8ModShimmer, l8ModTremolo, l8ModHorizon, l8ModTapeDelay, l8ModFilterSweep, l8ModWarpOctave:
 		twilight = math.Max(twilight, 0.78)
+	}
+	if s.level == 9 {
+		twilight = math.Max(twilight, 0.34)
 	}
 	if twilight > 0.02 {
 		const bands = 10
@@ -422,6 +425,60 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 			bx := float32(float64(190+i*290) + math.Sin(t*0.5+float64(i))*26)
 			vector.DrawFilledRect(screen, bx, 120, 72, 440, straightRGBA(232, 184, 126, 18), false)
 		}
+	case l8ModTradeWind, l8ModCalypsoLift, l8ModLagoonDrift:
+		// Warm sunlit tropical sky wash + diagonal breeze bands
+		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(252, 214, 124, 24), false)
+		for i := 0; i < 4; i++ {
+			bx := float32(posMod(-s.scrollX*0.5+float64(i)*340, worldW+360) - 180)
+			var p vector.Path
+			p.MoveTo(bx, 0)
+			p.LineTo(bx+92, 0)
+			p.LineTo(bx-84, worldH)
+			p.LineTo(bx-176, worldH)
+			p.Close()
+			clr := straightRGBA(252, 224, 138, 22)
+			if s.modKind == l8ModLagoonDrift {
+				clr = straightRGBA(92, 226, 224, 24)
+			}
+			fillPath(screen, &p, clr)
+		}
+	case l8ModTapeDelay, l8ModFilterSweep, l8ModWarpOctave:
+		// Cosmic Moog neon indigo/magenta horizon wash
+		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(34, 18, 68, 34), false)
+		clr := straightRGBA(234, 118, 208, 26)
+		if s.modKind == l8ModWarpOctave {
+			clr = straightRGBA(108, 232, 238, 26)
+		} else if s.modKind == l8ModTapeDelay {
+			clr = straightRGBA(136, 178, 248, 24)
+		}
+		vector.DrawFilledRect(screen, 0, 340, worldW, 180, clr, false)
+	}
+	// Level-specific ambient spectacles: L8 Sunbeams/Lagoon Caustics, L9 Pulsar Rings
+	if s.sunbeamTicks > 0 {
+		al := math.Min(1.0, float64(s.sunbeamTicks)/90.0)
+		for i := 0; i < 4; i++ {
+			sx := float32(140 + i*310 + int(math.Sin(t*0.6+float64(i))*36))
+			var p vector.Path
+			p.MoveTo(sx, 0)
+			p.LineTo(sx+115, 0)
+			p.LineTo(sx-65, worldH)
+			p.LineTo(sx-180, worldH)
+			p.Close()
+			fillPath(screen, &p, straightRGBA(255, 232, 152, uint8(34*al)))
+		}
+	}
+	if s.lagoonTicks > 0 {
+		al := math.Min(1.0, float64(s.lagoonTicks)/90.0)
+		for i := 0; i < 8; i++ {
+			lx := float32(posMod(float64(i)*190-s.scrollX*0.38, worldW+190) - 95)
+			ly := float32(435 + math.Sin(t*2.1+float64(i))*16)
+			fillEllipse(screen, lx, ly, 86, 14, straightRGBA(92, 232, 224, uint8(32*al)))
+		}
+	}
+	for _, pr := range s.pulsars {
+		a := float64(pr.life) / float64(pr.maxLife)
+		vector.StrokeCircle(screen, float32(pr.x), float32(pr.y), pr.rad, 3.0, straightRGBA(pr.clr.R, pr.clr.G, pr.clr.B, uint8(a*165)), vecAA())
+		vector.StrokeCircle(screen, float32(pr.x), float32(pr.y), pr.rad*0.72, 1.8, straightRGBA(248, 240, 255, uint8(a*120)), vecAA())
 	}
 
 	// 2b. True Multi-Plane Parallax Stack:
@@ -614,7 +671,7 @@ func (g *game) drawL8StaffAndNotes(screen *ebiten.Image, s *level8State, face *t
 			alpha *= fade
 		}
 		y := nt.visY
-		clr := l8Slots[nt.slot].clr
+		clr := s.levelSlots()[nt.slot].clr
 		if nt.isPlayerMel {
 			clr = color.RGBA{56, 168, 156, 255}
 		}
@@ -897,22 +954,15 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		rel := &s.relics[i]
 		ry := rel.y + math.Sin(rel.phase)*18
 		img := g.propImage(rel.spriteName)
-		glow := l8Slots[rel.slot].clr
+		glow := s.levelSlots()[rel.slot].clr
 		glow.A = 105
 		drawPresetSprite(screen, g.assets, img, rel.x, ry, relicTarget, glow, 0)
-		lbl := "SOLO: BASS"
-		switch rel.slot {
-		case l8SlotCello:
-			lbl = "SOLO: CELLO"
-		case l8SlotViolin:
-			lbl = "SOLO: VIOLIN"
-		case l8SlotPerc:
-			lbl = "SOLO: PIZZICATO"
-		}
+		slotName := strings.ToUpper(s.levelSlots()[rel.slot].name)
+		lbl := "SOLO: " + slotName
 		if s.usesQueuedInstrumentation() {
-			lbl = "QUEUE: " + strings.ToUpper(l8Slots[rel.slot].name)
+			lbl = "QUEUE: " + slotName
 		}
-		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 134, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
+		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 146, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
 	}
 
 	// 5c. Floating Wooden Musical Expression Signs (SIGNS trophies!)
@@ -1058,6 +1108,24 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		} else if o.kind == l8ModHorizon {
 			base = color.RGBA{232, 168, 108, 255}
 			lbl = "HORIZON BLOOM"
+		} else if o.kind == l8ModTradeWind {
+			base = color.RGBA{116, 224, 212, 255}
+			lbl = "TRADE WIND"
+		} else if o.kind == l8ModCalypsoLift {
+			base = color.RGBA{252, 206, 108, 255}
+			lbl = "CALYPSO LIFT +2"
+		} else if o.kind == l8ModLagoonDrift {
+			base = color.RGBA{86, 226, 222, 255}
+			lbl = "LAGOON DRIFT"
+		} else if o.kind == l8ModTapeDelay {
+			base = color.RGBA{158, 194, 248, 255}
+			lbl = "TAPE DELAY"
+		} else if o.kind == l8ModFilterSweep {
+			base = color.RGBA{234, 118, 208, 255}
+			lbl = "FILTER SWEEP"
+		} else if o.kind == l8ModWarpOctave {
+			base = color.RGBA{112, 236, 232, 255}
+			lbl = "WARP OCTAVE"
 		}
 		oc := withAlpha(base, 64)
 		bd := withAlpha(base, 235)
@@ -1085,6 +1153,37 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		cx, cy := float32(st.x), float32(sy)
 		pulse := float32(1.0+0.08*math.Sin(t*4.5+st.phase)) * skyScale
 		switch st.kind {
+		case l8SkySunbeams:
+			clr := color.RGBA{252, 214, 112, 240}
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(252, 214, 112, 48))
+			drawFillCircleFast(screen, cx, cy, 11*pulse, straightRGBA(255, 232, 134, 248))
+			for ri := 0; ri < 8; ri++ {
+				ang := t*1.2 + float64(ri)*math.Pi/4.0
+				vector.StrokeLine(screen, cx+float32(math.Cos(ang))*13*skyScale, cy+float32(math.Sin(ang))*13*skyScale, cx+float32(math.Cos(ang))*20*skyScale, cy+float32(math.Sin(ang))*20*skyScale, 2.2*skyScale, clr, vecAA())
+			}
+			drawRoundedPill(screen, face, "SUNBEAMS", st.x, sy-skyPillOff, 96, 20, color.RGBA{46, 34, 18, 232}, clr, color.RGBA{255, 246, 214, 255})
+		case l8SkyPetals:
+			clr := color.RGBA{248, 148, 162, 240}
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(248, 148, 162, 44))
+			for pi := 0; pi < 5; pi++ {
+				ang := -math.Pi/2 + float64(pi)*2*math.Pi/5.0 + t*0.8
+				drawFillCircleFast(screen, cx+float32(math.Cos(ang))*8.5*skyScale, cy+float32(math.Sin(ang))*8.5*skyScale, 5.2*skyScale, clr)
+			}
+			drawFillCircleFast(screen, cx, cy, 4.2*skyScale, color.RGBA{252, 224, 112, 255})
+			drawRoundedPill(screen, face, "HIBISCUS", st.x, sy-skyPillOff, 92, 20, color.RGBA{48, 24, 30, 232}, clr, color.RGBA{255, 242, 244, 255})
+		case l8SkyLagoon:
+			clr := color.RGBA{92, 232, 224, 240}
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(92, 232, 224, 44))
+			fillEllipse(screen, cx, cy+2, 16*skyScale, 9*skyScale, clr)
+			fillEllipse(screen, cx, cy, 10*skyScale, 5*skyScale, straightRGBA(224, 255, 252, 235))
+			drawRoundedPill(screen, face, "LAGOON", st.x, sy-skyPillOff, 86, 20, color.RGBA{18, 42, 46, 232}, clr, color.RGBA{228, 255, 252, 255})
+		case l8SkyPulsar:
+			clr := color.RGBA{234, 118, 208, 240}
+			drawFillCircleFast(screen, cx, cy, 24*pulse, straightRGBA(234, 118, 208, 46))
+			vector.StrokeCircle(screen, cx, cy, 16*pulse, 2.2*skyScale, clr, vecAA())
+			vector.StrokeCircle(screen, cx, cy, 10*pulse, 1.8*skyScale, straightRGBA(116, 234, 242, 240), vecAA())
+			drawFillCircleFast(screen, cx, cy, 4.5*skyScale, color.RGBA{255, 244, 255, 255})
+			drawRoundedPill(screen, face, "PULSAR", st.x, sy-skyPillOff, 86, 20, color.RGBA{42, 18, 48, 232}, clr, color.RGBA{252, 232, 255, 255})
 		case l8SkyFirework:
 			// 3D crimson-lacquered rocket cylinder + brass bands + conical cap + glowing fuse
 			clr := color.RGBA{238, 186, 104, 235}
@@ -1214,6 +1313,35 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			}
 			drawFillCircleFast(screen, cx, cy-10*skyScale, 3.8*skyScale, straightRGBA(252, 218, 104, 250))
 			drawRoundedPill(screen, face, "WILD BLOOM", st.x, sy-skyPillOff, 104, 20, color.RGBA{22, 42, 30, 232}, clr, color.RGBA{226, 252, 236, 255})
+		}
+	}
+
+	// 8c. Subdued Collectible Letter Stickers (single-letter keycap badge on desktop; gentle spin on collect)
+	stTarget := 52.0
+	if s.mobile {
+		stTarget = 74.0
+	}
+	for _, st := range s.letterStickers {
+		sy := st.y + math.Sin(st.phase)*10
+		img := g.propImage(st.spriteName)
+		if st.collected {
+			if img != nil {
+				b := img.Bounds()
+				sc := (stTarget / math.Max(float64(b.Dx()), float64(b.Dy())))
+				op := &ebiten.DrawImageOptions{}
+				op.Filter = ebiten.FilterLinear
+				op.GeoM.Translate(-float64(b.Dx())/2, -float64(b.Dy())/2)
+				op.GeoM.Scale(sc, sc)
+				op.GeoM.Rotate(st.exitRot)
+				op.GeoM.Translate(st.x, sy)
+				op.ColorScale.ScaleAlpha(float32(math.Max(0, math.Min(1, st.exitAlpha))))
+				screen.DrawImage(img, op)
+			}
+			continue
+		}
+		drawPresetSprite(screen, g.assets, img, st.x, sy, stTarget, straightRGBA(246, 232, 184, 52), 0)
+		if !g.controls().isMobile() {
+			drawRoundedPill(screen, face, string(st.letter), st.x, sy+stTarget*0.58, 30, 22, color.RGBA{34, 26, 20, 238}, color.RGBA{242, 214, 134, 240}, roosterYellow)
 		}
 	}
 
@@ -1628,8 +1756,9 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 		}
 		drawRoundedPill(screen, face, "PLAYING NOW (GOLD)  ·  QUEUED NEXT MOVEMENT (CYAN)", worldW/2, cy-float64(74), 480, 22, lgBg, lgBd, color.RGBA{240, 248, 248, 255})
 	}
+	slots := s.levelSlots()
 	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
-		sp := l8Slots[i]
+		sp := slots[i]
 		var icon *ebiten.Image
 		if g.assets != nil {
 			icon = g.assets.l8InstIcons[sp.icon]
@@ -1683,9 +1812,9 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	spec := s.currentMovement()
 	hdr := fmt.Sprintf("LV %d/10 · %d:%02d · %s · %s", s.level, remSecs/60, remSecs%60, spec.Roman, spec.Name)
 	if s.hasNaturalSongEnd() {
-		modeName := "PURE STRINGS"
+		modeName := "SUNLIT TROPICAL"
 		if s.level == 9 {
-			modeName = "CHORAL HEIGHTS"
+			modeName = "COSMIC MOOG"
 		}
 		hdr = fmt.Sprintf("LV %d/10 · %d:%02d · %s", s.level, remSecs/60, remSecs%60, modeName)
 	}
@@ -1791,11 +1920,15 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	}
 	switch {
 	case s.flourishMode == l8BreakSoloCut:
-		chips = append(chips, stateChip{"SOLO: " + strings.ToUpper(l8Slots[s.soloCutSlot].name), color.RGBA{72, 48, 20, 240}, roosterYellow, roosterYellow})
+		chips = append(chips, stateChip{"SOLO: " + strings.ToUpper(slots[s.soloCutSlot].name), color.RGBA{72, 48, 20, 240}, roosterYellow, roosterYellow})
 	case s.flourishMode == l8BreakDuoCut:
-		chips = append(chips, stateChip{"DUO: " + strings.ToUpper(l8Slots[s.soloCutSlot].name) + " + " + strings.ToUpper(l8Slots[s.duoCutSlot].name), color.RGBA{66, 48, 24, 240}, roosterYellow, color.RGBA{255, 240, 186, 255}})
+		chips = append(chips, stateChip{"DUO: " + strings.ToUpper(slots[s.soloCutSlot].name) + " + " + strings.ToUpper(slots[s.duoCutSlot].name), color.RGBA{66, 48, 24, 240}, roosterYellow, color.RGBA{255, 240, 186, 255}})
 	case s.choirSurgeTicks > 0:
-		chips = append(chips, stateChip{"CHORUS + STRINGS", color.RGBA{44, 52, 92, 240}, color.RGBA{148, 224, 214, 245}, color.RGBA{236, 248, 248, 255}})
+		chips = append(chips, stateChip{"CHORUS + MOOG", color.RGBA{44, 52, 92, 240}, color.RGBA{148, 224, 214, 245}, color.RGBA{236, 248, 248, 255}})
+	case s.level == 8:
+		chips = append(chips, stateChip{"TROPICAL GROOVE", color.RGBA{24, 62, 58, 232}, color.RGBA{116, 224, 212, 235}, color.RGBA{238, 252, 248, 255}})
+	case s.level == 9:
+		chips = append(chips, stateChip{"SPACE ROCK MOOG", color.RGBA{42, 26, 72, 232}, color.RGBA{214, 134, 238, 235}, color.RGBA{246, 236, 252, 255}})
 	default:
 		chips = append(chips, stateChip{ensembleTextureLabel(s.activeTexture), color.RGBA{36, 32, 28, 232}, color.RGBA{214, 192, 142, 235}, color.RGBA{246, 236, 212, 255}})
 	}
@@ -1839,6 +1972,30 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 			lbl = fmt.Sprintf("HORIZON BLOOM %ds", s.modTicks/60)
 			bg = color.RGBA{78, 46, 36, 238}
 			bd = color.RGBA{244, 198, 152, 240}
+		} else if s.modKind == l8ModTradeWind {
+			lbl = fmt.Sprintf("TRADE WIND %ds", s.modTicks/60)
+			bg = color.RGBA{26, 76, 72, 238}
+			bd = color.RGBA{116, 224, 212, 240}
+		} else if s.modKind == l8ModCalypsoLift {
+			lbl = fmt.Sprintf("CALYPSO LIFT +2 %ds", s.modTicks/60)
+			bg = color.RGBA{96, 68, 24, 238}
+			bd = color.RGBA{252, 206, 108, 240}
+		} else if s.modKind == l8ModLagoonDrift {
+			lbl = fmt.Sprintf("LAGOON DRIFT %ds", s.modTicks/60)
+			bg = color.RGBA{22, 68, 82, 238}
+			bd = color.RGBA{86, 226, 222, 240}
+		} else if s.modKind == l8ModTapeDelay {
+			lbl = fmt.Sprintf("TAPE DELAY %ds", s.modTicks/60)
+			bg = color.RGBA{36, 48, 92, 238}
+			bd = color.RGBA{158, 194, 248, 240}
+		} else if s.modKind == l8ModFilterSweep {
+			lbl = fmt.Sprintf("FILTER SWEEP %ds", s.modTicks/60)
+			bg = color.RGBA{88, 28, 82, 238}
+			bd = color.RGBA{234, 118, 208, 240}
+		} else if s.modKind == l8ModWarpOctave {
+			lbl = fmt.Sprintf("WARP OCTAVE %ds", s.modTicks/60)
+			bg = color.RGBA{24, 64, 84, 238}
+			bd = color.RGBA{112, 236, 232, 240}
 		}
 		chips = append(chips, stateChip{lbl, bg, bd, color.RGBA{255, 255, 255, 255}})
 	}
@@ -1997,6 +2154,11 @@ func drawLevel8HighSky(screen *ebiten.Image, s *level8State, t float64) {
 		hc := straightRGBA(255, 250, 228, uint8(a*220))
 		vector.StrokeLine(screen, float32(tx), float32(ty), float32(m.x), float32(m.y), 2.2, tc, vecAA())
 		drawFillCircleFast(screen, float32(m.x), float32(m.y), 2.8, hc)
+	}
+	// 3. Drifting Tropical Hibiscus Petals
+	for _, pt := range s.petals {
+		a := math.Min(1.0, float64(pt.life)/60.0)
+		fillEllipse(screen, float32(pt.x), float32(pt.y), pt.size, pt.size*0.56, straightRGBA(pt.clr.R, pt.clr.G, pt.clr.B, uint8(a*215)))
 	}
 }
 
