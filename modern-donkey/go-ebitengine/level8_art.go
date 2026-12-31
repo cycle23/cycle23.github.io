@@ -364,11 +364,19 @@ func drawFermataSymbol(screen *ebiten.Image, cx, cy float64, clr color.RGBA) {
 
 // drawInstrumentMedallion renders a 3D cast-brass cameo medallion with bevel highlights & linen grain.
 func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label string, info chamber.InstrumentInfo, icon *ebiten.Image, cx, cy float64, spotlight bool, pulse float64, badge string, dimmed bool) {
+	drawInstrumentMedallionEx(screen, face, label, info, icon, cx, cy, spotlight, pulse, badge, dimmed, false, false, false, false)
+}
+
+func drawInstrumentMedallionEx(screen *ebiten.Image, face *text.GoTextFace, label string, info chamber.InstrumentInfo, icon *ebiten.Image, cx, cy float64, spotlight bool, pulse float64, badge string, dimmed bool, showQueue, isPlaying, hasQueued, isQueued bool) {
 	ensureUITextures()
 	fx, fy := float32(cx), float32(cy)
 	r := float32(36)
 	if pulse > 0.02 {
 		drawFillCircleFast(screen, fx, fy, r+float32(5+pulse*11), straightRGBA(246, 210, 108, uint8(pulse*78)))
+	}
+	if showQueue && isQueued {
+		vector.StrokeCircle(screen, fx, fy, r+9.5, 3.0, straightRGBA(112, 232, 224, 236), vecAA())
+		drawFillCircleFast(screen, fx, fy, r+10, straightRGBA(92, 218, 212, 34))
 	}
 	if spotlight {
 		// Soft premultiplied golden spotlight cone (zero white-out glare)
@@ -389,6 +397,8 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 		rim = color.RGBA{92, 82, 74, 255}
 	} else if spotlight {
 		rim = color.RGBA{248, 212, 104, 255}
+	} else if showQueue && isQueued {
+		rim = color.RGBA{116, 228, 220, 255}
 	}
 	drawFillCircleFast(screen, fx, fy+2.5, r+4.2, straightRGBA(36, 24, 14, 250))
 	drawFillCircleFast(screen, fx, fy, r+4.0, straightRGBA(52, 36, 20, 255))
@@ -455,7 +465,20 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 	if dimmed {
 		drawFillCircleFast(screen, fx, fy, r-2, straightRGBA(20, 16, 14, 130))
 	}
-	if spotlight && face != nil {
+	if showQueue && face != nil {
+		if isPlaying {
+			drawRoundedPill(screen, face, "PLAYING", cx-34, cy-float64(r)-11, 74, 19, color.RGBA{68, 48, 18, 244}, color.RGBA{244, 206, 108, 245}, roosterYellow)
+		} else {
+			drawRoundedPill(screen, face, "SILENT", cx-34, cy-float64(r)-11, 66, 19, color.RGBA{34, 28, 26, 214}, color.RGBA{112, 98, 86, 210}, straightRGBA(182, 170, 156, 220))
+		}
+		if hasQueued {
+			if isQueued {
+				drawRoundedPill(screen, face, "NEXT OK", cx+38, cy-float64(r)-11, 74, 19, color.RGBA{22, 62, 66, 244}, color.RGBA{116, 232, 224, 248}, color.RGBA{218, 254, 250, 255})
+			} else {
+				drawRoundedPill(screen, face, "NEXT --", cx+38, cy-float64(r)-11, 72, 19, color.RGBA{28, 30, 36, 210}, color.RGBA{92, 114, 122, 205}, straightRGBA(168, 182, 188, 210))
+			}
+		}
+	} else if spotlight && face != nil {
 		if badge == "" {
 			badge = "LEAD"
 		}
@@ -470,6 +493,9 @@ func drawInstrumentMedallion(screen *ebiten.Image, face *text.GoTextFace, label 
 		} else if spotlight {
 			pillBg = color.RGBA{62, 42, 22, 246}
 			fg = roosterYellow
+		} else if showQueue && isQueued {
+			pillBg = color.RGBA{22, 54, 58, 244}
+			fg = color.RGBA{208, 252, 248, 255}
 		}
 		drawRoundedPill(screen, face, strings.ToUpper(label), cx, cy+float64(r)+7, 122, 22, pillBg, rim, fg)
 	}

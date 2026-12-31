@@ -71,7 +71,7 @@ type gameAudio struct {
 	goatHopSFX          []byte
 	goatPileVO          []byte
 	goatPileSounds      []*audio.Player
-	levelAnnounceVO     [8][]byte
+	levelAnnounceVO         [10][]byte
 	finaleWonVO         []byte
 	finaleLostVO        []byte
 	trophyVO            map[string][]byte
@@ -240,7 +240,7 @@ func loadAudio() *gameAudio {
 		goatChargeSFX:      buildGoatChargeSFX(),
 		goatHopSFX:         buildGoatHopSFX(),
 		goatPileVO:         loadVorbisBytes("assets/audio/goatpile_killed.ogg"),
-		levelAnnounceVO: [8][]byte{
+		levelAnnounceVO: [10][]byte{
 			loadVorbisBytes("assets/audio/level_announce_1.ogg"),
 			loadVorbisBytes("assets/audio/level_announce_2.ogg"),
 			loadVorbisBytes("assets/audio/level_announce_3.ogg"),
@@ -249,6 +249,8 @@ func loadAudio() *gameAudio {
 			loadVorbisBytes("assets/audio/level_announce_6.ogg"),
 			loadVorbisBytes("assets/audio/level_announce_7.ogg"),
 			loadVorbisBytes("assets/audio/level_announce_8.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_9.ogg"),
+			loadVorbisBytes("assets/audio/level_announce_10.ogg"),
 		},
 		finaleWonVO:      loadVorbisBytes("assets/audio/finale_won.ogg"),
 		finaleLostVO:     loadVorbisBytes("assets/audio/finale_lost.ogg"),

@@ -57,7 +57,7 @@ func (g *game) fireWinCodaChord(stage int) {
 			}
 		}
 		if missed {
-			s.setBanner("FINALE (MOV V UNFINISHED) — LIFT...")
+			s.setBanner("FINALE — ALMOST REACHED THE END...")
 			s.emitImpact(worldW/2, 290, "", amber, ivory)
 		} else {
 			s.setBanner("GRAND FINALE — SUBDOMINANT LIFT...")
@@ -82,8 +82,8 @@ func (g *game) fireWinCodaChord(stage int) {
 			emit(l8SlotPerc, chamber.InstTimpani, 47, 112, 60, false, false, 0)
 		}
 		if missed {
-			s.setBanner("FINALE (MOV V UNFINISHED) — SWELL...")
-			s.emitImpact(worldW/2, 275, "MOV V UNFINISHED...", amber, ivory)
+			s.setBanner("FINALE — SONG CUT SHORT...")
+			s.emitImpact(worldW/2, 275, "CUT SHORT...", amber, ivory)
 		} else {
 			s.setBanner("GRAND FINALE — RISING DRAMA!")
 			s.emitImpact(worldW/2, 275, "RISING DRAMA!", rose, ivory)
@@ -100,7 +100,7 @@ func (g *game) fireWinCodaChord(stage int) {
 			emit(l8SlotPerc, chamber.InstHarp, hm, 112, 56, false, i%2 == 0, float64(48+i*18))
 		}
 		if missed {
-			s.setBanner("FINALE (MOV V UNFINISHED) — ALMOST...")
+			s.setBanner("FINALE — ALMOST...")
 			s.emitImpact(worldW/2, 268, "ALMOST...", amber, ivory)
 		} else {
 			s.setBanner("GRAND FINALE — OVATION SWELL!")
@@ -121,7 +121,7 @@ func (g *game) fireWinCodaChord(stage int) {
 		}
 		if missed {
 			g.shakeTicks = 6
-			s.setBanner("FINALE — ALMOST MADE MOVEMENT V!")
+			s.setBanner("FINALE — SO CLOSE TO FULL MOVEMENT!")
 			s.emitImpact(worldW/2, 260, "NO CHOIR — FAIL HORNS!", amber, ivory)
 			g.emitL8AudioEvents("l8_fail_trumpet_stab")
 		} else {
@@ -170,8 +170,13 @@ func (g *game) fireWinCodaChord(stage int) {
 			}
 		}
 		if missed {
-			s.setBanner("FINALE — MOVEMENT V UNFINISHED...")
-			s.emitImpact(worldW/2, 265, "MISSED MOV V BONUS!", amber, ivory)
+			if s.hasMovements() {
+				s.setBanner("MISSED FULL MOVEMENT BONUS...")
+				s.emitImpact(worldW/2, 265, "MISSED FULL MOVEMENT BONUS!", amber, ivory)
+			} else {
+				s.setBanner("SONG CUT SHORT — MISSED FULL BONUS...")
+				s.emitImpact(worldW/2, 265, "MISSED FULL BONUS!", amber, ivory)
+			}
 			g.emitL8AudioEvents("l8_fail_trumpet_stab")
 		} else {
 			s.setBanner("GRAND FINALE — " + label)
@@ -211,8 +216,13 @@ func (g *game) fireWinCodaChord(stage int) {
 				s.queueSongFlourish(delays[i], chamber.InstCello, midis[i]-12, 108, durs[i], i > 0, l8SlotCello)
 			}
 			g.shakeTicks = shake / 2
-			s.setBanner(fmt.Sprintf("SURVIVED +%d — MISSED +%d MOV V BONUS!", bonus, l8FullSymphonyBonus))
-			s.emitImpact(worldW/2, 280, fmt.Sprintf("MISSED MOV V BONUS! (+%d)", bonus), amber, ivory)
+			if s.hasMovements() {
+				s.setBanner(fmt.Sprintf("SURVIVED +%d — MISSED FULL MOVEMENT BONUS", bonus))
+				s.emitImpact(worldW/2, 280, fmt.Sprintf("MISSED FULL MOVEMENT BONUS (+%d)", bonus), amber, ivory)
+			} else {
+				s.setBanner(fmt.Sprintf("SONG CUT SHORT +%d — MISSED FULL BONUS", bonus))
+				s.emitImpact(worldW/2, 280, fmt.Sprintf("SONG CUT SHORT (+%d)", bonus), amber, ivory)
+			}
 			s.emitSparkles(worldW*0.30, 260, 14, amber)
 			s.emitSparkles(worldW*0.50, 220, 17, amber)
 			s.emitSparkles(worldW*0.70, 260, 14, amber)
@@ -309,7 +319,7 @@ func (g *game) fireWinCodaChord(stage int) {
 				emit(l8SlotPerc, chamber.InstTimpani, 38, 120, 110, false, false, 0)
 				emit(l8SlotPerc, chamber.InstPizzicato, 62, 116, 42, false, true, 162)
 				g.shakeTicks = 6
-				s.setBanner("SURVIVED LV 3 — WAH-WAH-WAAAH! (NO MOV V BONUS)")
+				s.setBanner("SURVIVED LV 3 — WAH-WAH-WAAAH!")
 				s.emitSparkles(worldW*0.50, 250, 21, amber)
 				s.emitSparkles(worldW*0.25, 220, 12, amber)
 				s.emitSparkles(worldW*0.75, 220, 12, amber)
@@ -364,11 +374,21 @@ func (g *game) beginWinEnding(completedAll bool) {
 	amber := color.RGBA{242, 186, 108, 255}
 	if completedAll {
 		g.score += l8FullSymphonyBonus
-		s.setBanner(fmt.Sprintf("FULL SYMPHONY COMPLETE! +%d BONUS!", l8FullSymphonyBonus))
-		s.emitImpact(worldW/2, 240, fmt.Sprintf("FULL SYMPHONY +%d!", l8FullSymphonyBonus), gold, gold)
+		if s.hasMovements() {
+			s.setBanner(fmt.Sprintf("FULL SYMPHONY COMPLETE! +%d BONUS!", l8FullSymphonyBonus))
+			s.emitImpact(worldW/2, 240, fmt.Sprintf("FULL SYMPHONY +%d!", l8FullSymphonyBonus), gold, gold)
+		} else {
+			s.setBanner(fmt.Sprintf("NATURAL SONG END! +%d BONUS!", l8FullSymphonyBonus))
+			s.emitImpact(worldW/2, 240, fmt.Sprintf("SONG COMPLETE +%d!", l8FullSymphonyBonus), gold, gold)
+		}
 	} else {
-		s.setBanner("TIME UP! SURVIVED — MOVEMENT V UNFINISHED (MISSED +1000 BONUS)")
-		s.emitImpact(worldW/2, 240, "SURVIVED — MISSED MOV V BONUS!", amber, amber)
+		if s.hasMovements() {
+			s.setBanner("TIME UP! SURVIVED — MISSED FULL MOVEMENT BONUS")
+			s.emitImpact(worldW/2, 240, "MISSED FULL MOVEMENT BONUS!", amber, amber)
+		} else {
+			s.setBanner("TIME UP! SONG CUT SHORT — MISSED FULL BONUS")
+			s.emitImpact(worldW/2, 240, "SONG CUT SHORT!", amber, amber)
+		}
 	}
 
 	// Banish all active goats away and dissolve remaining sky items into ivory-gold sparkles.
@@ -546,7 +566,15 @@ func (g *game) updateL8WinEnding(s *level8State) {
 		g.l8Ensemble.SetMasterGain(gain)
 	}
 	if s.endingTicks >= dur {
-		g.l8Composition.TotalTicks = s.ticks
+		g.l8Composition.TotalTicks = g.l8CompTickOffset + s.ticks
+		if s.level == 8 {
+			g.enterComposerLevel(9)
+			return
+		}
+		if s.level == 9 {
+			g.enterComposerLevel(10)
+			return
+		}
 		g.stopL8Audio()
 		evStart := len(g.events)
 		g.enterFinale(true)
@@ -602,7 +630,7 @@ func (g *game) updateL8CollapseEnding(s *level8State) {
 		g.l8Ensemble.SetMasterGain(gain)
 	}
 	if s.endingTicks >= l8ColDurTicks {
-		g.l8Composition.TotalTicks = s.ticks
+		g.l8Composition.TotalTicks = g.l8CompTickOffset + s.ticks
 		g.stopL8Audio()
 		evStart := len(g.events)
 		g.enterFinale(false)

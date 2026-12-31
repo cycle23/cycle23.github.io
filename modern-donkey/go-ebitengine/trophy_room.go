@@ -78,7 +78,11 @@ func (g *game) buildTrophies() []trophy {
 			lv = 1 + len(p.text)%7
 		}
 		if p.fromL8 {
-			lv = 8
+			if p.level >= 8 && p.level <= 10 {
+				lv = p.level
+			} else {
+				lv = 8
+			}
 		}
 		add("sign:"+p.text, trophy{caption: "SIGN: \u201c" + p.text + "\u201d", voiceKey: signVoiceKey(p.text), category: 0, level: lv, draw: func(g *game) *ebiten.Image { return g.signBoardImage(p) }})
 	}
@@ -86,7 +90,11 @@ func (g *game) buildTrophies() []trophy {
 		p := p
 		lv := spriteLevel(p.spriteName, g.level)
 		if p.fromL8 {
-			lv = 8
+			if p.level >= 8 && p.level <= 10 {
+				lv = p.level
+			} else {
+				lv = 8
+			}
 		}
 		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, category: 1, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
@@ -94,7 +102,11 @@ func (g *game) buildTrophies() []trophy {
 		p := p
 		lv := spriteLevel(p.spriteName, g.level)
 		if p.fromL8 {
-			lv = 8
+			if p.level >= 8 && p.level <= 10 {
+				lv = p.level
+			} else {
+				lv = 8
+			}
 		}
 		add(p.spriteName, trophy{caption: stickerDisplayName(p.spriteName), voiceKey: p.spriteName, category: 2, level: lv, draw: func(g *game) *ebiten.Image { return g.propImage(p.spriteName) }})
 	}
@@ -841,27 +853,25 @@ func drawTrophyBackLayer(screen, img *ebiten.Image, offset float64, alpha float3
 	}
 }
 
-func drawLevel8TrophyBackdrop(screen *ebiten.Image, assets *gameAssets, t float64, alpha float32) {
+func drawLevel8TrophyBackdrop(screen *ebiten.Image, assets *gameAssets, level int, t float64, alpha float32) {
 	if assets == nil {
 		return
 	}
-	if assets.l8Sky == nil {
-		assets.loadLevel8Art()
-	}
-	if assets.l8Sky != nil {
+	sky, far, mid, ground := assets.composerBackdrop(level)
+	if sky != nil {
 		op := &ebiten.DrawImageOptions{}
 		op.Filter = ebiten.FilterLinear
 		op.ColorScale.Scale(0.42, 0.40, 0.44, alpha)
-		screen.DrawImage(assets.l8Sky, op)
+		screen.DrawImage(sky, op)
 	}
-	if assets.l8Far != nil {
-		drawTiledScaledAlpha(screen, assets.l8Far, t*14, 104, 1.42, 0, 0, 0.36*alpha)
+	if far != nil {
+		drawTiledScaledAlpha(screen, far, t*14, 104, 1.42, 0, 0, 0.36*alpha)
 	}
-	if assets.l8Mid != nil {
-		drawTiledAlpha(screen, assets.l8Mid, t*28, 388, 0, 0, 0.34*alpha)
+	if mid != nil {
+		drawTiledAlpha(screen, mid, t*28, 388, 0, 0, 0.34*alpha)
 	}
-	if assets.l8Ground != nil {
-		drawTiledAlpha(screen, assets.l8Ground, t*46, 562, 0, 0, 0.36*alpha)
+	if ground != nil {
+		drawTiledAlpha(screen, ground, t*46, 562, 0, 0, 0.36*alpha)
 	}
 }
 
@@ -1061,8 +1071,8 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 	}
 
 	if g.trophiesDone() {
-		if g.level == 8 || len(g.l8Composition.Events) > 0 {
-			drawLevel8TrophyBackdrop(screen, g.assets, t, 0.85)
+		if g.level >= 8 || len(g.l8Composition.Events) > 0 {
+			drawLevel8TrophyBackdrop(screen, g.assets, g.level, t, 0.85)
 		}
 		drawCenteredText(screen, titleFace, "TROPHY ROOM", worldW/2, 54, roosterYellow)
 		n := len(g.trophies)
@@ -1133,9 +1143,9 @@ func (g *game) drawTrophyRoom(screen *ebiten.Image) {
 		alpha = 0
 	}
 
-	// Level 8 trophies use Music Sheet World parallax; Levels 1-7 keep their B&W backdrop.
-	if g.assets != nil && tr.level == 8 {
-		drawLevel8TrophyBackdrop(screen, g.assets, t, alpha)
+	// Levels 8-10 trophies use their matching Music Sheet World parallax; Levels 1-7 keep their B&W backdrop.
+	if g.assets != nil && tr.level >= 8 {
+		drawLevel8TrophyBackdrop(screen, g.assets, tr.level, t, alpha)
 	} else if g.assets != nil && tr.level >= 1 {
 		lvIdx := (tr.level - 1) % 7
 		var bgImg *ebiten.Image

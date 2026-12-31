@@ -146,6 +146,12 @@ var stickerDisplayNames = map[string]string{
 	"l7_fg_17": "CUCKOO CLOCK", "l7_fg_18": "SWISS CHEESE", "l7_fg_19": "WOODEN SKIS", "l7_fg_20": "COWBELLS",
 	"l7_fg_21": "BEER STEIN", "l7_fg_22": "EDELWEISS", "l7_fg_23": "BRATWURST GRILL", "l7_fg_24": "NUTCRACKER",
 	"l7_fg_25": "PICNIC TABLE",
+	// L9 Choral Heights stickers
+	"l9_choir_bell": "CHOIR BELL", "l9_song_dove": "SONG DOVE", "l9_tuning_fork": "TUNING FORK",
+	"l9_pipe_organ": "PIPE ORGAN", "l9_moon_lyre": "MOON LYRE", "l9_nightingale": "NIGHTINGALE",
+	// L10 Grand Symphony stickers
+	"l10_baton": "MAESTRO BATON", "l10_french_horn": "FRENCH HORN", "l10_opera_mask": "OPERA MASK",
+	"l10_metronome": "BRASS METRONOME", "l10_swan": "SYMPHONY SWAN", "l10_crown_clef": "CROWN CLEF",
 }
 
 func stickerDisplayName(key string) string {
@@ -204,7 +210,7 @@ func (g *game) enterFinale(won bool) {
 	g.finaleWon = won
 	g.finaleTicks = 0
 	if won {
-		if g.level == 8 && !g.run.l8FullSymphony {
+		if g.level >= 8 && !g.run.l8FullSymphony {
 			g.events = append(g.events, "l8_fail_trumpet_stab", "finale_won")
 		} else {
 			g.events = append(g.events, "one_up", "finale_won")
@@ -409,37 +415,23 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 
 	// Hero banner.
 	bannerClr := color.RGBA{58, 92, 58, 255}
-	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 8)
-	if g.level == 8 {
-		if g.run.l8FullSymphony {
-			switch g.run.l8FinaleTier {
-			case 1:
-				title = "DRAMATIC FINALE COMPLETE! (LV 1)"
-			case 2:
-				title = "SYMPHONIC OVATION! (LV 2)"
-			case 3:
-				title = "GRAND APOTHEOSIS! (LV 3 MAX)"
-			default:
-				title = "SYMPHONY COMPLETE!"
-			}
-		} else {
-			bannerClr = color.RGBA{96, 74, 42, 255}
-			switch g.run.l8FinaleTier {
-			case 1:
-				title = "SURVIVED · LV 1 FINALE (MISSED MOV V BONUS)"
-			case 2:
-				title = "SURVIVED · LV 2 FINALE (MISSED MOV V BONUS)"
-			case 3:
-				title = "SURVIVED · LV 3 FINALE (MISSED MOV V BONUS)"
-			default:
-				title = "SURVIVED! (MOVEMENT V UNFINISHED · NO +1000 BONUS)"
-			}
+	title := fmt.Sprintf("YOU WON!  ALL %d LEVELS", 10)
+	if g.level >= 8 {
+		switch g.run.l8FinaleTier {
+		case 1:
+			title = "DRAMATIC FINALE COMPLETE! (LV 1)"
+		case 2:
+			title = "SYMPHONIC OVATION! (LV 2)"
+		case 3:
+			title = "GRAND APOTHEOSIS! (LV 3 MAX)"
+		default:
+			title = "SYMPHONY COMPLETE!"
 		}
 	}
 	if !g.finaleWon {
 		bannerClr = terracottaColor
 		title = "THE GOAT GOT YOU!"
-		if g.level == 8 {
+		if g.level >= 8 {
 			title = "GOAT BUSTED! THE GOAT DERAILED THE SONG!"
 		}
 	}
@@ -456,7 +448,7 @@ func (g *game) drawFinale(screen *ebiten.Image) {
 	bob := 6 * math.Sin(t*5)
 	vector.DrawFilledCircle(screen, 96, 58, 54, color.RGBA{255, 240, 175, 70}, true)
 	drawImageFit(screen, hero, 96, 58+bob, 112, 1, false)
-	if g.level == 8 && g.run.l8GoatHits > 0 {
+	if g.level >= 8 && g.run.l8GoatHits > 0 {
 		drawRoundedPill(screen, lblFace, fmt.Sprintf("     GOAT HITS x%d (-%d)", g.run.l8GoatHits, g.run.l8GoatHits*100), worldW-144, 58, 248, 54, color.RGBA{120, 26, 32, 245}, color.RGBA{236, 128, 124, 240}, color.White)
 		if g.assets != nil && g.assets.hater != nil {
 			drawImageFit(screen, g.assets.haterFrame(g.frames), worldW-242, 58, 42, 1, false)

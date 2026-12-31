@@ -10,12 +10,16 @@ const (
 	l8PlayheadX       = 200.0
 	l8MobileDonkeyX   = 520.0
 	l8BarPx           = 345.0
-	l8BaseDurTicks    = 150 * 60 // 2:30 window to journey through all 5 movements
+	l8ShortDurTicks   = 60 * 60  // 60s window for Levels 8 and 9
+	l10FullDurTicks   = 150 * 60 // 2:30 window for Level 10 (5 movements)
+	l8BaseDurTicks    = l10FullDurTicks
+	l8NaturalEndBars  = 26       // Level 8 natural song end (FINE) ~52s uncursed
+	l9NaturalEndBars  = 28       // Level 9 natural song end (FINE) ~51.5s uncursed
 	l8WinDurTicks     = 300      // 5.0s grand 3-stage symphonic coda landing
 	l8ColDurTicks     = 270      // 4.5s Goat discordant collapse fade-out
 	l8GoatDiscordStep    = 0.30     // Discord added per goat hit and removed per Retune Lantern
 	l8FinaleBars         = 16       // bars of Movement V before the Grand Finale coda
-	l8FullSymphonyBonus  = 1000     // bonus points for completing all 5 movements (vs surviving 2:30)
+	l8FullSymphonyBonus  = 1000     // bonus points for completing full song / all 5 movements
 	l8PlayerSoloBars     = 3        // player-triggered Solo/Duo cuts last 3 bars
 	l8LiveBaseGain    = 0.46     // calibrated ~-18 LUFS live gain (~-6.7 dB below WAV export)
 	l8TrophyBaseGain  = 0.30     // gentler constant Trophy Room replay gain (never ducked during VO)
@@ -177,6 +181,16 @@ const (
 	l8GoatCharge
 )
 
+type l8GoatStrategy int
+
+const (
+	l8GoatStratClassic l8GoatStrategy = iota // Level 8: classic horizontal lock-on charge
+	l8GoatStratSwoop                         // Level 9: enters high, diagonal dive toward Donkey
+	l8GoatStratWeave                         // Level 9: sinusoidal weave across Chorus lanes
+	l8GoatStratFeint                         // Level 10: locks altitude then snaps vertically mid-windup
+	l8GoatStratPincer                        // Level 10: paired high+low pincer with middle corridor
+)
+
 type l8FlourishMode int
 
 const (
@@ -315,16 +329,36 @@ var l8MovementMelodies = [5][8][]l8MelodyStep{
 	},
 }
 
-// Curated Level 8 prop pools (Nature, Chorus Objects, Solo Relics, Lanterns, Musical Signs)
+// Curated Level 8/9/10 prop pools (Nature, Chorus Objects, Solo Relics, Lanterns, Musical Signs)
 var (
 	l8NaturePool       = []string{"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11"}
 	l8ChorusObjectPool = []string{"l2_fg_12", "l4_fg_17", "l5_fg_13", "l5_fg_21", "l2_fg_16", "l4_fg_19", "l2_fg_11", "l4_fg_22"}
+	l9NaturePool       = []string{"l9_song_dove", "l9_nightingale", "l1_fg_14", "l4_fg_08"}
+	l9ObjectPool       = []string{"l9_choir_bell", "l9_tuning_fork", "l9_pipe_organ", "l9_moon_lyre"}
 	l8LanternPool      = []string{"l2_fg_11", "l2_fg_18", "l4_fg_22"}
+	l9LanternPool      = []string{"l9_choir_bell", "l9_moon_lyre", "l2_fg_18"}
+	l10LanternPool     = []string{"l10_crown_clef", "l10_metronome", "l4_fg_22"}
 	l8RelicPool        = [l8NumSlots][]string{
 		l8SlotBass:   {"l5_fg_21", "l7_fg_03", "l5_fg_13"},
 		l8SlotCello:  {"l2_fg_12", "l4_fg_17", "l1_fg_01"},
 		l8SlotViolin: {"l2_fiddle_girl", "l6_fiddler", "l7_fg_01"},
 		l8SlotPerc:   {"l1_fg_12", "l2_fg_16", "l4_fg_19"},
+	}
+	l9RelicPool = [l8NumSlots][]string{
+		l8SlotBass:   {"l9_pipe_organ", "l5_fg_21", "l9_choir_bell"},
+		l8SlotCello:  {"l9_moon_lyre", "l2_fg_12", "l9_tuning_fork"},
+		l8SlotViolin: {"l9_song_dove", "l9_nightingale", "l2_fiddle_girl"},
+		l8SlotPerc:   {"l9_tuning_fork", "l9_choir_bell", "l1_fg_12"},
+	}
+	l10RelicPool = [l8NumSlots][]string{
+		l8SlotBass:   {"l10_french_horn", "l10_metronome", "l5_fg_21"},
+		l8SlotCello:  {"l10_opera_mask", "l10_swan", "l2_fg_12"},
+		l8SlotViolin: {"l10_baton", "l10_crown_clef", "l2_fiddle_girl"},
+		l8SlotPerc:   {"l10_metronome", "l10_french_horn", "l10_opera_mask"},
+	}
+	l10RoosterCombos = [][2]byte{
+		{'D', 'O'}, {'R', 'E'}, {'M', 'I'}, {'F', 'A'}, {'S', 'O'},
+		{'L', 'A'}, {'T', 'I'}, {'G', 'O'}, {'U', 'P'}, {'M', 'A'},
 	}
 )
 
@@ -513,10 +547,15 @@ type l8TrailDot struct {
 }
 
 type l8Rooster struct {
-	x, y   float64
-	vx     float64
-	phase  float64
-	caught bool
+	x, y        float64
+	vx          float64
+	phase       float64
+	caught      bool
+	combo       [2]byte
+	comboHit    int
+	tapCount    int
+	lastTapTick int
+	inRange     bool
 }
 
 type l8Orb struct {
@@ -547,19 +586,25 @@ type l8EncoreActor struct {
 }
 
 type l8GoatActor struct {
-	x, y        float64
-	vx          float64
-	active      bool
-	triggered   bool
-	vaulted     bool
-	rot         float64
-	scale       float64
-	recoilTicks int
-	phase       l8GoatPhase
-	phaseTimer  int
-	targetY     float64
-	chargeVX    float64
-	aimY        float64
+	x, y         float64
+	vx           float64
+	active       bool
+	triggered    bool
+	vaulted      bool
+	rot          float64
+	scale        float64
+	recoilTicks  int
+	phase        l8GoatPhase
+	phaseTimer   int
+	targetY      float64
+	chargeVX     float64
+	aimY         float64
+	strategy     l8GoatStrategy
+	diveVY       float64
+	wavePhase    float64
+	waveBaseY    float64
+	feintDone    bool
+	feintTargetY float64
 }
 
 const (
@@ -568,13 +613,24 @@ const (
 )
 
 type level8State struct {
-	ticks        int
-	totalTicks   int
-	barIndex     int
-	movement     int // 0..4 (I Prelude -> V Grand Finale)
-	movementBars int
-	scrollX      float64
-	scrollVX     float64
+	level             int // 8 (Pure Strings 60s), 9 (Choral Heights 60s), 10 (5-Movement Symphony 150s)
+	ticks             int
+	totalTicks        int
+	barIndex          int
+	barsCompleted     int
+	naturalEndBars    int
+	naturalEndSpawned bool
+	movement          int // 0..4 (I Prelude -> V Grand Finale)
+	movementBars      int
+	scrollX           float64
+	scrollVX          float64
+
+	// Level 10 queued next-movement instrumentation roster
+	playingVoices     [l8NumSlots]bool
+	queuedVoices      [l8NumSlots]bool
+	hasQueuedRoster   bool
+	queuedBannerFlash int
+	roosterComboCycle int
 
 	// Fixed 4-instrument stage spotlight & player-triggered solo/duo cuts
 	spotlight         l8VoiceSlot
@@ -724,33 +780,97 @@ type level8State struct {
 	mobile       bool
 }
 
-func newLevel8State(mobile bool) *level8State {
+func (s *level8State) hasChorus() bool {
+	return s != nil && s.level == 9
+}
+
+func (s *level8State) hasMovements() bool {
+	return s != nil && s.level == 10
+}
+
+func (s *level8State) usesQueuedInstrumentation() bool {
+	return s != nil && s.level == 10
+}
+
+func (s *level8State) hasNaturalSongEnd() bool {
+	return s != nil && (s.level == 8 || s.level == 9)
+}
+
+func newComposerState(level int, mobile bool) *level8State {
+	if level < 8 || level > 10 {
+		level = 8
+	}
 	s := &level8State{
-		mobile:          mobile,
-		totalTicks:      l8BaseDurTicks,
-		scrollVX:        -chamber.Movement(0).ScrollSpeed,
-		spotlight:       l8SlotViolin,
-		lastStringSpot:  l8SlotViolin,
-		timeWarpMult:    1.0,
-		playingChord:    chamber.Movement(0).Chords[0],
-		birdRunBars:     0,
-		birdRestBars:    5, // Bars 1-5: pure strings alone before Chorus debuts on Bar 6
-		nextBirdTick:    int(1.5 * 60),
-		nextGoatTick:    22 * 60, // Goat debuts first after Chorus-only opening
-		nextLanternTick: 26 * 60, // Healing Lantern follows if cursed/discordant
-		nextSignTick:    29 * 60, // Wooden Signs debut
-		nextRelicTick:   35 * 60, // Solo Relics & High-vs-Low Choice Forks debut
-		nextRoostTick:   38 * 60, // First Movement Rooster (~38s, then +26s each)
-		nextOrbTick:     48 * 60, // Modifier Orbs debut (Movement II+)
-		nextEncoreTick:  45 * 60, // Hard-to-collect Encore Crests unlock Finale Lv 1..3
-		nextSkyTick:     16 * 60, // Interactive visual sky spectacles debut early
-		lastSpawnTick:   -240,
-		nextBarX:        l8PlayheadX + 120,
+		level:          level,
+		mobile:         mobile,
+		spotlight:      l8SlotViolin,
+		lastStringSpot: l8SlotViolin,
+		timeWarpMult:   1.0,
+		playingVoices:  [l8NumSlots]bool{true, true, true, true},
+		lastSpawnTick:  -240,
+		nextBarX:       l8PlayheadX + 120,
+	}
+	switch level {
+	case 9:
+		s.totalTicks = l8ShortDurTicks
+		s.movement = 1 // Awakening (Fm/Ab)
+		s.naturalEndBars = l9NaturalEndBars
+		s.scrollVX = -chamber.Movement(1).ScrollSpeed
+		s.playingChord = chamber.Movement(1).Chords[0]
+		s.birdRunBars = 0
+		s.birdRestBars = 2 // Chorus debuts early on Bar 3 inside 60s Choral Heights
+		s.nextBirdTick = int(1.0 * 60)
+		s.nextGoatTick = 10 * 60
+		s.nextLanternTick = 12 * 60
+		s.nextSignTick = 14 * 60
+		s.nextRelicTick = 18 * 60
+		s.nextRoostTick = 999999
+		s.nextOrbTick = 24 * 60
+		s.nextEncoreTick = 16 * 60
+		s.nextSkyTick = 9 * 60
+	case 10:
+		s.totalTicks = l10FullDurTicks
+		s.movement = 0 // Starts Mov I -> V
+		s.naturalEndBars = 0
+		s.scrollVX = -chamber.Movement(0).ScrollSpeed
+		s.playingChord = chamber.Movement(0).Chords[0]
+		s.birdRunBars = 0
+		s.birdRestBars = 999999 // ZERO chorus in Level 10
+		s.nextBirdTick = 999999
+		s.nextGoatTick = 16 * 60
+		s.nextLanternTick = 20 * 60
+		s.nextSignTick = 18 * 60
+		s.nextRelicTick = 22 * 60
+		s.nextRoostTick = 28 * 60
+		s.nextOrbTick = 36 * 60
+		s.nextEncoreTick = 38 * 60
+		s.nextSkyTick = 14 * 60
+	default: // Level 8: Pure Strings, 60s, no chorus, no 5 movements
+		s.totalTicks = l8ShortDurTicks
+		s.movement = 0 // Prelude (Dm)
+		s.naturalEndBars = l8NaturalEndBars
+		s.scrollVX = -chamber.Movement(0).ScrollSpeed
+		s.playingChord = chamber.Movement(0).Chords[0]
+		s.birdRunBars = 0
+		s.birdRestBars = 999999 // ZERO chorus in Level 8
+		s.nextBirdTick = 999999
+		s.nextGoatTick = 9 * 60
+		s.nextLanternTick = 12 * 60
+		s.nextSignTick = 12 * 60
+		s.nextRelicTick = 16 * 60
+		s.nextRoostTick = 999999
+		s.nextOrbTick = 22 * 60
+		s.nextEncoreTick = 16 * 60
+		s.nextSkyTick = 8 * 60
 	}
 	for i := 0; i < 3; i++ {
 		s.spawnMovementBar()
 	}
 	return s
+}
+
+func newLevel8State(mobile bool) *level8State {
+	return newComposerState(8, mobile)
 }
 
 func (s *level8State) donkeyX() float64 {

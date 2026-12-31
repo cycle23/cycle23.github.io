@@ -138,15 +138,46 @@ func (s *level8State) addSongNoteEx(slot l8VoiceSlot, inst chamber.InstrumentID,
 	if visual {
 		alpha = 0.0 // blooms smoothly onto the staff!
 	}
+	lv := s.level
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
 	s.songNotes = append(s.songNotes, l8SongNote{
 		x: x, slot: slot, inst: inst, midi: midi, durTicks: durTicks, vel: vel,
 		barNum: s.barIndex, visual: visual, isPlayerMel: isPlayerMel, isThorn: isThorn,
 		visY: ty, targetY: ty, visAlpha: alpha,
 	})
+	_ = lv
 }
 
 func (s *level8State) applyLiveMix(ens *chamber.Ensemble) {
 	if ens == nil {
+		return
+	}
+	if s.usesQueuedInstrumentation() {
+		// Level 10: play strictly the active movement's locked roster.
+		bassV, celloV, violaV, violinV, pizzV := int32(36), int32(36), int32(36), int32(36), int32(36)
+		if s.playingVoices[l8SlotBass] {
+			bassV = 124
+		}
+		if s.playingVoices[l8SlotCello] {
+			celloV = 124
+			violaV = 112
+		}
+		if s.playingVoices[l8SlotViolin] {
+			violinV = 124
+		}
+		if s.playingVoices[l8SlotPerc] {
+			pizzV = 124
+		}
+		ens.SetVolume(chamber.InstContrabass, bassV)
+		ens.SetVolume(chamber.InstCello, celloV)
+		ens.SetVolume(chamber.InstViola, violaV)
+		ens.SetVolume(chamber.InstViolin, violinV)
+		ens.SetVolume(chamber.InstPizzicato, pizzV)
+		ens.SetVolume(chamber.InstChoir, 118)
+		ens.SetVolume(chamber.InstPiano, 118)
+		ens.SetVolume(chamber.InstTimpani, 118)
 		return
 	}
 	// Pure strings base ensemble (warmly balanced); Choir strictly for Donkey hits; Piano & Timpani strictly for Goat intrusions.
@@ -350,6 +381,12 @@ func measureMelodySteps(mv, barInSec int, style l8MeasureStyle) []l8MelodyStep {
 }
 
 func (s *level8State) pickChorusSprite(fid int) (sprite string, isObj bool) {
+	if s.level == 9 {
+		if fid%5 == 0 || fid%5 == 2 {
+			return l9ObjectPool[(fid/2)%len(l9ObjectPool)], true
+		}
+		return l9NaturePool[fid%len(l9NaturePool)], false
+	}
 	if fid%5 == 0 || fid%5 == 2 {
 		return l8ChorusObjectPool[(fid/2)%len(l8ChorusObjectPool)], true
 	}
@@ -540,9 +577,31 @@ func (s *level8State) spawnMovementBar() {
 	barSolo := s.schedSoloCutSlot
 	barDuo := s.schedDuoCutSlot
 	barStyle := s.schedStyle
-	s.barLines = append(s.barLines, l8BarLine{x: bx, barNum: s.barIndex, flourish: barMode, soloCut: barSolo, duoCut: barDuo, style: barStyle, texture: barTex, chord: chd})
+	isDouble := false
+	barLabel := ""
+	if s.hasNaturalSongEnd() && s.naturalEndBars > 0 && s.barIndex == s.naturalEndBars {
+		isDouble = true
+		barLabel = "FINE · SONG END"
+		s.naturalEndSpawned = true
+	}
+	s.barLines = append(s.barLines, l8BarLine{x: bx, barNum: s.barIndex, isDouble: isDouble, label: barLabel, flourish: barMode, soloCut: barSolo, duoCut: barDuo, style: barStyle, texture: barTex, chord: chd})
 
-	if barMode == l8BreakSoloCut {
+	allPlaying := true
+	if s.usesQueuedInstrumentation() {
+		for i := 0; i < int(l8NumSlots); i++ {
+			if !s.playingVoices[i] {
+				allPlaying = false
+				break
+			}
+		}
+	}
+	if s.usesQueuedInstrumentation() && !allPlaying {
+		for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+			if s.playingVoices[i] {
+				s.emitSoloVoiceBar(i, bx, chd, mv, barInSec, shift)
+			}
+		}
+	} else if barMode == l8BreakSoloCut {
 		s.emitSoloVoiceBar(barSolo, bx, chd, mv, barInSec, shift)
 	} else if barMode == l8BreakDuoCut {
 		s.emitSoloVoiceBar(barSolo, bx, chd, mv, barInSec, shift)
@@ -708,23 +767,17 @@ func (s *level8State) spawnMovementBar() {
 			s.addSongNote(l8SlotCello, chamber.InstViola, bx+l8BarPx*0.75, pitchInRange(chd.Tones[2]+shift, 55, 71), 26, 96)
 		}
 
-		// Spawn beat-locked Chorus harmony birds directly on this measure's melody grid!
-		if s.birdRestBars > 0 {
-			s.birdRestBars--
-			if s.birdRestBars == 0 {
-				if mv >= 2 {
+		// Spawn beat-locked Chorus harmony birds ONLY in Level 9 (Choral Heights).
+		if s.hasChorus() {
+			if s.birdRestBars > 0 {
+				s.birdRestBars--
+				if s.birdRestBars == 0 {
 					s.birdRunBars = 4
-				} else {
-					s.birdRunBars = 3
 				}
-			}
-		} else if s.birdRunBars > 0 {
-			s.spawnMeasureChorus(bx, chd, mv, barInSec, shift, barStyle)
-			s.birdRunBars--
-			if s.birdRunBars == 0 {
-				if mv == 0 {
-					s.birdRestBars = 2
-				} else {
+			} else if s.birdRunBars > 0 {
+				s.spawnMeasureChorus(bx, chd, mv, barInSec, shift, barStyle)
+				s.birdRunBars--
+				if s.birdRunBars == 0 {
 					s.birdRestBars = 1
 				}
 			}

@@ -81,6 +81,8 @@ func TestAudioFilesDecode(t *testing.T) {
 		"assets/audio/vo_fenrir_coin.ogg",
 		"assets/audio/vo_fenrir_jump.ogg",
 		"assets/audio/vo_fenrir_gameover.ogg",
+		"assets/audio/level_announce_9.ogg",
+		"assets/audio/level_announce_10.ogg",
 	}
 	for _, path := range files {
 		data := loadVorbisBytes(path)

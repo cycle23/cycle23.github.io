@@ -295,8 +295,8 @@ func TestLevel8TrophiesUseLevel8Backdrop(t *testing.T) {
 
 func TestLevel8FiveMovementsAndWinEnding(t *testing.T) {
 	g := newGame()
-	g.level = 8
-	g.l8 = newLevel8State(false)
+	g.level = 10
+	g.l8 = newComposerState(10, false)
 	for expected := 1; expected <= 4; expected++ {
 		g.advanceMovement(300, 260)
 		if g.l8.movement != expected {
@@ -336,8 +336,8 @@ func TestLevel8FiveMovementsAndWinEnding(t *testing.T) {
 func TestLevel8SurviveWinVsFullBonusAndCatchupRoosters(t *testing.T) {
 	// 1. Surviving to totalTicks with discord < 1.0 counts as a WIN (base +500, no +1000 full bonus).
 	gSurv := newGame()
-	gSurv.level = 8
-	gSurv.l8 = newLevel8State(false)
+	gSurv.level = 10
+	gSurv.l8 = newComposerState(10, false)
 	gSurv.l8.movement = 2
 	gSurv.l8.discord = 0.6
 	gSurv.l8.ticks = gSurv.l8.totalTicks - 1
@@ -350,18 +350,18 @@ func TestLevel8SurviveWinVsFullBonusAndCatchupRoosters(t *testing.T) {
 
 	// 2. Full discord (>= 1.0) still triggers collapse ending.
 	gFail := newGame()
-	gFail.level = 8
-	gFail.l8 = newLevel8State(false)
+	gFail.level = 10
+	gFail.l8 = newComposerState(10, false)
 	gFail.l8.discord = 1.0
 	gFail.updateLevel8()
 	if gFail.l8.ending != l8EndCollapse {
 		t.Fatalf("expected l8EndCollapse when discord>=1.0, got %v", gFail.l8.ending)
 	}
 
-	// 3. No bonus catch-up Roosters before 2/3; up to 2 faster catch-up Roosters (vx=-225) after 2/3.
+	// 3. No bonus catch-up Roosters before 2/3; up to 2 faster catch-up Roosters (vx=-225) after 2/3 (Level 10).
 	gR := newGame()
-	gR.level = 8
-	gR.l8 = newLevel8State(false)
+	gR.level = 10
+	gR.l8 = newComposerState(10, false)
 	s := gR.l8
 	s.roostersSpawned = 4
 	s.movement = 2
@@ -1190,8 +1190,8 @@ func TestLevel8EncoreCrestsAndFinaleIntensityTiers(t *testing.T) {
 	prevEvents := 0
 	for _, ex := range expects {
 		gt := newGame()
-		gt.level = 8
-		gt.l8 = newLevel8State(false)
+		gt.level = 10
+		gt.l8 = newComposerState(10, false)
 		gt.l8.finaleTier = ex.tier
 		gt.beginWinEnding(true)
 		if gt.l8.winDurTicks != ex.winDur || gt.score != ex.bonus+l8FullSymphonyBonus || gt.run.l8FinaleTier != ex.tier {
@@ -1234,15 +1234,19 @@ func TestLevel8EncoreCrestsAndFinaleIntensityTiers(t *testing.T) {
 }
 
 func TestLevel8ConsecutiveMeasureChorusRunsAndFrequentGoats(t *testing.T) {
+	// Chorus chaining lives exclusively in Level 9 (Choral Heights).
 	g := newGame()
-	g.level = 8
-	g.l8 = newLevel8State(false)
-	if len(g.l8.birds) != 0 {
-		t.Fatalf("expected initial Bars 1-3 to be pure strings alone (0 birds), got %d", len(g.l8.birds))
+	g.level = 9
+	g.l8 = newComposerState(9, false)
+	if len(g.l8.birds) == 0 {
+		t.Fatalf("expected Level 9 Choral Heights initial bars to debut Chorus birds immediately, got 0")
 	}
 	seenFlocks := map[int]bool{}
-	firstBirdTick, firstGoatTick, firstSignTick, firstChoiceTick, firstRoostTick := -1, -1, -1, -1, -1
+	firstBirdTick, firstGoatTick, firstSignTick, firstChoiceTick := -1, -1, -1, -1
 	for i := 0; i < 3800; i++ {
+		if g.l8.level != 9 || g.l8.ending != l8EndNone {
+			break
+		}
 		// Hold Donkey on the ground far below floating items and prevent collapse so onboarding order is observed cleanly.
 		g.l8.donkeyY = 0
 		g.l8.discord = 0
@@ -1275,25 +1279,22 @@ func TestLevel8ConsecutiveMeasureChorusRunsAndFrequentGoats(t *testing.T) {
 				}
 			}
 		}
-		if firstRoostTick < 0 && len(g.l8.roosters) > 0 {
-			firstRoostTick = g.l8.ticks
-		}
 	}
 	if len(seenFlocks) < 2 {
-		t.Fatalf("expected >=2 distinct Chorus flocks spawned, got %d", len(seenFlocks))
+		t.Fatalf("expected >=2 distinct Chorus flocks spawned in L9, got %d", len(seenFlocks))
 	}
 	if !(firstBirdTick > 0 && firstBirdTick < firstGoatTick) {
 		t.Fatalf("expected Chorus before Goat: bird=%d goat=%d", firstBirdTick, firstGoatTick)
 	}
-	if !(firstGoatTick < firstSignTick && firstSignTick < firstChoiceTick && firstGoatTick < firstRoostTick) {
-		t.Fatalf("expected Goat < Sign < Choice and Goat < Rooster: goat=%d sign=%d choice=%d roost=%d",
-			firstGoatTick, firstSignTick, firstChoiceTick, firstRoostTick)
+	if !(firstGoatTick < firstSignTick && firstSignTick < firstChoiceTick) {
+		t.Fatalf("expected Goat < Sign < Choice: goat=%d sign=%d choice=%d",
+			firstGoatTick, firstSignTick, firstChoiceTick)
 	}
 
-	// Verify Final Stretch (last 25% of ticks) surges to >=3 simultaneous staggered Goats.
+	// Verify Final Stretch (last 25% of ticks) surges to >=3 simultaneous staggered Goats (L10 5-movement).
 	g5 := newGame()
-	g5.level = 8
-	g5.l8 = newLevel8State(false)
+	g5.level = 10
+	g5.l8 = newComposerState(10, false)
 	g5.l8.movement = 4
 	g5.l8.ticks = (g5.l8.totalTicks * 3) / 4
 	g5.l8.nextGoatTick = 0
@@ -1312,8 +1313,8 @@ func TestLevel8ConsecutiveMeasureChorusRunsAndFrequentGoats(t *testing.T) {
 
 	// Verify catching all 4 birds of flock #1 while flock #2 has already spawned still awards the phrase bonus.
 	g2 := newGame()
-	g2.level = 8
-	g2.l8 = newLevel8State(false)
+	g2.level = 9
+	g2.l8 = newComposerState(9, false)
 	g2.l8.spawnSongbirdFlock() // flock 1 (indices 0..3)
 	g2.l8.spawnSongbirdFlock() // flock 2 (indices 4..7)
 	for i := 0; i < 4; i++ {
@@ -1325,9 +1326,10 @@ func TestLevel8ConsecutiveMeasureChorusRunsAndFrequentGoats(t *testing.T) {
 }
 
 func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
+	// Chorus birds belong to Level 9 (Choral Heights).
 	g := newGame()
-	g.level = 8
-	g.l8 = newLevel8State(false)
+	g.level = 9
+	g.l8 = newComposerState(9, false)
 
 	// 1. currentChord() returns the live playingChord at playhead, not the 3-bars-ahead lookahead bar.
 	lookaheadChord := g.l8.currentMovement().Chords[g.l8.barIndex%8]
@@ -1336,10 +1338,10 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 			g.l8.currentChord().Name, lookaheadChord.Name)
 	}
 
-	// 2. Bars 1-3 are pure strings alone (0 birds); Bars 4-6 debut beat-locked Chorus birds
+	// 2. Level 9 debuts beat-locked Chorus birds
 	//    sharing exact beat X with Violin notes, consonant chord tones, identical scrollVX, and Key Shift +5.
-	if len(g.l8.birds) != 0 {
-		t.Fatalf("expected pure strings alone on initial Bars 1-3, got %d birds", len(g.l8.birds))
+	if len(g.l8.birds) == 0 {
+		t.Fatalf("expected Level 9 initial bars to spawn beat-locked Chorus birds")
 	}
 	for i := 0; i < 3; i++ {
 		g.l8.spawnMovementBar()
@@ -1348,27 +1350,29 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 		t.Fatalf("expected Bar 6 to spawn beat-locked Chorus birds")
 	}
 	b := g.l8.birds[0]
-	var matchedViolin *l8SongNote
+	var matchedMel *l8SongNote
 	for i := range g.l8.songNotes {
 		nt := &g.l8.songNotes[i]
-		if nt.inst == chamber.InstViolin && nt.x == b.x {
-			matchedViolin = nt
-			break
+		if nt.x == b.x && (nt.inst == chamber.InstViolin || nt.inst == chamber.InstCello || nt.inst == chamber.InstViola || nt.inst == chamber.InstContrabass) {
+			matchedMel = nt
+			if nt.inst == chamber.InstViolin {
+				break
+			}
 		}
 	}
-	if matchedViolin == nil {
-		t.Fatalf("expected measure Chorus bird at x=%.2f to share exact beat X with a Violin note", b.x)
+	if matchedMel == nil {
+		t.Fatalf("expected measure Chorus bird at x=%.2f to share exact beat X with a melody note", b.x)
 	}
-	diff := b.midi - matchedViolin.midi
+	diff := b.midi - matchedMel.midi
 	if diff < 0 {
 		diff = -diff
 	}
 	if mod := diff % 12; mod == 1 || mod == 11 {
-		t.Fatalf("expected consonant harmony (no minor 2nd/major 7th clash), bird=%d violin=%d", b.midi, matchedViolin.midi)
+		t.Fatalf("expected consonant harmony (no minor 2nd/major 7th clash), bird=%d mel=%d", b.midi, matchedMel.midi)
 	}
-	dxBefore := matchedViolin.x - b.x
+	dxBefore := matchedMel.x - b.x
 	g.updateLevel8()
-	dxAfter := matchedViolin.x - g.l8.birds[0].x
+	dxAfter := matchedMel.x - g.l8.birds[0].x
 	if dxAfter != dxBefore {
 		t.Fatalf("expected bird and Violin note to scroll identically at scrollVX, dxBefore=%.4f dxAfter=%.4f", dxBefore, dxAfter)
 	}
@@ -1382,8 +1386,8 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 
 	// 3. Catching a Chorus bird ahead of playhead queues an unplayed note at exact beat X (NOT in flourish).
 	g2 := newGame()
-	g2.level = 8
-	g2.l8 = newLevel8State(false)
+	g2.level = 9
+	g2.l8 = newComposerState(9, false)
 	earlyX := l8PlayheadX + 120
 	early := &l8Songbird{x: earlyX, y: 260, flockID: 55, flockSize: 4, midi: 72, durTicks: 58, spriteName: "l1_fg_14"}
 	g2.catchSongbird(early)
@@ -1402,12 +1406,12 @@ func TestLevel8ChorusHarmonicAndBeatSync(t *testing.T) {
 }
 
 func TestLevel8PacingSparserUpFrontAndBuildsTowardFinale(t *testing.T) {
-	// First Third (Mov I, after onboarding timers pass): maxGroups=1, Orbs blocked, Signs unlocked, Chorus active.
+	// Level 9 First Third (after onboarding timers pass): maxGroups=1, Orbs blocked, Signs unlocked, Chorus active.
 	g := newGame()
-	g.level = 8
-	g.l8 = newLevel8State(false)
+	g.level = 9
+	g.l8 = newComposerState(9, false)
 	g.l8.movement = 0
-	g.l8.ticks = 2400
+	g.l8.ticks = 400
 	g.l8.lastSpawnTick = 0
 	g.l8.birdRestBars = 0
 	g.l8.birdRunBars = 2
@@ -1419,14 +1423,14 @@ func TestLevel8PacingSparserUpFrontAndBuildsTowardFinale(t *testing.T) {
 	g.l8.nextGoatTick = 99999
 	g.updateLevel8()
 	if len(g.l8.signs) == 0 || len(g.l8.orbs) != 0 || len(g.l8.birds) == 0 {
-		t.Fatalf("First Third (Mov I) should unlock signs, block orbs, and allow birds; got birds=%d signs=%d orbs=%d",
+		t.Fatalf("First Third (L9) should unlock signs, block orbs, and allow birds; got birds=%d signs=%d orbs=%d",
 			len(g.l8.birds), len(g.l8.signs), len(g.l8.orbs))
 	}
 
-	// Middle Third (Mov II, ticks=3600): unlocks Modifier Orbs and allows 2 concurrent non-bird groups.
+	// Level 10 Middle Third (Mov II, ticks=3600): unlocks Modifier Orbs and allows 2 concurrent non-bird groups.
 	g2 := newGame()
-	g2.level = 8
-	g2.l8 = newLevel8State(false)
+	g2.level = 10
+	g2.l8 = newComposerState(10, false)
 	g2.l8.movement = 1
 	g2.l8.ticks = 3600
 	g2.l8.lastSpawnTick = 0
@@ -1440,10 +1444,10 @@ func TestLevel8PacingSparserUpFrontAndBuildsTowardFinale(t *testing.T) {
 		t.Fatalf("Middle Third (Mov II) should unlock Modifier Orbs")
 	}
 
-	// Final Third (Mov V, ticks=6600): permits up to 3 concurrent sky groups at full pace.
+	// Level 10 Final Third (Mov V, ticks=6600): permits up to 3 concurrent sky groups at full pace.
 	g5 := newGame()
-	g5.level = 8
-	g5.l8 = newLevel8State(false)
+	g5.level = 10
+	g5.l8 = newComposerState(10, false)
 	g5.l8.movement = 4
 	g5.l8.ticks = 6600
 	g5.l8.nextGoatTick = 99999
@@ -2411,8 +2415,8 @@ func TestLevel8MobileDirectSliderAndBeatLockedChorus(t *testing.T) {
 	for _, mobile := range []bool{false, true} {
 		gm := newGame()
 		gm.mobileMode = mobile
-		gm.level = 8
-		gm.l8 = newLevel8State(mobile)
+		gm.level = 9
+		gm.l8 = newComposerState(9, mobile)
 		sm := gm.l8
 		sm.preIntroTicks = 0
 		sm.introTicks = 0
@@ -2633,8 +2637,8 @@ func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
 
 	for tier := 0; tier <= 3; tier++ {
 		g := newGame()
-		g.level = 8
-		g.l8 = newLevel8State(false)
+		g.level = 10
+		g.l8 = newComposerState(10, false)
 		g.l8.finaleTier = tier
 		g.beginWinEnding(false)
 		if g.l8.finishedFullSymphony || g.run.l8FullSymphony {
@@ -2644,18 +2648,18 @@ func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
 			t.Fatalf("tier %d: expected base score %d without +%d bonus, got %d",
 				tier, baseBonuses[tier], l8FullSymphonyBonus, g.score)
 		}
-		if !strings.Contains(g.l8.banner, "UNFINISHED") {
-			t.Fatalf("tier %d: expected unfinished-movement banner, got %q", tier, g.l8.banner)
+		if !strings.Contains(g.l8.banner, "MISSED FULL MOVEMENT BONUS") && !strings.Contains(g.l8.banner, "ALMOST") {
+			t.Fatalf("tier %d: expected missed-movement-bonus banner, got %q", tier, g.l8.banner)
 		}
 		sawMissedImpact := false
 		for _, imp := range g.l8.popups {
-			if strings.Contains(imp.text, "MISSED MOV V BONUS") {
+			if strings.Contains(imp.text, "MISSED FULL MOVEMENT BONUS") {
 				sawMissedImpact = true
 				break
 			}
 		}
 		if !sawMissedImpact {
-			t.Fatalf("tier %d: expected missed-bonus popup text immediately on beginWinEnding(false), got %+v", tier, g.l8.popups)
+			t.Fatalf("tier %d: expected 'MISSED FULL MOVEMENT BONUS' popup immediately on beginWinEnding(false), got %+v", tier, g.l8.popups)
 		}
 		for i := 0; i < winDurs[tier]; i++ {
 			if g.phase == phaseFinale {
@@ -2666,7 +2670,7 @@ func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
 		if g.phase != phaseFinale || !g.finaleWon {
 			t.Fatalf("tier %d: expected phaseFinale(won=true), got phase=%v won=%v", tier, g.phase, g.finaleWon)
 		}
-		if !strings.Contains(g.l8.banner, "NO MOV V BONUS") && !strings.Contains(g.l8.banner, "MISSED +1000") {
+		if !strings.Contains(g.l8.banner, "MISSED FULL MOVEMENT BONUS") && !strings.Contains(g.l8.banner, "WAH-WAH-WAAAH") {
 			t.Fatalf("tier %d: expected final coda missed-bonus banner, got %q", tier, g.l8.banner)
 		}
 		sawSigh := map[int32]bool{}
@@ -2712,8 +2716,8 @@ func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
 
 	// Verify Goat Bust collapse ending emits goat laughter on start and mid-collapse.
 	gc := newGame()
-	gc.level = 8
-	gc.l8 = newLevel8State(false)
+	gc.level = 10
+	gc.l8 = newComposerState(10, false)
 	gc.beginCollapseEnding()
 	if !strings.Contains(gc.l8.banner, "GOAT BUSTED") || !strings.Contains(gc.l8.banner, "LAUGHS") {
 		t.Fatalf("expected goat-busted laughter banner, got %q", gc.l8.banner)
@@ -2737,5 +2741,214 @@ func TestLevel8MissedMovementFailTrumpetsAndGoatBustLaughter(t *testing.T) {
 	}
 	if gc.phase != phaseFinale || gc.finaleWon {
 		t.Fatalf("expected phaseFinale(won=false) after collapse, got phase=%v won=%v", gc.phase, gc.finaleWon)
+	}
+}
+
+func TestLevel8PureStrings60sNaturalEndAndAdvanceTo9(t *testing.T) {
+	g := newGame()
+	g.level = 8
+	g.l8 = newComposerState(8, false)
+	s := g.l8
+	if s.totalTicks != l8ShortDurTicks || s.hasChorus() || s.hasMovements() || !s.hasNaturalSongEnd() || s.naturalEndBars != l8NaturalEndBars {
+		t.Fatalf("unexpected L8 flags: total=%d chorus=%v mov=%v nat=%v bars=%d",
+			s.totalTicks, s.hasChorus(), s.hasMovements(), s.hasNaturalSongEnd(), s.naturalEndBars)
+	}
+	// Spawn many bars and verify zero chorus birds and zero movement roosters in L8.
+	s.birdRestBars = 0
+	s.birdRunBars = 4
+	for i := 0; i < 30; i++ {
+		s.spawnMovementBar()
+	}
+	if len(s.birds) != 0 {
+		t.Fatalf("expected 0 chorus birds in L8 Pure Strings, got %d", len(s.birds))
+	}
+	if !s.naturalEndSpawned {
+		t.Fatalf("expected FINE natural end double barline spawned in L8")
+	}
+	s.nextRoostTick = 0
+	s.ticks = 300
+	g.updateL8Spawners(s)
+	if len(s.roosters) != 0 {
+		t.Fatalf("expected 0 movement roosters in L8, got %d", len(s.roosters))
+	}
+	// Reaching naturalEndBars triggers win ending and chains into Level 9.
+	s.barsCompleted = s.naturalEndBars
+	g.updateLevel8()
+	if g.l8.ending != l8EndWin || !g.l8.finishedFullSymphony {
+		t.Fatalf("expected natural FINE win in L8, got ending=%v full=%v", g.l8.ending, g.l8.finishedFullSymphony)
+	}
+	for i := 0; i < l8WinDurTicks+20; i++ {
+		if g.level == 9 {
+			break
+		}
+		g.updateLevel8()
+	}
+	if g.level != 9 || g.l8.level != 9 || g.phase != phaseComposer {
+		t.Fatalf("expected L8 win to advance into L9, got level=%d l8.level=%d phase=%v", g.level, g.l8.level, g.phase)
+	}
+}
+
+func TestLevel9ChorusChainingSwoopWeaveGoatsAndAdvanceTo10(t *testing.T) {
+	g := newGame()
+	g.level = 9
+	g.l8 = newComposerState(9, false)
+	s := g.l8
+	if s.totalTicks != l8ShortDurTicks || !s.hasChorus() || s.hasMovements() || !s.hasNaturalSongEnd() || s.naturalEndBars != l9NaturalEndBars {
+		t.Fatalf("unexpected L9 flags: total=%d chorus=%v mov=%v nat=%v bars=%d",
+			s.totalTicks, s.hasChorus(), s.hasMovements(), s.hasNaturalSongEnd(), s.naturalEndBars)
+	}
+	// Verify Swoop and Weave goat strategies spawn in L9.
+	seenSwoop, seenWeave := false, false
+	for i := 0; i < 6; i++ {
+		s.goats = nil
+		s.nextGoatTick = 0
+		g.updateL8Spawners(s)
+		for _, gt := range s.goats {
+			if gt.strategy == l8GoatStratSwoop {
+				seenSwoop = true
+			}
+			if gt.strategy == l8GoatStratWeave {
+				seenWeave = true
+			}
+		}
+	}
+	if !seenSwoop || !seenWeave {
+		t.Fatalf("expected L9 to spawn both Swoop (%v) and Weave (%v) goats", seenSwoop, seenWeave)
+	}
+	// Verify win chains to Level 10.
+	s.barsCompleted = s.naturalEndBars
+	g.updateLevel8()
+	for i := 0; i < l8WinDurTicks+20; i++ {
+		if g.level == 10 {
+			break
+		}
+		g.updateLevel8()
+	}
+	if g.level != 10 || g.l8.level != 10 || g.phase != phaseComposer {
+		t.Fatalf("expected L9 win to advance into L10, got level=%d l8.level=%d phase=%v", g.level, g.l8.level, g.phase)
+	}
+}
+
+func TestLevel10QueuedInstrumentsRangeRoosterActionAndFeintPincerGoats(t *testing.T) {
+	g := newGame()
+	g.level = 10
+	g.l8 = newComposerState(10, false)
+	s := g.l8
+	if s.totalTicks != l10FullDurTicks || s.hasChorus() || !s.hasMovements() || !s.usesQueuedInstrumentation() || s.hasNaturalSongEnd() {
+		t.Fatalf("unexpected L10 flags: total=%d chorus=%v mov=%v queue=%v nat=%v",
+			s.totalTicks, s.hasChorus(), s.hasMovements(), s.usesQueuedInstrumentation(), s.hasNaturalSongEnd())
+	}
+	// Zero chorus birds in Level 10.
+	s.birdRestBars = 0
+	s.birdRunBars = 4
+	for i := 0; i < 8; i++ {
+		s.spawnMovementBar()
+	}
+	if len(s.birds) != 0 {
+		t.Fatalf("expected 0 chorus birds in L10, got %d", len(s.birds))
+	}
+	// Queued instrumentation must NOT alter playingVoices mid-movement; applies only on advanceMovement.
+	origPlaying := s.playingVoices
+	g.catchSoloRelic(&l8SoloRelic{x: 300, y: 240, slot: l8SlotCello})
+	if s.playingVoices != origPlaying {
+		t.Fatalf("expected playingVoices unchanged mid-movement, got %v vs %v", s.playingVoices, origPlaying)
+	}
+	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotCello] {
+		t.Fatalf("expected Cello queued for next movement, hasQueued=%v voices=%v", s.hasQueuedRoster, s.queuedVoices)
+	}
+	// Passive body collision with Movement Rooster must NOT catch it in L10.
+	r := l8Rooster{x: s.donkeyX(), y: l8DonkeyBaseY + s.donkeyY, vx: -158, combo: [2]byte{'D', 'O'}, inRange: true}
+	s.roosters = []l8Rooster{r}
+	g.updateL8Actors(s, l8DonkeyBaseY+s.donkeyY)
+	if s.movement != 0 || len(s.roosters) != 1 {
+		t.Fatalf("expected passive collision NOT to advance movement in L10, mov=%d roosters=%d", s.movement, len(s.roosters))
+	}
+	// Out-of-range desktop key combo must fail.
+	s.roosters[0].inRange = false
+	g.tryTriggerL10RoosterKey('D')
+	g.tryTriggerL10RoosterKey('O')
+	if s.movement != 0 {
+		t.Fatalf("expected out-of-range key combo NOT to advance movement")
+	}
+	// In-range desktop 2-letter combo advances movement AND applies queued roster!
+	s.roosters[0].inRange = true
+	g.tryTriggerL10RoosterKey('D')
+	g.tryTriggerL10RoosterKey('O')
+	if s.movement != 1 {
+		t.Fatalf("expected in-range [D][O] combo to advance movement to 1, got %d", s.movement)
+	}
+	if !s.playingVoices[l8SlotCello] || s.playingVoices[l8SlotViolin] || s.hasQueuedRoster {
+		t.Fatalf("expected queued Cello-only roster applied on movement 1, playing=%v hasQueued=%v", s.playingVoices, s.hasQueuedRoster)
+	}
+	// Mobile double-tap advances movement when in range.
+	gm := newGame()
+	gm.mobileMode = true
+	gm.level = 10
+	gm.l8 = newComposerState(10, true)
+	gm.l8.roosters = []l8Rooster{{x: l8MobileDonkeyX + 120, y: 260, inRange: true}}
+	gm.tryTapL10Rooster(&gm.l8.roosters[0], 260)
+	if gm.l8.movement != 0 {
+		t.Fatalf("expected single tap NOT to advance movement")
+	}
+	gm.l8.ticks += 10
+	gm.tryTapL10Rooster(&gm.l8.roosters[0], 260)
+	if gm.l8.movement != 1 {
+		t.Fatalf("expected mobile double-tap in range to advance movement to 1, got %d", gm.l8.movement)
+	}
+	// Verify Feint and Pincer goat strategies spawn in L10.
+	seenFeint, seenPincer := false, false
+	for i := 0; i < 6; i++ {
+		s.goats = nil
+		s.nextGoatTick = 0
+		g.updateL8Spawners(s)
+		for _, gt := range s.goats {
+			if gt.strategy == l8GoatStratFeint {
+				seenFeint = true
+			}
+			if gt.strategy == l8GoatStratPincer {
+				seenPincer = true
+			}
+		}
+	}
+	if !seenFeint || !seenPincer {
+		t.Fatalf("expected L10 to spawn both Feint (%v) and Pincer (%v) goats", seenFeint, seenPincer)
+	}
+	// Verify medallion toggle queuing (setLevel8Spotlight) on L10.
+	origM1Playing := s.playingVoices
+	g.setLevel8Spotlight(l8SlotBass)
+	if s.playingVoices != origM1Playing {
+		t.Fatalf("expected setLevel8Spotlight NOT to alter playingVoices mid-movement")
+	}
+	if !s.hasQueuedRoster || !s.queuedVoices[l8SlotBass] || s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected Bass-only queued after first toggle, got %v", s.queuedVoices)
+	}
+	g.setLevel8Spotlight(l8SlotViolin)
+	if !s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected Bass+Violin queued after second toggle, got %v", s.queuedVoices)
+	}
+	g.setLevel8Spotlight(l8SlotBass)
+	if s.queuedVoices[l8SlotBass] || !s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected Bass toggled off leaving Violin queued, got %v", s.queuedVoices)
+	}
+	g.setLevel8Spotlight(l8SlotViolin)
+	if !s.queuedVoices[l8SlotViolin] {
+		t.Fatalf("expected last queued voice Violin to remain true (cannot leave 0 voices queued), got %v", s.queuedVoices)
+	}
+}
+
+func TestNoLegacyMissedMovVWording(t *testing.T) {
+	files := []string{"finale.go", "level8_endings.go", "level8_render.go", "level8_model.go", "level8_state.go"}
+	banned := []string{"MISSED MOV V", "NO MOV V", "MOV V BONUS"}
+	for _, fn := range files {
+		data, err := os.ReadFile(fn)
+		if err != nil {
+			t.Fatalf("read %s: %v", fn, err)
+		}
+		txt := string(data)
+		for _, bad := range banned {
+			if strings.Contains(txt, bad) {
+				t.Fatalf("%s still contains legacy wording %q", fn, bad)
+			}
+		}
 	}
 }

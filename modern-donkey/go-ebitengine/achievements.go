@@ -52,7 +52,7 @@ var allAchievements = []achievementDef{
 	{"score_500", "Century Mark", "Reach 1,200 points in a run", 0, func(g *game) bool { return g.score >= 1200 }},
 	{"score_2000", "High Roller", "Reach 5,000 points in a run", 2, func(g *game) bool { return g.score >= 5000 }},
 	{"score_5000", "Grandmaster", "Reach 12,000 points in a run", 3, func(g *game) bool { return g.score >= 12000 }},
-	{"win_run", "Pasture Champion", "Win all 8 levels", 2, func(g *game) bool { return g.finaleWon }},
+	{"win_run", "Pasture Champion", "Win all 10 levels", 2, func(g *game) bool { return g.finaleWon }},
 	{"untouchable", "Untouchable", "Win with 4+ lives left", 3, func(g *game) bool { return g.finaleWon && g.lives >= 4 }},
 }
 

@@ -35,6 +35,17 @@ func (g *game) l8IntroSkipPressed() bool {
 	return false
 }
 
+func roosterInActionRange(s *level8State, rx float64) bool {
+	if s == nil {
+		return false
+	}
+	dx := s.donkeyX()
+	if s.mobile {
+		return rx >= dx-180 && rx <= dx+440
+	}
+	return rx >= dx-40 && rx <= dx+440
+}
+
 func (g *game) handleLevel8Input() bool {
 	s := g.l8
 	inIntro := s.preIntroTicks > 0 || s.introTicks > 0
@@ -49,6 +60,14 @@ func (g *game) handleLevel8Input() bool {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.finishLevel8()
 		return true
+	}
+	if !inIntro && s.ending == l8EndNone && s.hasMovements() && !g.controls().isMobile() {
+		for k := ebiten.KeyA; k <= ebiten.KeyZ; k++ {
+			if inpututil.IsKeyJustPressed(k) {
+				ch := byte('A' + (k - ebiten.KeyA))
+				g.tryTriggerL10RoosterKey(ch)
+			}
+		}
 	}
 
 	mx, my := ebiten.CursorPosition()
@@ -96,6 +115,15 @@ func (g *game) handleLevel8Input() bool {
 				}
 			}
 		}
+		if !s.hoverValid && s.usesQueuedInstrumentation() {
+			xs, cy, r := s.medallionLayout()
+			for _, mx := range xs {
+				if math.Hypot(s.hoverX-mx, s.hoverY-cy) <= r+12 {
+					s.hoverValid = true
+					break
+				}
+			}
+		}
 	}
 
 	pressed := false
@@ -120,7 +148,11 @@ func (g *game) handleLevel8Input() bool {
 			return false
 		}
 		if fy >= 12 && fy <= finishY1 && fx >= finishX0 && fx <= worldW-20 {
-			g.finishLevel8()
+			if s.level == 8 || s.level == 9 {
+				g.enterComposerLevel(s.level + 1)
+			} else {
+				g.finishLevel8()
+			}
 			return true
 		}
 		if inIntro {
@@ -129,13 +161,35 @@ func (g *game) handleLevel8Input() bool {
 		if s.ending != l8EndNone {
 			return false
 		}
-		for i := range s.roosters {
-			r := &s.roosters[i]
-			ry := r.y + math.Sin(r.phase)*28
-			if !r.caught && math.Hypot(fx-r.x, fy-ry) < 56+pad {
-				r.caught = true
-				g.advanceMovement(r.x, ry)
-				return false
+		if s.usesQueuedInstrumentation() {
+			xs, cy, r := s.medallionLayout()
+			for i, mx := range xs {
+				if math.Hypot(fx-mx, fy-cy) <= r+16+pad {
+					g.setLevel8Spotlight(l8VoiceSlot(i))
+					return false
+				}
+			}
+		}
+		if s.hasMovements() {
+			if g.controls().isMobile() {
+				for i := range s.roosters {
+					r := &s.roosters[i]
+					ry := r.y + math.Sin(r.phase)*28
+					if !r.caught && r.inRange && math.Hypot(fx-r.x, fy-ry) <= 96 {
+						g.tryTapL10Rooster(r, ry)
+						return false
+					}
+				}
+			}
+		} else {
+			for i := range s.roosters {
+				r := &s.roosters[i]
+				ry := r.y + math.Sin(r.phase)*28
+				if !r.caught && math.Hypot(fx-r.x, fy-ry) < 56+pad {
+					r.caught = true
+					g.advanceMovement(r.x, ry)
+					return false
+				}
 			}
 		}
 		for i := range s.orbs {
@@ -177,6 +231,13 @@ func (g *game) handleLevel8Input() bool {
 	}
 
 	if g.controls().isMobile() {
+		inL10Medallion := func(tx, ty int) bool {
+			if !s.usesQueuedInstrumentation() {
+				return false
+			}
+			_, cy, r := s.medallionLayout()
+			return float64(ty) >= cy-r-18
+		}
 		ids := ebiten.TouchIDs()
 		chosen := false
 		var chosenID ebiten.TouchID
@@ -187,7 +248,7 @@ func (g *game) handleLevel8Input() bool {
 					continue
 				}
 				tx, ty := ebiten.TouchPosition(id)
-				if !isTopLeftChromeArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) {
+				if !isTopLeftChromeArea(tx, ty) && !(tx >= worldW-190 && ty <= 72) && !inL10Medallion(tx, ty) {
 					chosen = true
 					chosenID = id
 					chosenY = ty
@@ -198,7 +259,7 @@ func (g *game) handleLevel8Input() bool {
 		if !chosen {
 			for _, id := range ids {
 				tx, ty := ebiten.TouchPosition(id)
-				if isTopLeftChromeArea(tx, ty) || (tx >= worldW-190 && ty <= 72) {
+				if isTopLeftChromeArea(tx, ty) || (tx >= worldW-190 && ty <= 72) || inL10Medallion(tx, ty) {
 					continue
 				}
 				chosen = true

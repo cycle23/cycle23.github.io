@@ -80,11 +80,39 @@ type gameAssets struct {
 	l8Far            *ebiten.Image
 	l8Mid            *ebiten.Image
 	l8Ground         *ebiten.Image
+	l9Sky            *ebiten.Image
+	l9Far            *ebiten.Image
+	l9Mid            *ebiten.Image
+	l9Ground         *ebiten.Image
+	l10Sky           *ebiten.Image
+	l10Far           *ebiten.Image
+	l10Mid           *ebiten.Image
+	l10Ground        *ebiten.Image
 	l8Lantern        *ebiten.Image
 	l8Bird           *ebiten.Image
 	l8Orb            *ebiten.Image
 	l8InstIcons      [chamber.NumInstruments]*ebiten.Image
 	l8Props          map[string]*ebiten.Image
+}
+
+func (a *gameAssets) composerBackdrop(level int) (sky, far, mid, ground *ebiten.Image) {
+	if a == nil {
+		return nil, nil, nil, nil
+	}
+	if a.l8Sky == nil {
+		a.loadLevel8Art()
+	}
+	switch level {
+	case 9:
+		if a.l9Sky != nil {
+			return a.l9Sky, a.l9Far, a.l9Mid, a.l9Ground
+		}
+	case 10:
+		if a.l10Sky != nil {
+			return a.l10Sky, a.l10Far, a.l10Mid, a.l10Ground
+		}
+	}
+	return a.l8Sky, a.l8Far, a.l8Mid, a.l8Ground
 }
 
 func (a *gameAssets) loadLevel8Art() {
@@ -95,6 +123,14 @@ func (a *gameAssets) loadLevel8Art() {
 	a.l8Far = loadEmbeddedPNG("assets/layers/l8_far.png")
 	a.l8Mid = loadEmbeddedPNG("assets/layers/l8_mid.png")
 	a.l8Ground = loadEmbeddedPNG("assets/layers/l8_ground.png")
+	a.l9Sky = loadEmbeddedPNG("assets/layers/l9_sky.png")
+	a.l9Far = loadEmbeddedPNG("assets/layers/l9_far.png")
+	a.l9Mid = loadEmbeddedPNG("assets/layers/l9_mid.png")
+	a.l9Ground = loadEmbeddedPNG("assets/layers/l9_ground.png")
+	a.l10Sky = loadEmbeddedPNG("assets/layers/l10_sky.png")
+	a.l10Far = loadEmbeddedPNG("assets/layers/l10_far.png")
+	a.l10Mid = loadEmbeddedPNG("assets/layers/l10_mid.png")
+	a.l10Ground = loadEmbeddedPNG("assets/layers/l10_ground.png")
 	a.l8Lantern = loadEmbeddedPNG("assets/props/l8_lantern.png")
 	a.l8Bird = loadEmbeddedPNG("assets/props/l8_bird.png")
 	a.l8Orb = loadEmbeddedPNG("assets/props/l8_orb.png")
@@ -104,12 +140,14 @@ func (a *gameAssets) loadLevel8Art() {
 	a.l8InstIcons[chamber.InstContrabass] = loadEmbeddedPNG("assets/props/l8_inst_contrabass.png")
 	a.l8InstIcons[chamber.InstPiano] = loadEmbeddedPNG("assets/props/l8_inst_piano.png")
 	a.l8InstIcons[chamber.InstTimpani] = loadEmbeddedPNG("assets/props/l8_inst_timpani.png")
-	a.l8Props = make(map[string]*ebiten.Image, 22)
+	a.l8Props = make(map[string]*ebiten.Image, 34)
 	for _, key := range []string{
 		"l1_fg_14", "l6_fg_12", "l2_fg_07", "l4_fg_08", "l2_fg_21", "l7_fg_11",
 		"l5_fg_21", "l7_fg_03", "l5_fg_13", "l2_fg_12", "l4_fg_17", "l1_fg_01",
 		"l2_fiddle_girl", "l6_fiddler", "l7_fg_01", "l1_fg_12", "pianist", "l2_fg_16", "l4_fg_19",
 		"l2_fg_11", "l2_fg_18", "l4_fg_22",
+		"l9_choir_bell", "l9_song_dove", "l9_tuning_fork", "l9_pipe_organ", "l9_moon_lyre", "l9_nightingale",
+		"l10_baton", "l10_french_horn", "l10_opera_mask", "l10_metronome", "l10_swan", "l10_crown_clef",
 	} {
 		if img := loadEmbeddedPNG(fmt.Sprintf("assets/props/%s.png", key)); img != nil {
 			a.l8Props[key] = img

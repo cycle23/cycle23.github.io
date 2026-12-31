@@ -258,6 +258,7 @@ type game struct {
 	fonts             *gameFonts
 	l8                *level8State
 	l8Composition     chamber.Composition
+	l8CompTickOffset  int
 	l8Ensemble        *chamber.Ensemble
 	l8Player          *audio.Player
 	titleMusicActive  bool
@@ -314,6 +315,7 @@ func (g *game) resetRound(resetRun bool) {
 		g.classicFlip = false
 		g.goatScale = 1
 		g.run = runStats{}
+		g.l8CompTickOffset = 0
 		g.goatPile = nil
 		g.goatPileTicks = 0
 		g.goatPileEchoTicks = 0

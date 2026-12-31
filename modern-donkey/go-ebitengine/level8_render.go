@@ -105,8 +105,16 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 	if s.preIntroTicks > 0 {
 		g.drawLevel8Scene(screen)
 		vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(14, 10, 22, 162), false)
-		topTxt := "LEVEL 8 / 8  ·  MUSIC SHEET WORLD"
-		subTxt := "LEVEL 8'S GOING TO REALLY CHANGE THE TUNE — GET READY!"
+		topTxt := "LEVEL 8 / 10  ·  PURE STRINGS"
+		subTxt := "60 SECONDS — RIDE THE STRINGS TO FINE BEFORE TIME RUNS OUT!"
+		switch s.level {
+		case 9:
+			topTxt = "LEVEL 9 / 10  ·  CHORAL HEIGHTS"
+			subTxt = "60 SECONDS — CHAIN CHORUS PHRASES & WATCH SWOOPING GOATS!"
+		case 10:
+			topTxt = "LEVEL 10 / 10  ·  FIVE-MOVEMENT SYMPHONY"
+			subTxt = "QUEUE INSTRUMENTS & TRIGGER ROOSTERS IN RANGE FOR MOVEMENTS I-V!"
+		}
 		bodyFace := subFace
 		var w1, w2 float64
 		if titleFace != nil {
@@ -161,20 +169,47 @@ func (g *game) drawLevel8(screen *ebiten.Image) {
 		case 1:
 			rx0, ry0, rx1, ry1 = 230, 136, 1190, 504
 			focusX, focusY, peakZoom, cardY = 700, 320, 1.18, 556
-			cardTitle = "2 / 4  ·  PLAY THE LIVING SCORE"
-			cardBody = "HIT CHORUS TO SING  ·  SIGNS & FORKS RESHAPE THE MUSIC"
+			switch s.level {
+			case 9:
+				cardTitle = "2 / 4  ·  CHAIN THE CHORUS"
+				cardBody = "HIT HIGH/LOW FORKS  ·  12x CHAIN ACTIVATES SKY MAGNET!"
+			case 10:
+				cardTitle = "2 / 4  ·  MOVEMENT ROOSTERS"
+				if g.controls().isMobile() {
+					cardBody = "DOUBLE-TAP ROOSTERS INSIDE THE RANGE ZONE TO ADVANCE!"
+				} else {
+					cardBody = "TYPE THE 2-LETTER COMBO WHEN A ROOSTER IS IN RANGE!"
+				}
+			default:
+				cardTitle = "2 / 4  ·  PLAY THE LIVING SCORE"
+				cardBody = "60s PURE STRINGS  ·  SIGNS & RELICS RESHAPE THE MUSIC"
+			}
 		case 2:
 			rx0, ry0, rx1, ry1 = 76, 96, 160, 584
 			focusX, focusY, peakZoom, cardY = 118, 340, 1.32, 260
 			borderClr = crimson
-			cardTitle = "3 / 4  ·  WATCH THE DISCORD METER!"
-			cardBody = "GOATS FILL DISCORD & SWIRL EYES  ·  CATCH RETUNE TO HEAL"
+			switch s.level {
+			case 9:
+				cardTitle = "3 / 4  ·  SWOOP & WEAVE GOATS!"
+				cardBody = "GOATS DIVE & WEAVE ACROSS LANES  ·  RETUNE TO HEAL!"
+			case 10:
+				cardTitle = "3 / 4  ·  FEINT & PINCER GOATS!"
+				cardBody = "EXPECT LATE SNAPS & PAIRS  ·  RETUNE TO CLEAR DISCORD!"
+			default:
+				cardTitle = "3 / 4  ·  WATCH THE DISCORD METER!"
+				cardBody = "GOATS SLOW TIME & SWIRL EYES  ·  CATCH RETUNE TO HEAL"
+			}
 		default:
 			rx0, ry0, rx1, ry1 = 4, 96, 76, 584
 			focusX, focusY, peakZoom, cardY = 40, 340, 1.32, 260
 			borderClr = gold
-			cardTitle = "4 / 4  ·  FILL THE FINALE METER!"
-			cardBody = "CATCH ZIPPY FINALE ROOSTERS FOR A BIGGER FINALE (LV 1-3)"
+			if s.level == 10 {
+				cardTitle = "4 / 4  ·  QUEUE NEXT MOVEMENT!"
+				cardBody = "MEDALLIONS SHOW PLAYING (GOLD) VS NEXT MOVEMENT (CYAN)"
+			} else {
+				cardTitle = "4 / 4  ·  FILL THE FINALE METER!"
+				cardBody = "CATCH ZIPPY FINALE ROOSTERS FOR A BIGGER FINALE (LV 1-3)"
+			}
 			vector.StrokeRect(g.l8IntroBuf, 360, 608, 560, 92, 3.0, gold, false)
 		}
 
@@ -285,9 +320,13 @@ func (g *game) drawLevel8Scene(screen *ebiten.Image) {
 }
 
 func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFace *text.GoTextFace, ox, oy, t float64) float64 {
-	// 1. Open-sky watercolor sky plane
-	if g.assets != nil && g.assets.l8Sky != nil {
-		drawAt(screen, g.assets.l8Sky, ox, oy)
+	// 1. Open-sky watercolor sky plane (per-level 8 / 9 / 10 backdrop)
+	var skyImg, farImg, midImg, groundImg *ebiten.Image
+	if g.assets != nil {
+		skyImg, farImg, midImg, groundImg = g.assets.composerBackdrop(s.level)
+	}
+	if skyImg != nil {
+		drawAt(screen, skyImg, ox, oy)
 	} else {
 		screen.Fill(color.RGBA{248, 240, 222, 255})
 	}
@@ -386,17 +425,17 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 	}
 
 	// 2b. True Multi-Plane Parallax Stack:
-	// l8Far (0.18x) -> Far Fireworks/Motes/Lanterns -> l8Mid (0.42x) -> Mid Growing Plants & Lanterns -> l8Ground (1.0x)
-	if g.assets != nil && g.assets.l8Far != nil {
-		drawTiledScaledAlpha(screen, g.assets.l8Far, s.scrollX*0.18-ox*0.3, 104+oy*0.3, 1.42, 0, 0, 1.0)
+	// far (0.18x) -> Far Fireworks/Motes/Lanterns -> mid (0.42x) -> Mid Growing Plants & Lanterns -> ground (1.0x)
+	if farImg != nil {
+		drawTiledScaledAlpha(screen, farImg, s.scrollX*0.18-ox*0.3, 104+oy*0.3, 1.42, 0, 0, 1.0)
 	}
 	drawLevel8FarSpectacles(screen, s)
-	if g.assets != nil && g.assets.l8Mid != nil {
-		drawTiled(screen, g.assets.l8Mid, s.scrollX*0.42-ox*0.6, 388+oy*0.6, 0, 0)
+	if midImg != nil {
+		drawTiled(screen, midImg, s.scrollX*0.42-ox*0.6, 388+oy*0.6, 0, 0)
 	}
 	drawLevel8MidSpectacles(screen, s, t)
-	if g.assets != nil && g.assets.l8Ground != nil {
-		drawTiled(screen, g.assets.l8Ground, s.scrollX-ox, 562+oy, 0, 0)
+	if groundImg != nil {
+		drawTiled(screen, groundImg, s.scrollX-ox, 562+oy, 0, 0)
 	}
 	if s.discord > 0.04 || s.goatCurse != l8CurseNone {
 		a := uint8(math.Min(1, s.discord+0.25) * 68)
@@ -463,12 +502,19 @@ func (g *game) drawL8Backdrop(screen *ebiten.Image, s *level8State, face, subFac
 				drawRoundedPill(screen, subFace, crestTxt, worldW/2, 188, 600, 48, color.RGBA{42, 32, 22, 240}, color.RGBA{236, 208, 140, 245}, color.RGBA{252, 242, 212, 255})
 				drawRoundedPill(screen, face, fmt.Sprintf("+%d FINALE  +  +%d FULL SYMPHONY", tierPts, l8FullSymphonyBonus), worldW/2, 236, 380, 30, color.RGBA{52, 86, 62, 238}, color.RGBA{218, 206, 152, 235}, color.White)
 			} else {
-				missTitle := "SURVIVED! — MOVEMENT V UNFINISHED"
-				if s.finaleTier > 0 {
-					missTitle = fmt.Sprintf("LV %d FINALE — MOVEMENT V UNFINISHED", s.finaleTier)
+				missTitle := "SURVIVED — SONG CUT SHORT"
+				missSub := fmt.Sprintf("+%d FINALE  ·  SONG CUT SHORT — MISSED FULL BONUS", tierPts)
+				if s.hasMovements() {
+					missTitle = "SURVIVED — MISSED FULL MOVEMENT BONUS"
+					missSub = fmt.Sprintf("+%d FINALE  ·  MISSED FULL MOVEMENT BONUS", tierPts)
+					if s.finaleTier > 0 {
+						missTitle = fmt.Sprintf("LV %d FINALE — MISSED FULL MOVEMENT BONUS", s.finaleTier)
+					}
+				} else if s.finaleTier > 0 {
+					missTitle = fmt.Sprintf("LV %d FINALE — SONG CUT SHORT", s.finaleTier)
 				}
-				drawRoundedPill(screen, subFace, missTitle, worldW/2, 188, 650, 48, color.RGBA{48, 32, 22, 242}, color.RGBA{236, 174, 96, 245}, color.RGBA{252, 236, 202, 255})
-				drawRoundedPill(screen, face, fmt.Sprintf("+%d FINALE  ·  MISSED +%d MOV V BONUS", tierPts, l8FullSymphonyBonus), worldW/2, 236, 460, 30, color.RGBA{124, 58, 32, 240}, color.RGBA{242, 186, 114, 240}, color.White)
+				drawRoundedPill(screen, subFace, missTitle, worldW/2, 188, 680, 48, color.RGBA{48, 32, 22, 242}, color.RGBA{236, 174, 96, 245}, color.RGBA{252, 236, 202, 255})
+				drawRoundedPill(screen, face, missSub, worldW/2, 236, 510, 30, color.RGBA{124, 58, 32, 240}, color.RGBA{242, 186, 114, 240}, color.White)
 			}
 		}
 	} else if s.ending == l8EndCollapse {
@@ -863,7 +909,10 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		case l8SlotPerc:
 			lbl = "SOLO: PIZZICATO"
 		}
-		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 114, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
+		if s.usesQueuedInstrumentation() {
+			lbl = "QUEUE: " + strings.ToUpper(l8Slots[rel.slot].name)
+		}
+		drawRoundedPill(screen, face, lbl, rel.x, ry-relicPillOff, 134, 20, color.RGBA{36, 28, 24, 228}, color.RGBA{232, 206, 148, 235}, color.White)
 	}
 
 	// 5c. Floating Wooden Musical Expression Signs (SIGNS trophies!)
@@ -892,10 +941,49 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		drawRoundedPill(screen, face, "RETUNE", l.x, ly-lantPillOff, 82, 20, color.RGBA{46, 34, 22, 235}, color.RGBA{232, 206, 148, 235}, color.RGBA{250, 238, 204, 255})
 	}
 
-	// 7. Golden Movement Roosters
+	// 7. Golden Movement Roosters (Level 10: range-gated action combo / mobile double-tap!)
+	if s.hasMovements() && len(s.roosters) > 0 && s.ending == l8EndNone {
+		dx := s.donkeyX()
+		xMin := dx - 40
+		if s.mobile {
+			xMin = dx - 180
+		}
+		xMax := dx + 440
+		if xMin < 140 {
+			xMin = 140
+		}
+		anyInRange := false
+		for _, r := range s.roosters {
+			if !r.caught && r.inRange {
+				anyInRange = true
+				break
+			}
+		}
+		guideClr := straightRGBA(116, 228, 220, 74)
+		fillClr := straightRGBA(116, 228, 220, 14)
+		if anyInRange {
+			pulse := float32(0.7 + 0.3*math.Sin(t*8.0))
+			guideClr = straightRGBA(248, 214, 108, uint8(150*pulse))
+			fillClr = straightRGBA(248, 214, 108, uint8(26*pulse))
+		}
+		vector.DrawFilledRect(screen, float32(xMin), float32(l8SkyY0), float32(xMax-xMin), float32(l8SkyY1-l8SkyY0), fillClr, false)
+		for gy := float32(l8SkyY0); gy < float32(l8SkyY1); gy += 22 {
+			gEnd := gy + 11
+			if gEnd > float32(l8SkyY1) {
+				gEnd = float32(l8SkyY1)
+			}
+			vector.StrokeLine(screen, float32(xMin), gy, float32(xMin), gEnd, 2.2, guideClr, vecAA())
+			vector.StrokeLine(screen, float32(xMax), gy, float32(xMax), gEnd, 2.2, guideClr, vecAA())
+		}
+	}
 	for _, r := range s.roosters {
 		ry := r.y + math.Sin(r.phase)*28
 		drawFillCircleFast(screen, float32(r.x), float32(ry), roostGlow, straightRGBA(244, 216, 142, 48))
+		if s.hasMovements() && r.inRange {
+			retR := float32(42 + 7*math.Sin(t*10.0))
+			vector.StrokeCircle(screen, float32(r.x), float32(ry), retR, 3.0, straightRGBA(252, 224, 114, 238), vecAA())
+			vector.StrokeCircle(screen, float32(r.x), float32(ry), retR+8, 1.8, straightRGBA(116, 232, 224, 195), vecAA())
+		}
 		if g.assets != nil && g.assets.coin != nil {
 			if cf := g.assets.coinFrame(g.frames); cf != nil {
 				op := &ebiten.DrawImageOptions{}
@@ -910,7 +998,44 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 		} else {
 			drawFillCircleFast(screen, float32(r.x), float32(ry), 22*float32(roostScale), roosterYellow)
 		}
-		drawRoundedPill(screen, face, "NEXT PART ->", r.x, ry-roostPillOff, 118, 22, color.RGBA{46, 32, 20, 238}, color.RGBA{232, 202, 128, 235}, color.RGBA{250, 236, 198, 255})
+		if s.hasMovements() {
+			if !r.inRange {
+				drawRoundedPill(screen, face, "WAIT FOR RANGE", r.x, ry-roostPillOff, 144, 22, color.RGBA{38, 30, 24, 228}, color.RGBA{176, 152, 116, 225}, color.RGBA{230, 218, 194, 255})
+			} else if g.controls().isMobile() {
+				lbl := "DOUBLE TAP!"
+				bd := color.RGBA{252, 224, 114, 248}
+				if r.tapCount == 1 {
+					lbl = "TAP AGAIN! (1/2)"
+					bd = color.RGBA{116, 236, 224, 255}
+				}
+				drawRoundedPill(screen, face, lbl, r.x, ry-roostPillOff, 152, 24, color.RGBA{46, 32, 18, 246}, bd, roosterYellow)
+				drawRoundedPill(screen, face, "NEXT PART: DOUBLE-TAP ROOSTER", worldW/2, 540, 320, 28, color.RGBA{34, 26, 18, 238}, bd, color.White)
+			} else {
+				c0 := string(r.combo[0])
+				c1 := string(r.combo[1])
+				b0Bg := color.RGBA{42, 30, 18, 246}
+				b0Bd := color.RGBA{252, 224, 114, 248}
+				b0Fg := color.RGBA{255, 244, 204, 255}
+				b1Bg := color.RGBA{42, 30, 18, 246}
+				b1Bd := color.RGBA{252, 224, 114, 248}
+				if r.comboHit == 1 {
+					b0Bg = color.RGBA{34, 108, 86, 248}
+					b0Bd = color.RGBA{136, 244, 218, 255}
+					b0Fg = color.RGBA{255, 255, 255, 255}
+					b1Bg = color.RGBA{92, 62, 18, 248}
+					b1Bd = color.RGBA{255, 238, 128, 255}
+				}
+				drawRoundedPill(screen, face, c0, r.x-24, ry-roostPillOff, 36, 28, b0Bg, b0Bd, b0Fg)
+				drawRoundedPill(screen, face, c1, r.x+24, ry-roostPillOff, 36, 28, b1Bg, b1Bd, color.White)
+				prompt := fmt.Sprintf("NEXT PART: PRESS [%s][%s]", c0, c1)
+				if r.comboHit == 1 {
+					prompt = fmt.Sprintf("NOW PRESS [%s]!", c1)
+				}
+				drawRoundedPill(screen, face, prompt, worldW/2, 540, 290, 28, color.RGBA{34, 26, 18, 238}, b1Bd, roosterYellow)
+			}
+		} else {
+			drawRoundedPill(screen, face, "NEXT PART ->", r.x, ry-roostPillOff, 118, 22, color.RGBA{46, 32, 20, 238}, color.RGBA{232, 202, 128, 235}, color.RGBA{250, 236, 198, 255})
+		}
 	}
 
 	// 8. Luminous Modifier Orbs (premultiplied soft halo + crisp 3D rim)
@@ -1205,12 +1330,47 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			rot = -0.10
 			goatLbl = "LOCKED!"
 			dkStop := s.donkeyX() - 10
-			for lx := gx - 42; lx > dkStop; lx -= 28 {
-				xEnd := lx - 14
-				if xEnd < dkStop {
-					xEnd = dkStop
+			switch gt.strategy {
+			case l8GoatStratSwoop:
+				goatLbl = "DIVE!"
+				ex := dkStop
+				ey := math.Max(140, math.Min(534, gy+gt.diveVY*0.75))
+				steps := 10
+				for k := 0; k < steps; k += 2 {
+					u0 := float64(k) / float64(steps)
+					u1 := math.Min(1.0, float64(k+1)/float64(steps))
+					vector.StrokeLine(screen, float32(gx+(ex-gx)*u0), float32(gy+(ey-gy)*u0), float32(gx+(ex-gx)*u1), float32(gy+(ey-gy)*u1), 2.8, straightRGBA(242, 118, 68, 195), vecAA())
 				}
-				vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(222, 62, 68, 175), vecAA())
+			case l8GoatStratWeave:
+				goatLbl = "WEAVE!"
+				for lx := gx - 42; lx > dkStop; lx -= 24 {
+					y0 := gt.waveBaseY + math.Sin(gt.wavePhase+(gx-lx)*0.025)*72
+					y1 := gt.waveBaseY + math.Sin(gt.wavePhase+(gx-lx+12)*0.025)*72
+					vector.StrokeLine(screen, float32(lx), float32(y0), float32(lx-12), float32(y1), 2.6, straightRGBA(198, 112, 238, 185), vecAA())
+				}
+			case l8GoatStratFeint:
+				goatLbl = "FEINT!"
+				if gt.feintDone {
+					vector.StrokeLine(screen, float32(gx), float32(gy), float32(gx), float32(gt.feintTargetY), 2.4, straightRGBA(252, 206, 78, 195), vecAA())
+				}
+				for lx := gx - 42; lx > dkStop; lx -= 28 {
+					xEnd := math.Max(dkStop, lx-14)
+					vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(246, 196, 68, 185), vecAA())
+				}
+			case l8GoatStratPincer:
+				goatLbl = "PINCER!"
+				for lx := gx - 42; lx > dkStop; lx -= 28 {
+					xEnd := math.Max(dkStop, lx-14)
+					vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(232, 72, 128, 185), vecAA())
+				}
+			default:
+				for lx := gx - 42; lx > dkStop; lx -= 28 {
+					xEnd := lx - 14
+					if xEnd < dkStop {
+						xEnd = dkStop
+					}
+					vector.StrokeLine(screen, float32(lx), float32(gy), float32(xEnd), float32(gy), 2.6, straightRGBA(222, 62, 68, 175), vecAA())
+				}
 			}
 			pulse := float32(math.Abs(math.Sin(float64(g.frames) * 0.45)))
 			drawFillCircleFast(screen, float32(gx+32*sc), float32(gy+28), 7+5*pulse, straightRGBA(226, 202, 168, 135))
@@ -1221,6 +1381,16 @@ func (g *game) drawL8Actors(screen *ebiten.Image, s *level8State, face *text.GoT
 			rot = -0.16
 			animFrames = g.frames * 2
 			goatLbl = "CHARGING!"
+			switch gt.strategy {
+			case l8GoatStratSwoop:
+				goatLbl = "DIVING!"
+			case l8GoatStratWeave:
+				goatLbl = "WEAVING!"
+			case l8GoatStratFeint:
+				goatLbl = "SNAP!"
+			case l8GoatStratPincer:
+				goatLbl = "PINCER!"
+			}
 			for j := 0; j < 3; j++ {
 				ly := float32(gy - 14 + float64(j)*15)
 				vector.StrokeLine(screen, float32(gx+44*sc), ly, float32(gx+96*sc+float64(j*12)), ly, 3.0, straightRGBA(238, 92, 78, 185), vecAA())
@@ -1449,25 +1619,40 @@ func (g *game) drawL8DonkeyAndImpacts(screen *ebiten.Image, s *level8State, face
 func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *text.GoTextFace, t float64) {
 	// 12. Fixed 4 Illustrated Instrument Medallions (Contrabass, Cello, Violin, Pizzicato)
 	xs, cy, _ := s.medallionLayout()
+	if s.usesQueuedInstrumentation() && face != nil {
+		lgBg := color.RGBA{28, 24, 22, 232}
+		lgBd := color.RGBA{116, 228, 220, 228}
+		if s.queuedBannerFlash > 0 && (s.queuedBannerFlash/4)%2 == 0 {
+			lgBg = color.RGBA{24, 62, 66, 246}
+			lgBd = color.RGBA{252, 224, 114, 250}
+		}
+		drawRoundedPill(screen, face, "PLAYING NOW (GOLD)  ·  QUEUED NEXT MOVEMENT (CYAN)", worldW/2, cy-float64(74), 480, 22, lgBg, lgBd, color.RGBA{240, 248, 248, 255})
+	}
 	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
 		sp := l8Slots[i]
 		var icon *ebiten.Image
 		if g.assets != nil {
 			icon = g.assets.l8InstIcons[sp.icon]
 		}
-		active := s.spotlight == i
-		dimmed := false
-		badge := "LEAD"
-		if s.flourishMode == l8BreakSoloCut {
-			active = i == s.soloCutSlot
-			dimmed = !active
-			badge = "SOLO"
-		} else if s.flourishMode == l8BreakDuoCut {
-			active = i == s.soloCutSlot || i == s.duoCutSlot
-			dimmed = !active
-			badge = "DUO"
+		if s.usesQueuedInstrumentation() {
+			playing := s.playingVoices[i]
+			queued := s.hasQueuedRoster && s.queuedVoices[i]
+			drawInstrumentMedallionEx(screen, face, sp.name, chamber.Catalog[sp.inst], icon, xs[i], cy, playing, s.slotPulse[i], "", !playing, true, playing, s.hasQueuedRoster, queued)
+		} else {
+			active := s.spotlight == i
+			dimmed := false
+			badge := "LEAD"
+			if s.flourishMode == l8BreakSoloCut {
+				active = i == s.soloCutSlot
+				dimmed = !active
+				badge = "SOLO"
+			} else if s.flourishMode == l8BreakDuoCut {
+				active = i == s.soloCutSlot || i == s.duoCutSlot
+				dimmed = !active
+				badge = "DUO"
+			}
+			drawInstrumentMedallion(screen, face, sp.name, chamber.Catalog[sp.inst], icon, xs[i], cy, active, s.slotPulse[i], badge, dimmed)
 		}
-		drawInstrumentMedallion(screen, face, sp.name, chamber.Catalog[sp.inst], icon, xs[i], cy, active, s.slotPulse[i], badge, dimmed)
 	}
 
 	// 12b. Twin ornate vertical meters on left margin: FINALE (cx=36) & DISCORD (cx=92)
@@ -1490,13 +1675,20 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	drawLevel8EncoreMeter(screen, face, s, t, dispFinale, finaleSpotlight)
 	drawLevel8DiscordMeter(screen, face, s, t, dispDiscord, discordSpotlight)
 
-	// 13. Top Movement Progress Bar (LV 8/8 · I · II · III · IV · V), Score, Bad Goat Counter & Finish
+	// 13. Top Progress Bar (LV 8/9 Song Bar vs LV 10 Movements I-V), Score, Bad Goat Counter & Action
 	remSecs := (s.totalTicks - s.ticks) / 60
 	if remSecs < 0 {
 		remSecs = 0
 	}
 	spec := s.currentMovement()
-	hdr := fmt.Sprintf("LV 8/8 · %d:%02d · %s · %s", remSecs/60, remSecs%60, spec.Roman, spec.Name)
+	hdr := fmt.Sprintf("LV %d/10 · %d:%02d · %s · %s", s.level, remSecs/60, remSecs%60, spec.Roman, spec.Name)
+	if s.hasNaturalSongEnd() {
+		modeName := "PURE STRINGS"
+		if s.level == 9 {
+			modeName = "CHORAL HEIGHTS"
+		}
+		hdr = fmt.Sprintf("LV %d/10 · %d:%02d · %s", s.level, remSecs/60, remSecs%60, modeName)
+	}
 	if s.mobile {
 		drawRoundedPill(screen, face, hdr, 272, 32, 264, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, roosterYellow)
 		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 474, 32, 124, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
@@ -1505,31 +1697,53 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 		drawRoundedPill(screen, face, fmt.Sprintf("SCORE %d", g.score), 404, 32, 132, 34, color.RGBA{38, 28, 22, 222}, color.RGBA{218, 178, 86, 235}, color.White)
 	}
 
-	romans := [5]string{"I", "II", "III", "IV", "V"}
-	pipStart := 544.0
-	pipStep := 58.0
-	if s.mobile {
-		pipStart = 576.0
-		pipStep = 52.0
-	}
-	vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, vecAA())
-	for i := 0; i < 5; i++ {
-		px := pipStart + float64(i)*pipStep
-		fill := color.RGBA{62, 46, 32, 235}
-		rim := color.RGBA{168, 132, 68, 235}
-		fg := color.Color(color.RGBA{214, 196, 158, 255})
-		if i < s.movement {
-			fill = color.RGBA{58, 126, 78, 240}
-			rim = roosterYellow
-			fg = color.White
-		} else if i == s.movement {
-			fill = color.RGBA{186, 132, 36, 245}
-			rim = roosterYellow
-			fg = color.White
+	if s.hasNaturalSongEnd() {
+		barX0, barW := float32(510), float32(342)
+		if s.mobile {
+			barX0, barW = 556, 304
 		}
-		drawFillCircleFast(screen, float32(px), 32, 16, rim)
-		drawFillCircleFast(screen, float32(px), 32, 13.5, fill)
-		drawCenteredText(screen, face, romans[i], px, 32, fg)
+		barY, barH := float32(22), float32(20)
+		frac := float32(0)
+		if s.naturalEndBars > 0 {
+			frac = float32(s.barsCompleted) / float32(s.naturalEndBars)
+			if frac > 1 {
+				frac = 1
+			}
+		}
+		vector.DrawFilledRect(screen, barX0-2, barY-2, barW+4, barH+4, color.RGBA{218, 178, 86, 230}, false)
+		vector.DrawFilledRect(screen, barX0, barY, barW, barH, color.RGBA{36, 26, 20, 235}, false)
+		if frac > 0 {
+			vector.DrawFilledRect(screen, barX0, barY, barW*frac, barH, color.RGBA{72, 162, 128, 238}, false)
+		}
+		barLbl := fmt.Sprintf("SONG BAR %d / %d · FINE", s.barsCompleted, s.naturalEndBars)
+		drawCenteredText(screen, face, barLbl, float64(barX0+barW/2), 32, color.RGBA{252, 244, 222, 255})
+	} else {
+		romans := [5]string{"I", "II", "III", "IV", "V"}
+		pipStart := 544.0
+		pipStep := 58.0
+		if s.mobile {
+			pipStart = 576.0
+			pipStep = 52.0
+		}
+		vector.StrokeLine(screen, float32(pipStart), 32, float32(pipStart+4*pipStep), 32, 3.0, color.RGBA{112, 86, 48, 200}, vecAA())
+		for i := 0; i < 5; i++ {
+			px := pipStart + float64(i)*pipStep
+			fill := color.RGBA{62, 46, 32, 235}
+			rim := color.RGBA{168, 132, 68, 235}
+			fg := color.Color(color.RGBA{214, 196, 158, 255})
+			if i < s.movement {
+				fill = color.RGBA{58, 126, 78, 240}
+				rim = roosterYellow
+				fg = color.White
+			} else if i == s.movement {
+				fill = color.RGBA{186, 132, 36, 245}
+				rim = roosterYellow
+				fg = color.White
+			}
+			drawFillCircleFast(screen, float32(px), 32, 16, rim)
+			drawFillCircleFast(screen, float32(px), 32, 13.5, fill)
+			drawCenteredText(screen, face, romans[i], px, 32, fg)
+		}
 	}
 
 	// Bad Goat hit counter (top-right, crimson — Goats are penalties, never trophies!)
@@ -1545,7 +1759,11 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	}
 	drawCenteredText(screen, face, fmt.Sprintf("GOATS x%d", g.run.l8GoatHits), 980, 32, color.White)
 
-	drawRoundedPill(screen, face, "FINISH", float64(worldW-94), 32, 148, 40, color.RGBA{148, 52, 46, 230}, roosterYellow, color.White)
+	topAction := "FINISH"
+	if s.level == 8 || s.level == 9 {
+		topAction = "NEXT LVL >>"
+	}
+	drawRoundedPill(screen, face, topAction, float64(worldW-94), 32, 148, 40, color.RGBA{148, 52, 46, 230}, roosterYellow, color.White)
 
 	// Row 1 (y=74): Simultaneous color-coded Live State Readout Chips (never hide each other!).
 	type stateChip struct {
@@ -1581,16 +1799,18 @@ func (g *game) drawL8HUD(screen *ebiten.Image, s *level8State, face, subFace *te
 	default:
 		chips = append(chips, stateChip{ensembleTextureLabel(s.activeTexture), color.RGBA{36, 32, 28, 232}, color.RGBA{214, 192, 142, 235}, color.RGBA{246, 236, 212, 255}})
 	}
-	if s.chorusMagnetTicks > 0 {
-		chips = append(chips, stateChip{
-			fmt.Sprintf("ROOSTER MAGNET %ds", (s.chorusMagnetTicks+59)/60),
-			color.RGBA{24, 72, 78, 242}, color.RGBA{146, 244, 222, 248}, color.RGBA{242, 255, 248, 255},
-		})
-	} else if s.chorusCombo%l8ChorusMagnetTarget > 0 {
-		chips = append(chips, stateChip{
-			fmt.Sprintf("CHORUS %d/%d", s.chorusCombo%l8ChorusMagnetTarget, l8ChorusMagnetTarget),
-			color.RGBA{34, 54, 76, 238}, color.RGBA{132, 224, 212, 240}, color.RGBA{234, 248, 248, 255},
-		})
+	if s.hasChorus() {
+		if s.chorusMagnetTicks > 0 {
+			chips = append(chips, stateChip{
+				fmt.Sprintf("ROOSTER MAGNET %ds", (s.chorusMagnetTicks+59)/60),
+				color.RGBA{24, 72, 78, 242}, color.RGBA{146, 244, 222, 248}, color.RGBA{242, 255, 248, 255},
+			})
+		} else if s.chorusCombo%l8ChorusMagnetTarget > 0 {
+			chips = append(chips, stateChip{
+				fmt.Sprintf("CHORUS %d/%d", s.chorusCombo%l8ChorusMagnetTarget, l8ChorusMagnetTarget),
+				color.RGBA{34, 54, 76, 238}, color.RGBA{132, 224, 212, 240}, color.RGBA{234, 248, 248, 255},
+			})
+		}
 	}
 	if s.activeStyle != l8StyleNormal {
 		chips = append(chips, stateChip{"STYLE: " + measureStyleLabel(s.activeStyle), color.RGBA{40, 50, 76, 240}, color.RGBA{226, 202, 146, 240}, color.RGBA{255, 255, 255, 255}})

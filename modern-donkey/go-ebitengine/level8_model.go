@@ -239,6 +239,11 @@ func (s *level8State) dismissChoiceSiblings(choiceID int) {
 
 func (s *level8State) makeChoiceRelic(slot l8VoiceSlot, x, y, vx float64, cid int) l8SoloRelic {
 	pool := l8RelicPool[slot]
+	if s.level == 9 {
+		pool = l9RelicPool[slot]
+	} else if s.level == 10 {
+		pool = l10RelicPool[slot]
+	}
 	sp := pool[s.relicCycle%len(pool)]
 	s.relicCycle++
 	return l8SoloRelic{x: x, y: y, vx: vx, slot: slot, spriteName: sp, choiceID: cid}
@@ -266,18 +271,30 @@ func (s *level8State) makeChoiceSign(idx int, x, y, vx float64, cid int) l8SignA
 	default:
 		txt, fl = "SOLO CUT", l8BreakSoloCut
 	}
-	prop := sceneProp{kind: propSign, text: txt, styleIdx: idx % 4, fontIdx: idx % 4, fromL8: true}
+	lv := s.level
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
+	prop := sceneProp{kind: propSign, text: txt, styleIdx: idx % 4, fontIdx: idx % 4, level: lv, fromL8: true}
 	return l8SignActor{x: x, y: y, vx: vx, prop: prop, mod: mod, flourish: fl, soloSlot: slot, hasSoloSlot: hasSlot, choiceID: cid}
 }
 
 func (s *level8State) makeMeasureStyleSign(st l8MeasureStyle, x, y, vx float64, cid int) l8SignActor {
 	styleIdx := int(st) % 4
-	prop := sceneProp{kind: propSign, text: measureStyleLabel(st), styleIdx: styleIdx, fontIdx: styleIdx, fromL8: true}
+	lv := s.level
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
+	prop := sceneProp{kind: propSign, text: measureStyleLabel(st), styleIdx: styleIdx, fontIdx: styleIdx, level: lv, fromL8: true}
 	return l8SignActor{x: x, y: y, vx: vx, prop: prop, measStyle: st, choiceID: cid}
 }
 
 func (s *level8State) makeDuoSign(slotA, slotB l8VoiceSlot, txt string, styleIdx int, x, y, vx float64, cid int) l8SignActor {
-	prop := sceneProp{kind: propSign, text: txt, styleIdx: styleIdx % 4, fontIdx: styleIdx % 4, fromL8: true}
+	lv := s.level
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
+	prop := sceneProp{kind: propSign, text: txt, styleIdx: styleIdx % 4, fontIdx: styleIdx % 4, level: lv, fromL8: true}
 	return l8SignActor{
 		x: x, y: y, vx: vx, prop: prop,
 		flourish: l8BreakDuoCut, soloSlot: slotA, duoSlot: slotB, hasSoloSlot: true, choiceID: cid,
@@ -342,6 +359,97 @@ func (s *level8State) spawnHighLowChoice() {
 	}
 }
 
+func queuedRosterLabel(voices [l8NumSlots]bool) string {
+	var names []string
+	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+		if voices[i] {
+			names = append(names, strings.ToUpper(l8Slots[i].name))
+		}
+	}
+	if len(names) == 0 {
+		return "FULL ENSEMBLE"
+	}
+	if len(names) == int(l8NumSlots) {
+		return "FULL ENSEMBLE"
+	}
+	return strings.Join(names, " + ")
+}
+
+func (g *game) queueNextMovementVoices(voices [l8NumSlots]bool, ix, iy float64) {
+	s := g.l8
+	if s == nil {
+		return
+	}
+	s.queuedVoices = voices
+	s.hasQueuedRoster = true
+	s.queuedBannerFlash = 45
+	for i := l8VoiceSlot(0); i < l8NumSlots; i++ {
+		if voices[i] {
+			s.slotPulse[i] = 1.0
+			g.run.l8LeadUsed[i] = true
+		}
+	}
+	lbl := queuedRosterLabel(voices)
+	cyan := color.RGBA{134, 244, 224, 255}
+	s.setBanner("NEXT MOVEMENT QUEUED: " + lbl + "!")
+	s.emitImpact(ix, iy, "QUEUED NEXT: "+lbl, cyan, cyan)
+	if g.sound != nil {
+		g.sound.playEvents([]string{"ping"}, 8)
+	}
+}
+
+func (g *game) tryTriggerL10RoosterKey(ch byte) bool {
+	s := g.l8
+	if s == nil || !s.hasMovements() || s.ending != l8EndNone {
+		return false
+	}
+	for i := range s.roosters {
+		r := &s.roosters[i]
+		if r.caught || !r.inRange || r.comboHit >= 2 {
+			continue
+		}
+		if r.combo[r.comboHit] == ch {
+			ry := r.y + math.Sin(r.phase)*28
+			r.comboHit++
+			deg := string(byte('0' + letterScaleDegree(ch)))
+			if r.comboHit >= 2 {
+				r.caught = true
+				g.advanceMovement(r.x, ry)
+			} else {
+				if g.sound != nil {
+					g.sound.playEvents([]string{"ping_1_" + deg}, 8)
+				}
+				gold := color.RGBA{252, 224, 134, 255}
+				s.emitSparkles(r.x, ry, 10, gold)
+				s.emitImpact(r.x, ry, string(ch)+"...", gold, gold)
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func (g *game) tryTapL10Rooster(r *l8Rooster, ry float64) bool {
+	s := g.l8
+	if s == nil || r == nil || r.caught || !r.inRange {
+		return false
+	}
+	if r.tapCount == 1 && s.ticks-r.lastTapTick <= 36 {
+		r.caught = true
+		g.advanceMovement(r.x, ry)
+		return true
+	}
+	r.tapCount = 1
+	r.lastTapTick = s.ticks
+	if g.sound != nil {
+		g.sound.playEvents([]string{"ping_gold_0_2"}, 8)
+	}
+	gold := color.RGBA{252, 224, 134, 255}
+	s.rings = append(s.rings, l8ImpactRing{x: r.x, y: ry, maxR: 72, life: 22, maxLife: 22, clr: gold})
+	s.popups = append(s.popups, l8Popup{x: r.x, y: ry - 32, vy: -36, text: "TAP AGAIN! (1/2)", clr: gold, life: 42, maxLife: 42})
+	return false
+}
+
 func (g *game) triggerDuoFlourish(slotA, slotB l8VoiceSlot, bars int, ix, iy float64) {
 	s := g.l8
 	if s == nil {
@@ -355,6 +463,13 @@ func (g *game) triggerDuoFlourish(slotA, slotB l8VoiceSlot, bars int, ix, iy flo
 	}
 	if slotB < 0 || slotB >= l8NumSlots || slotB == slotA {
 		slotB = (slotA + 1) % l8NumSlots
+	}
+	if s.usesQueuedInstrumentation() {
+		var voices [l8NumSlots]bool
+		voices[slotA] = true
+		voices[slotB] = true
+		g.queueNextMovementVoices(voices, ix, iy)
+		return
 	}
 	s.flourishMode = l8BreakDuoCut
 	s.schedFlourishMode = l8BreakDuoCut
@@ -452,6 +567,12 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 	if soloSlot < 0 || soloSlot >= l8NumSlots {
 		soloSlot = l8SlotViolin
 	}
+	if s.usesQueuedInstrumentation() {
+		var voices [l8NumSlots]bool
+		voices[soloSlot] = true
+		g.queueNextMovementVoices(voices, ix, iy)
+		return
+	}
 	s.flourishMode = mode
 	s.schedFlourishMode = mode
 	s.schedFlourishBars = bars
@@ -502,6 +623,28 @@ func (g *game) triggerFlourish(mode l8FlourishMode, soloSlot l8VoiceSlot, bars i
 func (g *game) setLevel8Spotlight(slot l8VoiceSlot) {
 	s := g.l8
 	if s == nil {
+		return
+	}
+	if s.usesQueuedInstrumentation() {
+		xs, cy, _ := s.medallionLayout()
+		var voices [l8NumSlots]bool
+		if s.hasQueuedRoster {
+			voices = s.queuedVoices
+			voices[slot] = !voices[slot]
+			anyOn := false
+			for _, on := range voices {
+				if on {
+					anyOn = true
+					break
+				}
+			}
+			if !anyOn {
+				voices[slot] = true
+			}
+		} else {
+			voices[slot] = true
+		}
+		g.queueNextMovementVoices(voices, xs[slot], cy-16)
 		return
 	}
 	s.spotlight = slot
@@ -569,10 +712,14 @@ func (g *game) catchSongbird(b *l8Songbird) {
 	}
 	s.jumpStrain = 0
 	if b.spriteName != "" && b.stepIdx%2 == 0 {
+		lv := s.level
+		if lv < 8 || lv > 10 {
+			lv = 8
+		}
 		if b.isObject {
-			g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: b.spriteName, fromL8: true})
+			g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: b.spriteName, level: lv, fromL8: true})
 		} else {
-			g.run.nature = append(g.run.nature, sceneProp{kind: propPerson, spriteName: b.spriteName, fromL8: true})
+			g.run.nature = append(g.run.nature, sceneProp{kind: propPerson, spriteName: b.spriteName, level: lv, fromL8: true})
 		}
 	}
 	g.score += 40
@@ -689,12 +836,25 @@ func (g *game) catchSoloRelic(rel *l8SoloRelic) {
 	s.dismissChoiceSiblings(rel.choiceID)
 	g.score += 60
 	if rel.spriteName != "" {
-		g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: rel.spriteName, fromL8: true})
+		lv := s.level
+		if lv < 8 || lv > 10 {
+			lv = 8
+		}
+		g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: rel.spriteName, level: lv, fromL8: true})
 	}
 	s.choirSurgeTicks = 0
 	ry := rel.y + math.Sin(rel.phase)*18
 	if s.celebrateTicks < 44 {
 		s.celebrateTicks = 44
+	}
+	if s.usesQueuedInstrumentation() {
+		var voices [l8NumSlots]bool
+		if s.hasQueuedRoster {
+			voices = s.queuedVoices
+		}
+		voices[rel.slot] = true
+		g.queueNextMovementVoices(voices, rel.x, ry)
+		return
 	}
 	g.triggerFlourish(l8BreakSoloCut, rel.slot, l8PlayerSoloBars, rel.x, ry, true)
 }
@@ -740,6 +900,27 @@ func (g *game) advanceMovement(ix, iy float64) {
 	g.score += 150
 	spec := chamber.Movement(s.movement)
 	s.scrollVX = -spec.ScrollSpeed
+	if s.usesQueuedInstrumentation() {
+		if s.hasQueuedRoster {
+			anyOn := false
+			for _, on := range s.queuedVoices {
+				if on {
+					anyOn = true
+					break
+				}
+			}
+			if anyOn {
+				s.playingVoices = s.queuedVoices
+			} else {
+				s.playingVoices = [l8NumSlots]bool{true, true, true, true}
+			}
+		} else {
+			s.playingVoices = [l8NumSlots]bool{true, true, true, true}
+		}
+		s.hasQueuedRoster = false
+		s.queuedVoices = [l8NumSlots]bool{}
+		s.applyLiveMix(g.l8Ensemble)
+	}
 	// Current measure finishes cleanly; old next-measure notes dissolve and the new movement blooms behind a double barline!
 	s.rearrangeFromNextMeasure(true, fmt.Sprintf("%s · %s", spec.Roman, spec.Name))
 
@@ -863,7 +1044,11 @@ func (g *game) catchLantern(l *l8Lantern) {
 	}
 	g.run.l8Lanterns++
 	if l.spriteName != "" {
-		g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: l.spriteName, fromL8: true})
+		lv := s.level
+		if lv < 8 || lv > 10 {
+			lv = 8
+		}
+		g.run.objects = append(g.run.objects, sceneProp{kind: propObject, spriteName: l.spriteName, level: lv, fromL8: true})
 	}
 	g.score += 50
 	warmIvory := color.RGBA{242, 224, 184, 255}
@@ -886,7 +1071,10 @@ func (g *game) catchLantern(l *l8Lantern) {
 
 // ---------- Audio lifecycle helpers ----------
 
-func (g *game) enterLevel8() {
+func (g *game) enterComposerLevel(lv int) {
+	if lv < 8 || lv > 10 {
+		lv = 8
+	}
 	if g.sound != nil {
 		g.sound.stopMusic()
 		g.sound.stopAllVO()
@@ -900,17 +1088,20 @@ func (g *game) enterLevel8() {
 			chamber.InstHarp, chamber.InstPiano, chamber.InstTimpani,
 		)
 	}
-	g.level = 8
-	g.l8 = newLevel8State(g.controls().isMobile())
+	if lv == 8 {
+		g.l8Composition = chamber.Composition{Title: "Donkey Suite No. 1"}
+		g.l8CompTickOffset = 0
+	} else {
+		g.l8CompTickOffset = g.l8Composition.TotalTicks + 60
+	}
+	g.level = lv
+	g.l8 = newComposerState(lv, g.controls().isMobile())
 	g.l8.preIntroTicks = 195
 	g.l8.preIntroVoiced = false
 	g.l8.introTicks = l8IntroDurTicks
 	g.l8.introElapsed = 0
 	g.l8.banner = ""
 	g.l8.bannerTick = 0
-	// Keep all 4 chamber voices balanced at ResetAllVolumes() (118) during the intro flourishes;
-	// applyLiveMix runs right when the countdown completes.
-	g.l8Composition = chamber.Composition{Title: "Donkey Suite No. 1"}
 	g.phase = phaseComposer
 	g.exportStatus = ""
 	g.exportStatusTicks = 0
@@ -928,10 +1119,14 @@ func (g *game) enterLevel8() {
 	}
 }
 
+func (g *game) enterLevel8() {
+	g.enterComposerLevel(8)
+}
+
 func (g *game) finishLevel8() {
 	won := g.l8 == nil || g.l8.ending != l8EndCollapse
 	if g.l8 != nil {
-		g.l8Composition.TotalTicks = g.l8.ticks
+		g.l8Composition.TotalTicks = g.l8CompTickOffset + g.l8.ticks
 	}
 	g.stopL8Audio()
 	g.enterFinale(won)
@@ -1010,6 +1205,9 @@ func (g *game) updateLevel8() {
 	}
 	if s.chorusMagnetFlash > 0 {
 		s.chorusMagnetFlash--
+	}
+	if s.queuedBannerFlash > 0 {
+		s.queuedBannerFlash--
 	}
 	for i := range s.goats {
 		if s.goats[i].recoilTicks > 0 {
@@ -1139,7 +1337,11 @@ func (g *game) updateLevel8() {
 		g.beginCollapseEnding()
 		return
 	}
-	if s.movement == 4 && s.movementBars >= l8FinaleBars {
+	if s.hasNaturalSongEnd() && s.barsCompleted >= s.naturalEndBars {
+		g.beginWinEnding(true)
+		return
+	}
+	if s.hasMovements() && s.movement == 4 && s.movementBars >= l8FinaleBars {
 		g.beginWinEnding(true)
 		return
 	}
@@ -1167,7 +1369,14 @@ func (g *game) skipL8Intro(s *level8State) {
 	s.touchDriftY = 0
 	s.slotPulse = [l8NumSlots]float64{}
 	s.applyLiveMix(g.l8Ensemble)
-	s.setBanner("PURE STRINGS — Feel the rhythm & practice soaring!")
+	switch s.level {
+	case 9:
+		s.setBanner("CHORAL HEIGHTS — Chain Chorus phrases & dodge swooping Goats!")
+	case 10:
+		s.setBanner("SYMPHONY — Queue instruments & trigger Roosters in range!")
+	default:
+		s.setBanner("PURE STRINGS — Ride the 60s score to FINE before time ends!")
+	}
 }
 
 func (g *game) updateL8Intro(s *level8State) bool {
@@ -1183,7 +1392,7 @@ func (g *game) updateL8Intro(s *level8State) bool {
 			s.preIntroVoiced = true
 			g.events = append(g.events, "level_announce")
 			if g.sound != nil {
-				g.sound.playEvents([]string{"level_announce"}, 8)
+				g.sound.playEvents([]string{"level_announce"}, s.level)
 			}
 		}
 		s.donkeyY = 0
@@ -1226,7 +1435,14 @@ func (g *game) updateL8Intro(s *level8State) bool {
 		s.introTicks--
 		if s.introTicks == 0 {
 			s.applyLiveMix(g.l8Ensemble)
-			s.setBanner("PURE STRINGS — Feel the rhythm & practice soaring!")
+			switch s.level {
+			case 9:
+				s.setBanner("CHORAL HEIGHTS — Chain Chorus phrases & dodge swooping Goats!")
+			case 10:
+				s.setBanner("SYMPHONY — Queue instruments & trigger Roosters in range!")
+			default:
+				s.setBanner("PURE STRINGS — Ride the 60s score to FINE before time ends!")
+			}
 		}
 		return true
 	}
@@ -1516,11 +1732,18 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 		relicCD, signCD, orbCD = 720, 480, 270
 		maxGoats, goatCD, minGoatGapPx, windupTicks, chargeVX = 3, 135, 225, 22, -740
 	}
-	inFinalStretch = s.ticks >= (s.totalTicks*3)/4 || (s.movement == 4 && s.movementBars >= l8FinaleBars/2)
+	inFinalStretch = s.ticks >= (s.totalTicks*3)/4 || (s.hasMovements() && s.movement == 4 && s.movementBars >= l8FinaleBars/2)
+	if s.hasNaturalSongEnd() && s.ticks >= s.totalTicks-18*60 {
+		inFinalStretch = true
+	}
 	if inFinalStretch {
 		if !s.finalStretchAnnounced {
 			s.finalStretchAnnounced = true
-			s.setBanner("FINAL STRETCH! Hold the line for the Grand Cadence!")
+			if s.hasNaturalSongEnd() {
+				s.setBanner("FINAL STRETCH! Hold the tempo to reach FINE!")
+			} else {
+				s.setBanner("FINAL STRETCH! Hold the line for the Grand Cadence!")
+			}
 		}
 		if maxGoats < 4 {
 			maxGoats = 4
@@ -1543,10 +1766,16 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 	}
 
 	// 1. Healing Lantern (always allowed when cursed/discordant; 14s cooldown prevents starving Signs/Relics)
-	if (s.discord > 0.01 || s.goatCurse != l8CurseNone || s.swirlyEyes || s.movement >= 4) && s.ticks >= s.nextLanternTick && len(s.lanterns) == 0 {
+	if (s.discord > 0.01 || s.goatCurse != l8CurseNone || s.swirlyEyes || (s.hasMovements() && s.movement >= 4)) && s.ticks >= s.nextLanternTick && len(s.lanterns) == 0 {
 		s.nextLanternTick = s.ticks + 14*60
 		s.lastSpawnTick = s.ticks
-		sp := l8LanternPool[s.lanternCycle%len(l8LanternPool)]
+		pool := l8LanternPool
+		if s.level == 9 {
+			pool = l9LanternPool
+		} else if s.level == 10 {
+			pool = l10LanternPool
+		}
+		sp := pool[s.lanternCycle%len(pool)]
 		s.lanternCycle++
 		s.lanterns = append(s.lanterns, l8Lantern{
 			x: worldW + 60, y: 205 + rand.Float64()*195, vx: -148, spriteName: sp,
@@ -1555,13 +1784,24 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 	// 1b. Hard-to-collect Encore Crests (independent of canSpawn; unlock Finale Intensity Lv 1..3)
 	if s.finaleTier < 3 && s.encoreSpawned < 4 && len(s.encores) == 0 && s.ticks >= s.nextEncoreTick {
 		s.encoreSpawned++
-		switch s.encoreSpawned {
-		case 1:
-			s.nextEncoreTick = s.ticks + 32*60
-		case 2:
-			s.nextEncoreTick = s.ticks + 28*60
-		default:
-			s.nextEncoreTick = s.ticks + 22*60
+		if s.hasNaturalSongEnd() {
+			switch s.encoreSpawned {
+			case 1:
+				s.nextEncoreTick = s.ticks + 15*60
+			case 2:
+				s.nextEncoreTick = s.ticks + 14*60
+			default:
+				s.nextEncoreTick = s.ticks + 12*60
+			}
+		} else {
+			switch s.encoreSpawned {
+			case 1:
+				s.nextEncoreTick = s.ticks + 32*60
+			case 2:
+				s.nextEncoreTick = s.ticks + 28*60
+			default:
+				s.nextEncoreTick = s.ticks + 22*60
+			}
 		}
 		s.encores = append(s.encores, s.spawnEncoreCrest(s.finaleTier+1))
 		if !s.walkEncoreShown {
@@ -1571,8 +1811,8 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			s.setBanner("FINALE ROOSTER! Soar high to power up the Finale!")
 		}
 	}
-	// 2. Movement Rooster (4 normal + up to 2 faster catch-up chances after 2/3 if behind)
-	if s.movement < 4 && len(s.roosters) == 0 {
+	// 2. Movement Rooster (Level 10 only: 4 normal + up to 2 faster catch-up chances after 2/3 if behind)
+	if s.hasMovements() && s.movement < 4 && len(s.roosters) == 0 {
 		if third == 2 && s.roostersSpawned < 4 && s.movement < 3 && s.nextRoostTick > s.ticks+6*60 {
 			s.nextRoostTick = s.ticks + 6*60
 		}
@@ -1585,18 +1825,22 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 					s.nextRoostTick = s.ticks + 26*60
 				}
 				s.lastSpawnTick = s.ticks
+				combo := l10RoosterCombos[s.roosterComboCycle%len(l10RoosterCombos)]
+				s.roosterComboCycle++
 				s.roosters = append(s.roosters, l8Rooster{
-					x: worldW + 60, y: 195 + rand.Float64()*210, vx: -158,
+					x: worldW + 60, y: 195 + rand.Float64()*210, vx: -158, combo: combo,
 				})
 			}
 		} else if third == 2 && s.bonusRoostersSpawned < 2 && s.ticks >= s.nextRoostTick {
 			s.bonusRoostersSpawned++
 			s.nextRoostTick = s.ticks + 10*60
 			s.lastSpawnTick = s.ticks
+			combo := l10RoosterCombos[s.roosterComboCycle%len(l10RoosterCombos)]
+			s.roosterComboCycle++
 			s.roosters = append(s.roosters, l8Rooster{
-				x: worldW + 60, y: 195 + rand.Float64()*210, vx: -225,
+				x: worldW + 60, y: 195 + rand.Float64()*210, vx: -225, combo: combo,
 			})
-			s.setBanner("BONUS ROOSTER! Catch it for Movement V bonus!")
+			s.setBanner("BONUS ROOSTER! Trigger in range for Movement V bonus!")
 		}
 	}
 	// 4. Solo Relic or mutually exclusive High-vs-Low Choice fork
@@ -1658,8 +1902,12 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			s.setBanner("MUSICAL SIGN! Hit wooden signs for Solos, Duos & Measure Styles")
 		}
 	}
-	// 6. Modifier Orb (unlocked from Movement II onward; weighted ~80% toward lush post-rock washes)
-	if s.movement >= 1 && s.ticks >= s.nextOrbTick && len(s.orbs) == 0 && canSpawn() {
+	// 6. Modifier Orb (L8/L9 unlock after first third; L10 unlocks from Movement II onward)
+	orbUnlocked := s.movement >= 1
+	if s.hasNaturalSongEnd() {
+		orbUnlocked = third >= 1
+	}
+	if orbUnlocked && s.ticks >= s.nextOrbTick && len(s.orbs) == 0 && canSpawn() {
 		s.nextOrbTick = s.ticks + orbCD + rand.Intn(2*60)
 		s.lastSpawnTick = s.ticks
 		pool := [10]l8ModKind{
@@ -1739,17 +1987,72 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 				aimY = initY
 			}
 		}
-		s.goats = append(s.goats, l8GoatActor{
-			x: spawnX, y: initY, vx: -235, active: true, scale: 1.32,
-			phase: l8GoatApproach, targetY: initY, chargeVX: chargeVX, aimY: aimY,
-		})
-		if !s.walkGoatShown {
-			s.walkGoatShown = true
-			s.setBanner("FIRST GOAT! Watch its red lock-on line & dodge (-100 if hit)")
-		} else if activeThreat >= 1 {
-			s.setBanner("MULTI-GOAT WAVE! Sacrifice chorus if needed!")
+		strat := l8GoatStratClassic
+		spawnPair := false
+		switch s.level {
+		case 9:
+			if s.goatSpawnCycle%2 == 1 {
+				strat = l8GoatStratSwoop
+				initY = 148.0 + rand.Float64()*48.0
+			} else {
+				strat = l8GoatStratWeave
+				initY = 230.0 + rand.Float64()*210.0
+			}
+		case 10:
+			switch s.goatSpawnCycle % 3 {
+			case 1:
+				strat = l8GoatStratFeint
+			case 2:
+				strat = l8GoatStratPincer
+				spawnPair = activeThreat+2 <= maxGoats
+			default:
+				strat = l8GoatStratClassic
+			}
+		}
+		if strat == l8GoatStratPincer && spawnPair {
+			s.goats = append(s.goats, l8GoatActor{
+				x: spawnX, y: 175.0, vx: -225, active: true, scale: 1.24,
+				phase: l8GoatApproach, targetY: 175.0, chargeVX: chargeVX * 0.94, aimY: 175.0,
+				strategy: l8GoatStratPincer,
+			})
+			s.goats = append(s.goats, l8GoatActor{
+				x: spawnX, y: 495.0, vx: -225, active: true, scale: 1.24,
+				phase: l8GoatApproach, targetY: 495.0, chargeVX: chargeVX * 0.94, aimY: 495.0,
+				strategy: l8GoatStratPincer,
+			})
+			if !s.walkGoatShown {
+				s.walkGoatShown = true
+				s.setBanner("PINCER GOATS! Thread the middle corridor!")
+			} else {
+				s.setBanner("PINCER WAVE! Stay centered between the horns!")
+			}
 		} else {
-			s.setBanner("GOAT INCOMING! Watch its altitude!")
+			gt := l8GoatActor{
+				x: spawnX, y: initY, vx: -235, active: true, scale: 1.32,
+				phase: l8GoatApproach, targetY: initY, chargeVX: chargeVX, aimY: aimY,
+				strategy: strat, waveBaseY: initY, wavePhase: rand.Float64() * math.Pi * 2,
+			}
+			if strat == l8GoatStratSwoop {
+				gt.diveVY = 165
+				if donkeyScreenY < 260 {
+					gt.diveVY = 115
+				}
+			}
+			s.goats = append(s.goats, gt)
+			if !s.walkGoatShown {
+				s.walkGoatShown = true
+				s.setBanner("FIRST GOAT! Watch its lock-on line & dodge (-100 if hit)")
+			} else if strat == l8GoatStratSwoop {
+				s.setBanner("SWOOP GOAT! Diagonal dive incoming!")
+			} else if strat == l8GoatStratWeave {
+				s.setBanner("WEAVE GOAT! Oscillating across Chorus lanes!")
+			} else if strat == l8GoatStratFeint {
+				s.setBanner("FEINT GOAT! Expect a late altitude snap!")
+			} else if activeThreat >= 1 {
+				s.setBanner("MULTI-GOAT WAVE! Hold your nerve!")
+			} else {
+				s.setBanner("GOAT INCOMING! Watch its altitude!")
+			}
 		}
 	}
 
@@ -1777,13 +2080,41 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 		if !gt.vaulted && !gt.triggered {
 			switch gt.phase {
 			case l8GoatApproach:
-				gt.vx = -235
-				gt.y += (trackY - gt.y) * 0.06
-				gt.y = math.Max(140, math.Min(534, gt.y))
+				switch gt.strategy {
+				case l8GoatStratWeave:
+					gt.vx = -225
+					gt.wavePhase += 0.085
+					gt.y = math.Max(140, math.Min(534, gt.waveBaseY+math.Sin(gt.wavePhase)*112))
+				case l8GoatStratSwoop:
+					gt.vx = -240
+					gt.y = math.Max(140, math.Min(534, gt.y+(168-gt.y)*0.08))
+				case l8GoatStratPincer:
+					gt.vx = -225
+					gt.y += (gt.targetY - gt.y) * 0.14
+				default:
+					gt.vx = -235
+					gt.y += (trackY - gt.y) * 0.06
+					gt.y = math.Max(140, math.Min(534, gt.y))
+				}
 				if gt.x <= windupX {
 					gt.phase = l8GoatWindup
 					gt.phaseTimer = windupTicks
-					gt.targetY = gt.y
+					if gt.strategy == l8GoatStratPincer {
+						// Keep paired pincer lanes fixed so middle corridor stays clear.
+					} else if gt.strategy == l8GoatStratSwoop {
+						gt.targetY = math.Max(160, math.Min(520, donkeyScreenY))
+						gt.diveVY = math.Max(-280, math.Min(280, (gt.targetY-gt.y)*1.25))
+					} else if gt.strategy == l8GoatStratFeint {
+						gt.targetY = gt.y
+						gt.feintDone = false
+						if donkeyScreenY < 330 {
+							gt.feintTargetY = math.Min(515, gt.y+150)
+						} else {
+							gt.feintTargetY = math.Max(155, gt.y-150)
+						}
+					} else {
+						gt.targetY = gt.y
+					}
 					if !inFinalStretch && g.sound != nil {
 						g.sound.playEvents([]string{"l8_goat_whoosh_soft"}, 7)
 					}
@@ -1791,12 +2122,38 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 			case l8GoatWindup:
 				gt.vx = -25
 				gt.phaseTimer--
-				gt.y += (trackY - gt.y) * 0.14
-				gt.y = math.Max(140, math.Min(534, gt.y))
-				gt.targetY = gt.y
+				switch gt.strategy {
+				case l8GoatStratPincer:
+					// Locked lanes stay parallel.
+				case l8GoatStratSwoop:
+					gt.targetY = math.Max(160, math.Min(520, donkeyScreenY))
+					gt.diveVY = math.Max(-280, math.Min(280, (gt.targetY-gt.y)*1.25))
+				case l8GoatStratFeint:
+					if !gt.feintDone && gt.phaseTimer <= windupTicks/2 {
+						gt.feintDone = true
+						gt.y = math.Max(140, math.Min(534, gt.feintTargetY))
+						gt.targetY = gt.y
+						if g.sound != nil {
+							g.sound.playEvents([]string{"l8_goat_whoosh_soft"}, 7)
+						}
+					} else if gt.feintDone {
+						gt.y += (gt.feintTargetY - gt.y) * 0.25
+						gt.targetY = gt.y
+					}
+				case l8GoatStratWeave:
+					gt.wavePhase += 0.11
+					gt.y = math.Max(140, math.Min(534, gt.waveBaseY+math.Sin(gt.wavePhase)*112))
+					gt.targetY = gt.y
+				default:
+					gt.y += (trackY - gt.y) * 0.14
+					gt.y = math.Max(140, math.Min(534, gt.y))
+					gt.targetY = gt.y
+				}
 				if gt.phaseTimer <= 0 {
 					gt.phase = l8GoatCharge
-					gt.y = gt.targetY
+					if gt.strategy != l8GoatStratSwoop {
+						gt.y = gt.targetY
+					}
 					gt.vx = chg
 					if g.sound != nil {
 						ev := "l8_goat_whoosh"
@@ -1808,6 +2165,13 @@ func (g *game) updateL8Goats(s *level8State, donkeyScreenY float64, windupTicks 
 				}
 			case l8GoatCharge:
 				gt.vx = chg
+				switch gt.strategy {
+				case l8GoatStratSwoop:
+					gt.y = math.Max(140, math.Min(534, gt.y+gt.diveVY*stepSec))
+				case l8GoatStratWeave:
+					gt.wavePhase += 0.095
+					gt.y = math.Max(140, math.Min(534, gt.waveBaseY+math.Sin(gt.wavePhase)*98))
+				}
 			}
 		}
 		gt.x += gt.vx * stepSec
@@ -2016,14 +2380,24 @@ func (g *game) updateL8Actors(s *level8State, donkeyScreenY float64) {
 		r.phase += 0.08
 		r.x += r.vx * stepSec
 		ry := r.y + math.Sin(r.phase)*28
-		if s.chorusMagnetTicks > 0 && !r.caught && r.x > dx-50 && r.x < worldW+40 {
-			r.x, r.y = pullTowardDonkey(r.x, r.y, magPullStep)
-			r.phase *= 0.82
-			ry = r.y
-		}
-		if !r.caught && math.Abs(r.x-dx) < 72+pickPad && math.Abs(ry-donkeyScreenY) < 98+pickPad {
-			r.caught = true
-			g.advanceMovement(r.x, ry)
+		if s.hasMovements() {
+			r.inRange = roosterInActionRange(s, r.x)
+			if !r.inRange {
+				r.comboHit = 0
+				r.tapCount = 0
+			} else if r.tapCount > 0 && s.ticks-r.lastTapTick > 38 {
+				r.tapCount = 0
+			}
+		} else {
+			if s.chorusMagnetTicks > 0 && !r.caught && r.x > dx-50 && r.x < worldW+40 {
+				r.x, r.y = pullTowardDonkey(r.x, r.y, magPullStep)
+				r.phase *= 0.82
+				ry = r.y
+			}
+			if !r.caught && math.Abs(r.x-dx) < 72+pickPad && math.Abs(ry-donkeyScreenY) < 98+pickPad {
+				r.caught = true
+				g.advanceMovement(r.x, ry)
+			}
 		}
 		if !r.caught && r.x > -80 {
 			aliveRoost = append(aliveRoost, *r)
@@ -2252,6 +2626,7 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 		bl.x += s.scrollVX * stepSec
 		if !bl.passed && bl.x <= l8PlayheadX+4 {
 			bl.passed = true
+			s.barsCompleted++
 			if bl.chord.Name != "" {
 				s.playingChord = bl.chord
 			}
@@ -2378,7 +2753,7 @@ func (g *game) updateL8BarlinesAndNotes(s *level8State) {
 			s.slotPulse[nt.slot] = math.Max(s.slotPulse[nt.slot], 0.72)
 			s.lastPulseVel = math.Min(1.0, float64(vel)/100.0)
 			g.l8Composition.Events = append(g.l8Composition.Events, chamber.RecordedEvent{
-				Tick: s.ticks, Inst: nt.inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
+				Tick: g.l8CompTickOffset + s.ticks, Inst: nt.inst, Midi: midi, Vel: vel, DurTicks: dur, Slurred: slur,
 			})
 		}
 		if nt.x > -90 {
