@@ -241,6 +241,9 @@ func (g *game) enterAchievements() {
 func (g *game) updateAchievements(advance bool) {
 	g.frames++
 	g.pollCompositionExport()
+	if g.exportBusy {
+		return
+	}
 	if g.achZoomCard > 0 {
 		if advance || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 			g.achZoomCard = 0

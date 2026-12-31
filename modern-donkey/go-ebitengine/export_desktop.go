@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-func exportCompositionWAV(data []byte) (string, error) {
-	name := fmt.Sprintf("donkey-get-goat-got-%s.wav", time.Now().Format("20060102-150405"))
+func exportCompositionMP3(data []byte) (string, error) {
+	name := fmt.Sprintf("donkey-get-goat-got-%s.mp3", time.Now().Format("20060102-150405"))
 	if err := os.WriteFile(name, data, 0644); err != nil {
 		return "", err
 	}

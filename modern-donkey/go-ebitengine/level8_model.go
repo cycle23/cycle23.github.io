@@ -915,7 +915,11 @@ func (g *game) enterLevel8() {
 	g.exportStatus = ""
 	g.exportStatusTicks = 0
 	g.exportBusy = false
-	g.exportDoneCh = nil
+	g.exportPrepTicks = 0
+	g.exportProgress = 0
+	g.exportPhase = ""
+	g.exportWorker = nil
+	g.exportPausedAudio = false
 	g.exportSpinnerTicks = 0
 	g.exportSuccessTicks = 0
 	if g.assets != nil {
@@ -1136,11 +1140,11 @@ func (g *game) updateLevel8() {
 		return
 	}
 	if s.movement == 4 && s.movementBars >= l8FinaleBars {
-		g.beginWinEnding()
+		g.beginWinEnding(true)
 		return
 	}
 	if s.ticks >= s.totalTicks {
-		g.beginCollapseEnding()
+		g.beginWinEnding(false)
 		return
 	}
 }
@@ -1567,13 +1571,33 @@ func (g *game) updateL8Spawners(s *level8State) (donkeyScreenY float64, windupTi
 			s.setBanner("FINALE ROOSTER! Soar high to power up the Finale!")
 		}
 	}
-	// 2. Movement Rooster
-	if s.movement < 4 && s.ticks >= s.nextRoostTick && len(s.roosters) == 0 && canSpawn() {
-		s.nextRoostTick = s.ticks + 26*60
-		s.lastSpawnTick = s.ticks
-		s.roosters = append(s.roosters, l8Rooster{
-			x: worldW + 60, y: 195 + rand.Float64()*210, vx: -158,
-		})
+	// 2. Movement Rooster (4 normal + up to 2 faster catch-up chances after 2/3 if behind)
+	if s.movement < 4 && len(s.roosters) == 0 {
+		if third == 2 && s.roostersSpawned < 4 && s.movement < 3 && s.nextRoostTick > s.ticks+6*60 {
+			s.nextRoostTick = s.ticks + 6*60
+		}
+		if s.roostersSpawned < 4 {
+			if s.ticks >= s.nextRoostTick && canSpawn() {
+				s.roostersSpawned++
+				if third == 2 && s.roostersSpawned >= 4 {
+					s.nextRoostTick = s.ticks + 10*60
+				} else {
+					s.nextRoostTick = s.ticks + 26*60
+				}
+				s.lastSpawnTick = s.ticks
+				s.roosters = append(s.roosters, l8Rooster{
+					x: worldW + 60, y: 195 + rand.Float64()*210, vx: -158,
+				})
+			}
+		} else if third == 2 && s.bonusRoostersSpawned < 2 && s.ticks >= s.nextRoostTick {
+			s.bonusRoostersSpawned++
+			s.nextRoostTick = s.ticks + 10*60
+			s.lastSpawnTick = s.ticks
+			s.roosters = append(s.roosters, l8Rooster{
+				x: worldW + 60, y: 195 + rand.Float64()*210, vx: -225,
+			})
+			s.setBanner("BONUS ROOSTER! Catch it for Movement V bonus!")
+		}
 	}
 	// 4. Solo Relic or mutually exclusive High-vs-Low Choice fork
 	if s.ticks >= s.nextRelicTick && len(s.relics) == 0 && canSpawn() {

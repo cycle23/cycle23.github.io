@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sinshu/go-meltysynth/meltysynth"
 	"modern-donkey/chamber"
@@ -308,8 +307,9 @@ func TestLevel8FiveMovementsAndWinEnding(t *testing.T) {
 	g.l8.goats = []l8GoatActor{{x: 680, y: 290, vx: -580, active: true, phase: l8GoatCharge, scale: 1.32}}
 	g.l8.movementBars = l8FinaleBars
 	g.updateLevel8()
-	if g.l8.ending != l8EndWin || !g.run.l8SymphonyWon || g.score != beforeScore+500 {
-		t.Fatalf("expected l8EndWin, l8SymphonyWon, +500 bonus; got ending=%v won=%v score=%d (want %d)", g.l8.ending, g.run.l8SymphonyWon, g.score, beforeScore+500)
+	if g.l8.ending != l8EndWin || !g.run.l8SymphonyWon || !g.l8.finishedFullSymphony || g.score != beforeScore+500+l8FullSymphonyBonus {
+		t.Fatalf("expected l8EndWin, l8SymphonyWon, finishedFullSymphony, +%d bonus; got ending=%v won=%v full=%v score=%d (want %d)",
+			500+l8FullSymphonyBonus, g.l8.ending, g.run.l8SymphonyWon, g.l8.finishedFullSymphony, g.score, beforeScore+500+l8FullSymphonyBonus)
 	}
 	if len(g.l8.goats) == 0 || !g.l8.goats[0].vaulted {
 		t.Fatalf("expected active goats banished on win ending, goats=%+v", g.l8.goats)
@@ -330,6 +330,65 @@ func TestLevel8FiveMovementsAndWinEnding(t *testing.T) {
 		if ev.Inst == chamber.InstChoir || ev.Inst == chamber.InstPiano || ev.Inst == chamber.InstTimpani {
 			t.Fatalf("expected pure-string Grand Coda, found %v", ev.Inst)
 		}
+	}
+}
+
+func TestLevel8SurviveWinVsFullBonusAndCatchupRoosters(t *testing.T) {
+	// 1. Surviving to totalTicks with discord < 1.0 counts as a WIN (base +500, no +1000 full bonus).
+	gSurv := newGame()
+	gSurv.level = 8
+	gSurv.l8 = newLevel8State(false)
+	gSurv.l8.movement = 2
+	gSurv.l8.discord = 0.6
+	gSurv.l8.ticks = gSurv.l8.totalTicks - 1
+	before := gSurv.score
+	gSurv.updateLevel8()
+	if gSurv.l8.ending != l8EndWin || gSurv.l8.finishedFullSymphony || gSurv.score != before+500 {
+		t.Fatalf("expected survive win (+500, full=false), got ending=%v full=%v score=%d (want %d)",
+			gSurv.l8.ending, gSurv.l8.finishedFullSymphony, gSurv.score, before+500)
+	}
+
+	// 2. Full discord (>= 1.0) still triggers collapse ending.
+	gFail := newGame()
+	gFail.level = 8
+	gFail.l8 = newLevel8State(false)
+	gFail.l8.discord = 1.0
+	gFail.updateLevel8()
+	if gFail.l8.ending != l8EndCollapse {
+		t.Fatalf("expected l8EndCollapse when discord>=1.0, got %v", gFail.l8.ending)
+	}
+
+	// 3. No bonus catch-up Roosters before 2/3; up to 2 faster catch-up Roosters (vx=-225) after 2/3.
+	gR := newGame()
+	gR.level = 8
+	gR.l8 = newLevel8State(false)
+	s := gR.l8
+	s.roostersSpawned = 4
+	s.movement = 2
+	s.ticks = (s.totalTicks * 2 / 3) - 100
+	s.nextRoostTick = s.ticks
+	gR.updateL8Spawners(s)
+	if s.bonusRoostersSpawned != 0 || len(s.roosters) != 0 {
+		t.Fatalf("expected 0 bonus roosters before 2/3, got count=%d len=%d", s.bonusRoostersSpawned, len(s.roosters))
+	}
+
+	s.ticks = (s.totalTicks * 2) / 3
+	s.nextRoostTick = s.ticks
+	gR.updateL8Spawners(s)
+	if s.bonusRoostersSpawned != 1 || len(s.roosters) != 1 || s.roosters[0].vx != -225 {
+		t.Fatalf("expected 1st faster catch-up rooster (vx=-225) after 2/3, got count=%d roosters=%+v", s.bonusRoostersSpawned, s.roosters)
+	}
+	s.roosters = nil
+	s.ticks += 10 * 60
+	gR.updateL8Spawners(s)
+	if s.bonusRoostersSpawned != 2 || len(s.roosters) != 1 || s.roosters[0].vx != -225 {
+		t.Fatalf("expected 2nd faster catch-up rooster (vx=-225) 10s later, got count=%d roosters=%+v", s.bonusRoostersSpawned, s.roosters)
+	}
+	s.roosters = nil
+	s.ticks += 10 * 60
+	gR.updateL8Spawners(s)
+	if s.bonusRoostersSpawned != 2 || len(s.roosters) != 0 {
+		t.Fatalf("expected cap of 2 bonus catch-up roosters, got count=%d len=%d", s.bonusRoostersSpawned, len(s.roosters))
 	}
 }
 
@@ -1134,10 +1193,10 @@ func TestLevel8EncoreCrestsAndFinaleIntensityTiers(t *testing.T) {
 		gt.level = 8
 		gt.l8 = newLevel8State(false)
 		gt.l8.finaleTier = ex.tier
-		gt.beginWinEnding()
-		if gt.l8.winDurTicks != ex.winDur || gt.score != ex.bonus || gt.run.l8FinaleTier != ex.tier {
+		gt.beginWinEnding(true)
+		if gt.l8.winDurTicks != ex.winDur || gt.score != ex.bonus+l8FullSymphonyBonus || gt.run.l8FinaleTier != ex.tier {
 			t.Fatalf("tier %d mismatch: dur=%d (want %d) score=%d (want %d) runTier=%d",
-				ex.tier, gt.l8.winDurTicks, ex.winDur, gt.score, ex.bonus, gt.run.l8FinaleTier)
+				ex.tier, gt.l8.winDurTicks, ex.winDur, gt.score, ex.bonus+l8FullSymphonyBonus, gt.run.l8FinaleTier)
 		}
 		for i := 0; i < ex.winDur; i++ {
 			if gt.phase == phaseFinale {
@@ -1719,24 +1778,26 @@ func TestLevel8PureMusicAndTrophyRoomNoDuckOrSFX(t *testing.T) {
 		}
 
 		gx.triggerCompositionExport()
-		if !gx.exportBusy || !strings.HasPrefix(gx.exportStatus, "SAVING") {
-			t.Fatalf("expected immediate async exportBusy=true and SAVING status, got busy=%v status=%q", gx.exportBusy, gx.exportStatus)
+		if !gx.exportBusy || gx.exportPrepTicks <= 0 || !strings.HasPrefix(gx.exportStatus, "SAVING .MP3") {
+			t.Fatalf("expected immediate exportBusy=true, prepTicks>0, SAVING .MP3 status; got busy=%v prep=%d status=%q",
+				gx.exportBusy, gx.exportPrepTicks, gx.exportStatus)
 		}
-		deadline := time.Now().Add(15 * time.Second)
-		for gx.exportBusy && time.Now().Before(deadline) {
+		for steps := 0; gx.exportBusy && steps < 5000; steps++ {
 			gx.pollCompositionExport()
-			time.Sleep(10 * time.Millisecond)
 		}
 		if gx.exportBusy {
-			t.Fatalf("async export did not finish before deadline")
+			t.Fatalf("incremental MP3 export did not finish before step cap")
 		}
-		if !strings.HasPrefix(gx.exportStatus, "SAVED: ") || !strings.HasSuffix(gx.exportStatus, ".wav") {
-			t.Fatalf("expected SAVED: <path>.wav status, got %q", gx.exportStatus)
+		if gx.exportProgress != 1.0 {
+			t.Fatalf("expected exportProgress=1.0, got %.3f", gx.exportProgress)
+		}
+		if !strings.HasPrefix(gx.exportStatus, "SAVED: ") || !strings.HasSuffix(gx.exportStatus, ".mp3") {
+			t.Fatalf("expected SAVED: <path>.mp3 status, got %q", gx.exportStatus)
 		}
 		savedPath := strings.TrimPrefix(gx.exportStatus, "SAVED: ")
-		info, err := os.Stat(savedPath)
-		if err != nil || info.Size() <= 44 {
-			t.Fatalf("expected saved WAV file at %q with size > 44, err=%v", savedPath, err)
+		rawMP3, err := os.ReadFile(savedPath)
+		if err != nil || len(rawMP3) <= 4000 || rawMP3[0] != 0xFF || (rawMP3[1]&0xE0) != 0xE0 {
+			t.Fatalf("expected valid saved MP3 file at %q (len=%d err=%v)", savedPath, len(rawMP3), err)
 		}
 		_ = os.Remove(savedPath)
 	}

@@ -13,9 +13,10 @@ const (
 	l8BaseDurTicks    = 150 * 60 // 2:30 window to journey through all 5 movements
 	l8WinDurTicks     = 300      // 5.0s grand 3-stage symphonic coda landing
 	l8ColDurTicks     = 270      // 4.5s Goat discordant collapse fade-out
-	l8GoatDiscordStep = 0.30     // Discord added per goat hit and removed per Retune Lantern
-	l8FinaleBars      = 16       // bars of Movement V before the Grand Finale coda
-	l8PlayerSoloBars  = 3        // player-triggered Solo/Duo cuts last 3 bars
+	l8GoatDiscordStep    = 0.30     // Discord added per goat hit and removed per Retune Lantern
+	l8FinaleBars         = 16       // bars of Movement V before the Grand Finale coda
+	l8FullSymphonyBonus  = 1000     // bonus points for completing all 5 movements (vs surviving 2:30)
+	l8PlayerSoloBars     = 3        // player-triggered Solo/Duo cuts last 3 bars
 	l8LiveBaseGain    = 0.46     // calibrated ~-18 LUFS live gain (~-6.7 dB below WAV export)
 	l8TrophyBaseGain  = 0.30     // gentler constant Trophy Room replay gain (never ducked during VO)
 	l8IntroStepTicks  = 90       // 1.5s per camera-zoom spotlight & instrument flourish
@@ -624,8 +625,11 @@ type level8State struct {
 	birdRestBars      int
 	playingChord      chamber.Chord
 	lanterns          []l8Lantern
-	roosters          []l8Rooster
-	orbs              []l8Orb
+	roosters             []l8Rooster
+	roostersSpawned      int
+	bonusRoostersSpawned int
+	finishedFullSymphony bool
+	orbs                 []l8Orb
 	encores           []l8EncoreActor
 	nextEncoreTick    int
 	encoreSpawned     int

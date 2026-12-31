@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/sinshu/go-meltysynth/meltysynth"
 )
@@ -417,6 +418,53 @@ func TestEnsembleAudioClockedSeamlessChoirMobile(t *testing.T) {
 		if int16(binary.LittleEndian.Uint16(burstBuf[i:])) != 0 {
 			t.Fatalf("expected silence after HardStopAll, got non-zero at byte %d", i)
 		}
+	}
+}
+
+func TestRenderMP3AndIncrementalExporter(t *testing.T) {
+	sf := loadTestSF2(t)
+	comp := Composition{
+		Title:      "MP3 Test",
+		TotalTicks: 60,
+		Events: []RecordedEvent{
+			{Tick: 0, Inst: InstCello, Midi: 50, Vel: 98, DurTicks: 36, Slurred: true},
+			{Tick: 18, Inst: InstViolin, Midi: 69, Vel: 102, DurTicks: 36, Slurred: true},
+		},
+	}
+	exp := NewMP3Exporter(sf, comp)
+	prevProg := 0.0
+	steps := 0
+	for {
+		done := exp.Step(5 * time.Millisecond)
+		p := exp.Progress()
+		if p < prevProg || p > 1.0 {
+			t.Fatalf("non-monotonic progress: prev=%.4f cur=%.4f", prevProg, p)
+		}
+		prevProg = p
+		steps++
+		if done {
+			break
+		}
+		if steps > 10000 {
+			t.Fatalf("exporter did not finish in 10000 steps")
+		}
+	}
+	if exp.Progress() != 1.0 {
+		t.Fatalf("expected Progress()==1.0 on done, got %.4f", exp.Progress())
+	}
+	incBytes := exp.Bytes()
+	if len(incBytes) <= 4000 {
+		t.Fatalf("expected MP3 bytes > 4000, got %d", len(incBytes))
+	}
+	if incBytes[0] != 0xFF || (incBytes[1]&0xE0) != 0xE0 {
+		t.Fatalf("expected valid MPEG frame sync header (0xFF 0xEx), got 0x%02X 0x%02X", incBytes[0], incBytes[1])
+	}
+	fullBytes, err := RenderMP3(sf, comp)
+	if err != nil {
+		t.Fatalf("RenderMP3 failed: %v", err)
+	}
+	if len(fullBytes) != len(incBytes) {
+		t.Fatalf("incremental (%d) vs full RenderMP3 (%d) byte length mismatch", len(incBytes), len(fullBytes))
 	}
 }
 

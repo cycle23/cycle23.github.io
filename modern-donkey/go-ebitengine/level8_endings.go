@@ -226,11 +226,12 @@ func (g *game) fireWinCodaChord(stage int) {
 	}
 }
 
-func (g *game) beginWinEnding() {
+func (g *game) beginWinEnding(completedAll bool) {
 	s := g.l8
 	s.ending = l8EndWin
 	s.endingTicks = 0
 	s.winFired = true
+	s.finishedFullSymphony = completedAll
 	s.discord = 0
 	s.goatCurse = l8CurseNone
 	s.curseTicks = 0
@@ -253,6 +254,15 @@ func (g *game) beginWinEnding() {
 	default:
 		s.winDurTicks = l8WinDurTicks
 		g.score += 500
+	}
+	gold := color.RGBA{252, 224, 134, 255}
+	if completedAll {
+		g.score += l8FullSymphonyBonus
+		s.setBanner(fmt.Sprintf("FULL SYMPHONY COMPLETE! +%d BONUS!", l8FullSymphonyBonus))
+		s.emitImpact(worldW/2, 240, fmt.Sprintf("FULL SYMPHONY +%d!", l8FullSymphonyBonus), gold, gold)
+	} else {
+		s.setBanner("SYMPHONY SURVIVED! GRAND CADENCE!")
+		s.emitImpact(worldW/2, 240, "SURVIVED! VICTORY!", gold, gold)
 	}
 
 	// Banish all active goats away and dissolve remaining sky items into ivory-gold sparkles.

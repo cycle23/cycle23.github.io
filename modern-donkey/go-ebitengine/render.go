@@ -40,6 +40,9 @@ func (g *game) Draw(screen *ebiten.Image) {
 			vector.StrokeRect(screen, rx, ry, rw, rh, 2.5, roosterYellow, false)
 			drawCenteredText(screen, titleF, "RESUME", float64(rx+rw/2), float64(ry+rh/2), color.White)
 		}
+		if g.exportBusy && !g.exitConfirm {
+			g.drawExportProcessingModal(screen)
+		}
 		g.controls().drawOverlayChrome(g, screen)
 		if g.exitConfirm {
 			vector.DrawFilledRect(screen, 0, 0, worldW, worldH, color.RGBA{10, 14, 12, 195}, false)

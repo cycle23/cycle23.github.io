@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"modern-donkey/chamber"
 	"strings"
+	"time"
 )
 
 func spriteLevel(key string, fallback int) int {
@@ -381,6 +382,9 @@ func (g *game) trophiesDone() bool { return g.trophyIdx >= len(g.trophies) }
 
 func (g *game) updateTrophyRoom(advance bool) {
 	g.pollCompositionExport()
+	if g.exportBusy {
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyV) {
 		g.toggleTrophyVO()
 		return
@@ -1248,7 +1252,7 @@ func (g *game) drawExportStatusBanner(screen *ebiten.Image, lblFace *text.GoText
 	bg := color.RGBA{30, 128, 76, 244}
 	if g.exportBusy {
 		dots := strings.Repeat(".", 1+(g.exportSpinnerTicks/18)%3)
-		msg = "SAVING .WAV — PLEASE WAIT" + dots
+		msg = "SAVING .MP3 — PLEASE WAIT" + dots
 		bg = color.RGBA{176, 118, 20, 244}
 	} else {
 		if g.exportStatusTicks <= 0 || msg == "" {
@@ -1315,7 +1319,7 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 	}
 	drawTrophyButton(screen, lblFace, 504, worldH-74, 230, 52, spdLbl, spdBg)
 	if len(g.l8Composition.Events) > 0 {
-		expLbl := "EXPORT .WAV"
+		expLbl := "EXPORT .MP3"
 		expBg := color.RGBA{42, 126, 78, 235}
 		if g.exportBusy {
 			dots := strings.Repeat(".", 1+(g.exportSpinnerTicks/18)%3)
@@ -1341,6 +1345,22 @@ func (g *game) drawTrophyButtons(screen *ebiten.Image, lblFace *text.GoTextFace)
 	drawTrophyButton(screen, lblFace, 1076, worldH-74, 180, 52, "EXIT", color.RGBA{156, 48, 52, 235})
 }
 
+func (g *game) getSoundFont() (*meltysynth.SoundFont, error) {
+	if g.cachedSF2 != nil {
+		return g.cachedSF2, nil
+	}
+	if g.sound != nil && g.sound.quartet != nil && g.sound.quartet.sf != nil {
+		g.cachedSF2 = g.sound.quartet.sf
+		return g.cachedSF2, nil
+	}
+	sf, err := meltysynth.NewSoundFont(bytes.NewReader(quartetSF2))
+	if err != nil {
+		return nil, err
+	}
+	g.cachedSF2 = sf
+	return sf, nil
+}
+
 func (g *game) triggerCompositionExport() {
 	if g.exportBusy {
 		return
@@ -1350,61 +1370,141 @@ func (g *game) triggerCompositionExport() {
 		g.exportStatusTicks = 240
 		return
 	}
-	// Deep-copy composition events so background rendering never races live replay.
+	// Deep-copy composition events so incremental rendering never races live replay.
 	eventsCopy := make([]chamber.RecordedEvent, len(g.l8Composition.Events))
 	copy(eventsCopy, g.l8Composition.Events)
-	compCopy := chamber.Composition{
+	g.exportComp = chamber.Composition{
 		Title:      g.l8Composition.Title,
 		TotalTicks: g.l8Composition.TotalTicks,
 		Events:     eventsCopy,
 	}
 	g.exportBusy = true
+	g.exportPrepTicks = 2 // let Ebiten paint the processing dialog before parsing SF2 or rendering
+	g.exportProgress = 0
+	g.exportPhase = "PREPARING .MP3 EXPORT..."
+	g.exportWorker = nil
 	g.exportSpinnerTicks = 0
 	g.exportSuccessTicks = 0
-	g.exportStatus = "SAVING .WAV — PLEASE WAIT..."
+	g.exportStatus = "SAVING .MP3 — PLEASE WAIT..."
 	g.exportStatusTicks = 600
-	ch := make(chan wavExportResult, 1)
-	g.exportDoneCh = ch
-	sfBytes := quartetSF2
-	go func() {
-		sf, err := meltysynth.NewSoundFont(bytes.NewReader(sfBytes))
-		if err != nil {
-			ch <- wavExportResult{err: err}
-			return
-		}
-		wav, err := chamber.RenderWAV(sf, compCopy)
-		ch <- wavExportResult{wav: wav, err: err}
-	}()
+	g.exportPausedAudio = false
+	if g.l8Player != nil && g.l8Player.IsPlaying() {
+		g.l8Player.Pause()
+		g.exportPausedAudio = true
+	}
 }
 
 func (g *game) pollCompositionExport() {
 	if g.exportSuccessTicks > 0 {
 		g.exportSuccessTicks--
 	}
-	if !g.exportBusy || g.exportDoneCh == nil {
+	if !g.exportBusy {
 		return
 	}
 	g.exportSpinnerTicks++
-	select {
-	case res := <-g.exportDoneCh:
-		g.exportBusy = false
-		g.exportDoneCh = nil
-		if res.err != nil {
-			g.exportStatus = "SAVE FAILED: " + res.err.Error()
-			g.exportStatusTicks = 360
-			return
-		}
-		msg, err := exportCompositionWAV(res.wav)
+	if g.exportPrepTicks > 0 {
+		g.exportPrepTicks--
+		return
+	}
+	if g.exportWorker == nil {
+		sf, err := g.getSoundFont()
 		if err != nil {
+			g.exportBusy = false
+			if g.exportPausedAudio && g.l8Player != nil {
+				g.l8Player.Play()
+			}
+			g.exportPausedAudio = false
 			g.exportStatus = "SAVE FAILED: " + err.Error()
 			g.exportStatusTicks = 360
 			return
 		}
-		g.exportStatus = msg
-		g.exportStatusTicks = 600
-		g.exportSuccessTicks = 180
-	default:
+		g.exportWorker = chamber.NewMP3Exporter(sf, g.exportComp)
+		g.exportPhase = "ENCODING STEREO .MP3..."
+		return
 	}
+	done := g.exportWorker.Step(14 * time.Millisecond)
+	g.exportProgress = g.exportWorker.Progress()
+	g.exportStatus = fmt.Sprintf("SAVING .MP3 — %d%%", int(math.Round(g.exportProgress*100)))
+	if !done {
+		return
+	}
+	data := g.exportWorker.Bytes()
+	g.exportBusy = false
+	g.exportWorker = nil
+	g.exportProgress = 1.0
+	if g.exportPausedAudio && g.l8Player != nil {
+		g.l8Player.Play()
+	}
+	g.exportPausedAudio = false
+	msg, err := exportCompositionMP3(data)
+	if err != nil {
+		g.exportStatus = "SAVE FAILED: " + err.Error()
+		g.exportStatusTicks = 360
+		return
+	}
+	g.exportStatus = msg
+	g.exportStatusTicks = 600
+	g.exportSuccessTicks = 180
+}
+
+func (g *game) drawExportProcessingModal(screen *ebiten.Image) {
+	vector.DrawFilledRect(screen, 0, 0, worldW, worldH, straightRGBA(10, 14, 18, 185), false)
+	const (
+		bw = float32(580)
+		bh = float32(224)
+	)
+	bx := float32(worldW/2) - bw/2
+	by := float32(worldH/2) - bh/2
+	vector.DrawFilledRect(screen, bx-4, by-4, bw+8, bh+8, straightRGBA(218, 182, 92, 245), false)
+	vector.DrawFilledRect(screen, bx, by, bw, bh, straightRGBA(34, 24, 18, 250), false)
+	vector.StrokeRect(screen, bx+2, by+2, bw-4, bh-4, 1.5, straightRGBA(146, 112, 54, 215), false)
+
+	var titleF, hudF *text.GoTextFace
+	if g.fonts != nil {
+		titleF = g.fonts.subtitle
+		hudF = g.fonts.hudLabel
+	}
+	drawCenteredText(screen, titleF, "EXPORTING .MP3", worldW/2, float64(by)+42, roosterYellow)
+
+	// 8-dot golden spinner ring beside phase text
+	phase := g.exportPhase
+	if phase == "" {
+		phase = "ENCODING STEREO .MP3..."
+	}
+	scx := bx + 112
+	scy := by + 92
+	for i := 0; i < 8; i++ {
+		ang := float64(g.exportSpinnerTicks)*0.16 + float64(i)*math.Pi/4.0
+		a := uint8(60 + (i*190)/7)
+		px := scx + float32(math.Cos(ang))*12
+		py := scy + float32(math.Sin(ang))*12
+		drawFillCircleFast(screen, px, py, 3.0, straightRGBA(255, 232, 138, a))
+	}
+	drawCenteredText(screen, hudF, phase, worldW/2+18, float64(scy), color.White)
+
+	// Progress bar (0%..100%)
+	prog := g.exportProgress
+	if prog < 0 {
+		prog = 0
+	} else if prog > 1 {
+		prog = 1
+	}
+	const (
+		barW = float32(460)
+		barH = float32(24)
+	)
+	barX := float32(worldW/2) - barW/2
+	barY := by + 132
+	vector.DrawFilledRect(screen, barX, barY, barW, barH, straightRGBA(18, 14, 12, 240), false)
+	fillW := barW * float32(prog)
+	if fillW > 1 {
+		vector.DrawFilledRect(screen, barX+2, barY+2, float32(math.Max(0, float64(fillW-4))), barH-4, straightRGBA(236, 192, 68, 250), false)
+	}
+	vector.StrokeRect(screen, barX, barY, barW, barH, 2.0, straightRGBA(222, 186, 102, 235), false)
+	pctTxt := fmt.Sprintf("%d%%", int(math.Round(prog*100)))
+	drawShadowedText(screen, hudF, pctTxt, worldW/2, float64(barY+barH/2-1), color.White)
+
+	drawCenteredText(screen, hudF, "PLEASE WAIT — BUILDING STEREO MP3", worldW/2, float64(by)+188, creamColor)
 }
 
 func drawTrophyButton(screen *ebiten.Image, face *text.GoTextFace, x, y, w, h float32, label string, bg color.RGBA) {

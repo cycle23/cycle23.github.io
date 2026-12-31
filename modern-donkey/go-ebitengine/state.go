@@ -5,6 +5,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/sinshu/go-meltysynth/meltysynth"
 	"modern-donkey/chamber"
 )
 
@@ -172,13 +173,19 @@ type trophyState struct {
 	trophyVOMuted      bool
 }
 
-type wavExportState struct {
+type mp3ExportState struct {
 	exportStatus       string
 	exportStatusTicks  int
 	exportBusy         bool
-	exportDoneCh       chan wavExportResult
+	exportPrepTicks    int
+	exportProgress     float64
+	exportPhase        string
+	exportComp         chamber.Composition
+	exportWorker       *chamber.MP3Exporter
+	exportPausedAudio  bool
 	exportSpinnerTicks int
 	exportSuccessTicks int
+	cachedSF2          *meltysynth.SoundFont
 }
 
 type game struct {
@@ -190,7 +197,7 @@ type game struct {
 	goatState
 	roundState
 	trophyState
-	wavExportState
+	mp3ExportState
 	factor            int
 	points            int
 	lives             int
@@ -258,11 +265,6 @@ type game struct {
 	l8IntroBuf        *ebiten.Image
 	l8ReplayIdx       int
 	l8ReplayTick      int
-}
-
-type wavExportResult struct {
-	wav []byte
-	err error
 }
 
 type l7Event struct {
